@@ -146,7 +146,7 @@ const DEFAULT_SETTINGS = {
   org_name: 'Ikasbangsa', org_full: 'Ikatan Alumni SMA Kebangsaan', school_name: 'SMA Kebangsaan', org_city: 'Lampung, Indonesia',
   report_footer: 'Ikatan Alumni SMA Kebangsaan (Ikasbangsa)',
   open_registration: '1',        // 1 = alumni boleh mendaftar sendiri (menunggu persetujuan admin)
-  profile_lock: '0',             // 1 = menu lain terkunci sampai profil 100% (kecuali admin)
+  profile_lock: '1',             // 1 = menu lain terkunci sampai profil 100% (kecuali admin)
 };
 async function getSettings() {
   const rows = await cached('settings', 10000, () => q('SELECT key,value FROM settings'));

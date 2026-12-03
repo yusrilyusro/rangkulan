@@ -30,6 +30,7 @@ const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', angkatan: 5, iden
 test('login: admin awal berhasil, sandi salah ditolak', async () => {
   const c = client(); assert.equal((await c.post('/auth/login', { username: 'admin', password: 'salah' })).status, 401);
   const r = await c.post('/auth/login', { username: 'admin', password: 'admin-pass-123' }); assert.equal(r.status, 200); assert.equal(r.body.user.role, 'admin');
+  await c.put('/settings', { profile_lock: false }); // bawaan produksi: terkunci; tes lain mengandaikan terbuka
 });
 
 test('endpoint terlindungi menolak tamu (401)', async () => {
