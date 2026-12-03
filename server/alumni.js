@@ -11,16 +11,18 @@ const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, p.dat
   FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin'`;
 const status = (r) => r.dir_label || (r.pengurus ? 'Pengurus' : 'Alumni');
 const year = (ym) => (ym ? ym.slice(0, 4) : '');
-const span = (mulai, selesai, saat) => (mulai ? ` (${year(mulai)} - ${saat ? 'sekarang' : year(selesai) || '…'})` : '');
+/* tiap entri: {t: teks, y: rentang tahun}; "sekarang" hanya bila ditandai masih aktif, tanpa tahun selesai ditulis tahun mulai saja */
+const yr = (mulai, selesai, saat) => (mulai ? year(mulai) + (saat ? ' - sekarang' : selesai && year(selesai) !== year(mulai) ? ' - ' + year(selesai) : '') : '');
 const newest = (a, b, flag) => (b[flag] ? 1 : 0) - (a[flag] ? 1 : 0) || String(b.selesai || '').localeCompare(String(a.selesai || '')) || String(b.mulai || '').localeCompare(String(a.mulai || ''));
-const pendidikan = (l) => [...l].sort((a, b) => newest(a, b, 'saat_ini')).filter((e) => e.jenjang || e.universitas).map((e) => [e.jenjang, e.jurusan, e.universitas].filter(Boolean).join(' ') + span(e.mulai, e.selesai, e.saat_ini));
-const pekerjaan = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((j) => j.jabatan || j.perusahaan).map((j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · ') + (j.kategori ? ` (${j.kategori})` : '') + span(j.mulai, j.selesai, j.masih));
+const ent = (l, flag, ok, text) => [...l].sort((a, b) => newest(a, b, flag)).filter(ok).map((e) => ({ t: text(e), y: yr(e.mulai, e.selesai, e[flag]) }));
+const pendidikan = (l) => ent(l, 'saat_ini', (e) => e.jenjang || e.universitas, (e) => [e.jenjang, [e.jurusan, e.universitas].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
+const pekerjaan = (l) => ent(l, 'masih', (j) => j.jabatan || j.perusahaan, (j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · '));
 const tags = (list, lain, extra) => (list || []).map((x) => (x === 'Lainnya' ? lain || '' : x)).filter(Boolean);
-const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => a.detail + (a.tahun ? ` (${a.tahun})` : ''));
-const organisasi = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((o) => o.nama).map((o) => [o.posisi, o.nama].filter(Boolean).join(' · ') + span(o.mulai, o.selesai, o.masih));
+const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => ({ t: a.detail, y: a.tahun ? String(a.tahun) : '' }));
+const organisasi = (l) => ent(l, 'masih', (o) => o.nama, (o) => [o.posisi, o.nama].filter(Boolean).join(' · '));
 const domisili = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.nama : ''; };
 const provinsi = (d) => { const a = currentDom(d.address); return a && a.prov ? a.prov.nama : ''; };
-const terkini = (d) => pekerjaan(d.jobs)[0] || '';
+const terkini = (d) => pekerjaan(d.jobs)[0]?.t || '';
 
 function card(r) {
   const d = normData(r.data);
@@ -58,13 +60,15 @@ module.exports = function alumniRouter() {
     let rows = (await cq(SELECT + ' ORDER BY LOWER(u.name), u.id')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
     const angkatan = [...new Set(rows.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const counts = Object.fromEntries(angkatan.map((a) => [a, rows.filter((x) => x.angkatan === a).length]));
+    const provinsi_list = Object.entries(rows.reduce((m, x) => (x.provinsi && (m[x.provinsi] = (m[x.provinsi] || 0) + 1), m), {})).map(([nama, n]) => ({ nama, n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
     const total = rows.length, pengurus = rows.filter((x) => x.status === 'Pengurus').length;
     const s = String(req.query.q || '').trim().toLowerCase();
     if (s) rows = rows.filter((x) => x._p.includes(s) || x.kota.toLowerCase().includes(s) || x.pekerjaan.toLowerCase().includes(s));
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
+    if (req.query.provinsi) rows = rows.filter((x) => x.provinsi === req.query.provinsi);
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
     const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24)); const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, all: total, pengurus });
+    res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, provinsi_list, all: total, pengurus });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await cq(SELECT + ' ORDER BY u.member_no');

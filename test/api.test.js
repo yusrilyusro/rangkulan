@@ -232,7 +232,7 @@ test('organisasi SMA Kebangsaan dan organisasi lain: wajib jawab Ya/Tidak; "Ya" 
   assert.ok(m.some((x) => /SMA Kebangsaan: isi minimal/.test(x)) && m.some((x) => /Organisasi lain: isi minimal/.test(x)));
   const r = await al.put('/profile', { draft: true, orgs_sma_ada: 'ya', orgs_sma: [{ nama: 'OSIS', posisi: 'Ketua', mulai: '2011-07', selesai: '2012-06' }], orgs_ada: 'tidak', orgs: [{ nama: 'x' }] });
   assert.equal(r.body.profile.orgs_sma[0].nama, 'OSIS'); assert.deepEqual(r.body.profile.orgs, [], '"Tidak" mengosongkan daftar'); assert.equal((await al.put('/profile', { draft: true, orgs_sma_ada: 'ya', orgs_sma: [{ nama: 'OSIS', mulai: '2011-13' }] })).status, 400);
-  const d = (await login('ani@example.com', 'sandi-awal-1')).get; assert.deepEqual((await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body.organisasi_sma, ['Ketua · OSIS (2011 - 2012)']); void d;
+  const d = (await login('ani@example.com', 'sandi-awal-1')).get; assert.deepEqual((await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body.organisasi_sma, [{ t: 'Ketua · OSIS', y: '2011 - 2012' }]); void d;
 });
 
 test('kelengkapan 100% butuh pas foto DAN foto seremoni', async () => {
