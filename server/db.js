@@ -115,7 +115,9 @@ const ready = () => readyP || (readyP = (async () => {
   EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
   if (!pglite) { // Postgres jauh: satu kali bolak-balik, dikunci agar dua instance tidak bentrok
     const c = await base.connect();
-    try { await c.query('SELECT pg_advisory_lock(7316)'); await c.query(SCHEMA + ';\n' + GUARD); } finally { try { await c.query('SELECT pg_advisory_unlock(7316)'); } catch (_) {} c.release(); }
+    /* kunci tingkat transaksi (aman untuk pooler Supabase mode transaksi; kunci sesi bisa tersangkut dan menggantung semua instance) */
+    try { await c.query('BEGIN'); await c.query("SET LOCAL lock_timeout = '15s'"); await c.query('SELECT pg_advisory_xact_lock(7317)'); await c.query(SCHEMA + ';\n' + GUARD); await c.query('COMMIT'); }
+    catch (e) { try { await c.query('ROLLBACK'); } catch (_) {} throw e; } finally { c.release(); }
   } else {
   for (const st of SCHEMA.split(';').map((x) => x.trim()).filter(Boolean)) await base.query(st);
   await base.query(`DO $$ BEGIN
