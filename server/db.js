@@ -110,7 +110,7 @@ const ready = () => readyP || (readyP = (async () => {
     END IF;
   EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
   for (const f of inits) await f();
-})());
+})().catch((e) => { readyP = null; throw e; })); // gagal → coba lagi pada permintaan berikutnya (mis. dua instance start bersamaan)
 
 /* ---------- time helpers (Asia/Jakarta) ---------- */
 const fmtParts = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', hourCycle: 'h23',
@@ -152,7 +152,7 @@ async function audit(user, action, entity, entityId, detail, ip) {
 async function seed() {
   if ((await q1('SELECT COUNT(*) c FROM users')).c) return;
   const pw = process.env.ADMIN_PASSWORD || 'admin123';
-  await run('INSERT INTO users(username,name,password_hash,role,must_change_password,created_at) VALUES(?,?,?,?,?,?)',
+  await run('INSERT OR IGNORE INTO users(username,name,password_hash,role,must_change_password,created_at) VALUES(?,?,?,?,?,?)',
     'admin', 'Administrator', bcrypt.hashSync(pw, 10), 'admin', process.env.ADMIN_PASSWORD ? 0 : 1, nowStr());
   console.log('Akun admin awal dibuat: admin /', process.env.ADMIN_PASSWORD ? '(dari ADMIN_PASSWORD)' : 'admin123 (wajib diganti saat login pertama)');
 }

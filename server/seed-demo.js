@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
-const { q1, run, nowStr } = require('./db');
+const { q, q1, run, nowStr } = require('./db');
 const storage = require('./storage');
 
 const PASSWORD = 'awal12345';
@@ -66,6 +66,13 @@ async function seedDemo() {
   }
   return made;
 }
-module.exports = { seedDemo, PASSWORD };
+/* hapus anggota demo (Nomor Anggota IKB-DEMO-*) dari database, mis. setelah pindah ke database produksi */
+async function removeDemo() {
+  const ids = (await q("SELECT id FROM users WHERE member_no LIKE 'IKB-DEMO-%'")).map((r) => r.id);
+  for (const id of ids) { await run('DELETE FROM user_profiles WHERE user_id=?', id); await run('UPDATE master_alumni SET user_id=NULL WHERE user_id=?', id); await run('DELETE FROM users WHERE id=?', id); }
+  await run("DELETE FROM org_members WHERE code='DEMO-1'");
+  if (ids.length) console.log(`Anggota demo dihapus: ${ids.length}`);
+}
+module.exports = { seedDemo, removeDemo, PASSWORD };
 
 if (require.main === module) { const { ready } = require('./db'); ready().then(seedDemo).then((n) => { console.log(`Anggota contoh dibuat: ${n} (kata sandi ${PASSWORD})`); process.exit(0); }).catch((e) => { console.error(e); process.exit(1); }); }
