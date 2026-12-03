@@ -18,11 +18,12 @@ const pekerjaan = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((j)
 const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => a.detail + (a.tahun ? ` (${a.tahun})` : ''));
 const organisasi = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((o) => o.nama).map((o) => [o.posisi, o.nama].filter(Boolean).join(' · ') + span(o.mulai, o.selesai, o.masih));
 const domisili = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.nama : ''; };
+const provinsi = (d) => { const a = currentDom(d.address); return a && a.prov ? a.prov.nama : ''; };
 const terkini = (d) => pekerjaan(d.jobs)[0] || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), pekerjaan: terkini(d) };
+  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), provinsi: provinsi(d), pekerjaan: terkini(d) };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
