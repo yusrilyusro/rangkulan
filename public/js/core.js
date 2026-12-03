@@ -207,3 +207,9 @@ const BADGE = { Aktif: 'b-ok', Nonaktif: 'b-gray', Pengurus: 'b-ok', Alumni: 'b-
 export const badge = (s) => `<span class="badge ${BADGE[s] || 'b-gray'}">${esc(s)}</span>`;
 export const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 export const avatar = (photo, name, cls = '') => (photo ? `<img class="ik-av ${cls}" src="${photoUrl(photo)}" alt="${esc(name)}" loading="lazy">` : `<span class="ik-av ph ${cls}" aria-hidden="true">${esc(initials(name))}</span>`);
+
+/* data rujukan bersama dari server (angkatan, daftar institusi, …) */
+export const REF = { ANGKATAN: [] };
+export const angLabel = (n) => (n ? REF.ANGKATAN[n - 1] || String(n) : '–');
+export const angOpts = (sel, ph) => opts(REF.ANGKATAN.map((l, i) => [i + 1, l]), sel, ph);
+export const loadRef = async () => { if (REF.ANGKATAN.length) return; try { Object.assign(REF, await api('/ref')); } catch (_) { /* abaikan */ } };

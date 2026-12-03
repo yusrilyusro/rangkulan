@@ -11,13 +11,18 @@ const { HttpError, bad, str } = require('./util');
 const storage = require('./storage');
 const { sendDoc } = require('./export');
 const IMG = require('./images');
+const REF = require('./ref');
 
 const OPT = {
   jenis_kelamin: ['Laki-Laki', 'Perempuan'],
   agama: ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'],
-  jurusan_sma: ['IPA', 'IPS', 'Bahasa', 'Lainnya'],
-  jenjang: ['D3', 'D4', 'S1', 'S2', 'S3'],
-  universitas: ['Universitas Lampung', 'Institut Teknologi Sumatera', 'Universitas Islam Negeri Raden Intan Lampung', 'Politeknik Negeri Lampung', 'IIB Darmajaya', 'Universitas Teknokrat Indonesia', 'Universitas Malahayati', 'Universitas Bandar Lampung', 'Politeknik Kesehatan Tanjung Karang', 'Universitas Saburai', 'Institut Pertanian Bogor', 'Universitas Indonesia', 'Institut Teknologi Bandung', 'Universitas Gadjah Mada', 'Universitas Diponegoro', 'Universitas Brawijaya', 'Institut Teknologi Sepuluh Nopember', 'Universitas Sriwijaya'],
+  jurusan_sma: ['IPA', 'IPS'],
+  status_kawin: REF.STATUS_KAWIN,
+  jenjang: REF.JENJANG,
+  kategori: REF.KATEGORI,
+  ikatan_dinas: REF.IKATAN_DINAS,
+  ptn: REF.PTN,
+  angkatan: REF.ANGKATAN,
   tipe_kerja: ['Penuh Waktu', 'Paruh Waktu', 'Lepas (Freelance)', 'Kontrak', 'Wirausaha', 'Magang'],
   hubungan: ['Ayah', 'Ibu', 'Suami/Istri', 'Saudara Kandung', 'Teman'],
   hobi: ['Membaca', 'Menulis', 'Memasak', 'Fotografi', 'Videografi', 'Desain Grafis', 'Musik', 'Menyanyi', 'Olahraga', 'Traveling', 'Berkebun', 'Menonton Film', 'Bermain Game', 'Berbicara di Depan Umum', 'Kegiatan Sosial', 'Kerajinan Tangan', 'Lainnya'],
@@ -78,7 +83,7 @@ function linkedin(v) {
   return s;
 }
 const birthDate = (v) => { const x = str(v, 10); if (!x) return ''; if (!/^\d{4}-\d{2}-\d{2}$/.test(x) || isNaN(Date.parse(x)) || new Date(x).toISOString().slice(0, 10) !== x) throw bad('Tanggal lahir tidak valid'); if (x > todayStr() || +x.slice(0, 4) < 1930) throw bad('Tanggal lahir tidak valid'); return x; };
-const ym = (v, label, future = false) => { const x = str(v, 7); if (!x) return ''; if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(x) || +x.slice(0, 4) < 1960) throw bad(`${label} tidak valid`); if (!future && x > todayStr().slice(0, 7)) throw bad(`${label} tidak boleh di masa depan`); if (future && +x.slice(0, 4) > +todayStr().slice(0, 4) + 10) throw bad(`${label} tidak valid`); return x; };
+const ym = (v, label, future = false) => { const x = str(v, 20); if (!x) return ''; if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(x) || +x.slice(0, 4) < 1960) throw bad(`${label} tidak valid`); if (!future && x > todayStr().slice(0, 7)) throw bad(`${label} tidak boleh di masa depan`); if (future && +x.slice(0, 4) > +todayStr().slice(0, 4) + 10) throw bad(`${label} tidak valid`); return x; };
 const period = (e, n, what, flag, future = false) => {
   const on = !!e[flag]; const mulai = ym(e.mulai, `Tanggal mulai ${what} #${n}`); const selesai = on ? '' : ym(e.selesai, `Tanggal selesai ${what} #${n}`, future);
   if (mulai && selesai && selesai < mulai) throw bad(`Tanggal selesai ${what} #${n} tidak boleh sebelum tanggal mulai`);
@@ -86,12 +91,16 @@ const period = (e, n, what, flag, future = false) => {
 };
 const list = (v, max, label) => { const l = Array.isArray(v) ? v : []; if (l.length > max) throw bad(`Maksimal ${max} ${label}`); return l; };
 
-/* Pendidikan lanjutan setelah SMA (D3–S3): kampus bebas diketik (ada saran), fakultas dan jurusan teks. */
+/* Pendidikan setelah SMA: kategori (Ikatan Dinas / Perguruan Tinggi) → institusi dari daftar atau "Lainnya" (diketik). Periode bulan-tahun. */
 function education(v) {
-  return list(v, 5, 'riwayat pendidikan').map((e, i) => {
+  return list(v, 6, 'riwayat pendidikan').map((e, i) => {
     if (!e || typeof e !== 'object') return null; const n = i + 1;
-    const o = { jenjang: optEnum(e.jenjang, OPT.jenjang, `Jenjang pendidikan #${n}`), universitas: str(e.universitas, 120), fakultas: str(e.fakultas, 100), jurusan: str(e.jurusan, 100), ...period(e, n, 'pendidikan', 'saat_ini', true) };
-    return o.jenjang || o.universitas || o.jurusan || o.mulai ? o : null;
+    const kategori = optEnum(e.kategori, REF.KATEGORI, `Kategori pendidikan #${n}`);
+    const daftar = kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN;
+    const institusi = kategori ? optEnum(e.institusi, daftar, `Institusi pendidikan #${n}`) : '';
+    const lain = institusi === REF.LAINNYA ? str(e.institusi_lain, 120) : '';
+    const o = { kategori, jenjang: optEnum(e.jenjang, REF.JENJANG, `Jenjang pendidikan #${n}`), institusi, institusi_lain: lain, universitas: lain || (institusi === REF.LAINNYA ? '' : institusi), fakultas: str(e.fakultas, 100), jurusan: str(e.jurusan, 100), ...period(e, n, 'pendidikan', 'saat_ini', true) };
+    return o.kategori || o.jenjang || o.institusi || o.jurusan || o.mulai ? o : null;
   }).filter(Boolean);
 }
 function jobs(v) {
@@ -109,10 +118,10 @@ function achievements(v) {
     return detail || tahun ? { detail, tahun } : null;
   }).filter(Boolean);
 }
-function orgs(v) {
-  return list(v, 6, 'organisasi lain').map((e, i) => {
+function orgs(v, label = 'organisasi lain', what = 'organisasi') {
+  return list(v, 6, label).map((e, i) => {
     if (!e || typeof e !== 'object') return null; const n = i + 1;
-    const o = { nama: str(e.nama, 150), posisi: str(e.posisi, 100), ...period(e, n, 'organisasi', 'masih') };
+    const o = { nama: str(e.nama, 150), posisi: str(e.posisi, 100), ...period(e, n, what, 'masih') };
     return o.nama || o.posisi || o.mulai ? o : null;
   }).filter(Boolean);
 }
@@ -121,43 +130,46 @@ function orgs(v) {
 function normData(raw) {
   let d = {}; try { d = raw ? JSON.parse(raw) : {}; } catch (_) { d = {}; }
   const it = d.interests || {};
-  return { identity: d.identity || {}, edu_ada: d.edu_ada || (Array.isArray(d.education) && d.education.length ? 'ya' : ''), education: Array.isArray(d.education) ? d.education : [],
+  return { identity: d.identity || {}, education: Array.isArray(d.education) ? d.education : [],
     jobs: Array.isArray(d.jobs) ? d.jobs : [], orgs_ada: d.orgs_ada || (Array.isArray(d.orgs) && d.orgs.length ? 'ya' : ''), orgs: Array.isArray(d.orgs) ? d.orgs : [],
+    orgs_sma_ada: d.orgs_sma_ada || (Array.isArray(d.orgs_sma) && d.orgs_sma.length ? 'ya' : ''), orgs_sma: Array.isArray(d.orgs_sma) ? d.orgs_sma : [],
     achievements: Array.isArray(d.achievements) ? d.achievements : [], address: d.address || {}, social: d.social || {}, emergency: d.emergency || {},
     interests: { ...it, hobi: Array.isArray(it.hobi) ? it.hobi : [] } };
 }
 /* daftar pemeriksaan isian wajib: [label, terisi?]. Tidak wajib: pekerjaan, organisasi (bila "Tidak"), pencapaian, alamat asal, LinkedIn, TikTok, kontak darurat. */
-function checks(d, name, hasPhoto) {
+function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   const c = []; const need = (ok, l) => c.push([l, !!(Array.isArray(ok) ? ok.length : ok)]);
   const i = d.identity;
-  need(hasPhoto, 'Foto profil'); need(name, 'Nama lengkap'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.whatsapp, 'Nomor WhatsApp'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.jurusan_sma, 'Jurusan di SMA');
-  need(d.edu_ada, 'Pendidikan lanjutan: pilih Ya atau Tidak');
-  if (d.edu_ada === 'ya') {
-    need(d.education.length, 'Pendidikan lanjutan: isi minimal satu riwayat');
-    d.education.forEach((e, k) => { const x = (l) => `Pendidikan ${k + 1}: ${l}`; need(e.jenjang, x('Jenjang')); need(e.universitas, x('Kampus')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Tanggal mulai')); if (!e.saat_ini) need(e.selesai, x('Tanggal selesai')); });
-  }
+  need(hasPhoto, 'Pas foto'); need(hasPhoto2, 'Foto seremoni (full body)');
+  need(name, 'Nama lengkap'); need(angkatan, 'Angkatan'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.status_kawin, 'Status perkawinan'); need(i.whatsapp, 'Nomor WhatsApp'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.jurusan_sma, 'Jurusan di SMA');
+  d.education.forEach((e, k) => { const x = (l) => `Pendidikan ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
   const dom = d.address.same_as_ktp ? d.address.ktp : d.address.domisili;
   need(dom && dom.prov, 'Domisili: Provinsi'); need(dom && dom.kab, 'Domisili: Kota/Kabupaten');
   need(d.social.email, 'Email'); need(d.social.instagram, 'Instagram');
   need(d.interests.hobi, 'Hobi'); if (d.interests.hobi.includes('Lainnya')) need(d.interests.hobi_lain, 'Hobi lainnya'); need(d.interests.motivasi, 'Kalimat motivasi');
-  if (d.orgs_ada === 'ya') { d.orgs.forEach((o, k) => { const x = (l) => `Organisasi lain ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); }); }
+  need(d.orgs_sma_ada, 'Riwayat organisasi SMA Kebangsaan: pilih Ya atau Tidak');
+  if (d.orgs_sma_ada === 'ya') { need(d.orgs_sma.length, 'Riwayat organisasi SMA Kebangsaan: isi minimal satu'); d.orgs_sma.forEach((o, k) => { const x = (l) => `Organisasi SMA Kebangsaan ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); need(o.mulai, x('Bulan mulai')); }); }
+  need(d.orgs_ada, 'Organisasi lain: pilih Ya atau Tidak');
+  if (d.orgs_ada === 'ya') { need(d.orgs.length, 'Organisasi lain: isi minimal satu'); d.orgs.forEach((o, k) => { const x = (l) => `Organisasi lain ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); need(o.mulai, x('Bulan mulai')); }); }
   return c;
 }
 const missing = (...a) => checks(...a).filter(([, ok]) => !ok).map(([l]) => l);
-const progress = (d, name, hasPhoto) => { const c = checks(d, name, hasPhoto); const miss = c.filter(([, ok]) => !ok).map(([l]) => l); return { total: c.length, kosong: miss.length, missing: miss, pct: Math.round(((c.length - miss.length) / c.length) * 100) }; };
+const progress = (d, name, hasPhoto, hasPhoto2, angkatan) => { const c = checks(d, name, hasPhoto, hasPhoto2, angkatan); const miss = c.filter(([, ok]) => !ok).map(([l]) => l); return { total: c.length, kosong: miss.length, missing: miss, pct: Math.round(((c.length - miss.length) / c.length) * 100) }; };
 
 function clean(b) {
   const id = b.identity || {}, ad = b.address || {}, so = b.social || {}, em = b.emergency || {}, it = b.interests || {};
-  const eduAda = optEnum(b.edu_ada, ['ya', 'tidak'], 'Pendidikan lanjutan') || (Array.isArray(b.education) && b.education.length ? 'ya' : '');
+  const smaAda = optEnum(b.orgs_sma_ada, ['ya', 'tidak'], 'Organisasi SMA Kebangsaan') || (Array.isArray(b.orgs_sma) && b.orgs_sma.length ? 'ya' : '');
+  const ang = b.angkatan === undefined || b.angkatan === '' || b.angkatan === null ? null : Number(b.angkatan); if (ang !== null && (!Number.isInteger(ang) || ang < 1 || ang > REF.ANGKATAN.length)) throw bad('Angkatan tidak valid');
   const orgsAda = optEnum(b.orgs_ada, ['ya', 'tidak'], 'Organisasi lain') || (Array.isArray(b.orgs) && b.orgs.length ? 'ya' : '');
   const full = str(b.full_name, 100); if (full && full.length < 2) throw bad('Nama lengkap terlalu pendek');
   const hobi = Array.isArray(it.hobi) ? [...new Set(it.hobi.map((x) => str(x, 60)))] : []; for (const h of hobi) if (!OPT.hobi.includes(h)) throw bad('Pilihan hobi tidak valid');
   const email = str(so.email, 120); if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
   const ktp = address(ad.ktp, 'alamat asal'); const same = !!ad.same_as_ktp;
   const dom = same ? (ktp ? { ...ktp } : null) : address(ad.domisili, 'domisili');
-  return { full_name: full, email, data: {
-    identity: { nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), sembunyikan_kontak: !!id.sembunyikan_kontak },
-    edu_ada: eduAda, education: eduAda === 'tidak' ? [] : education(b.education), jobs: jobs(b.jobs),
+  return { full_name: full, email, angkatan: ang, data: {
+    identity: { nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), status_kawin: optEnum(id.status_kawin, OPT.status_kawin, 'Status perkawinan'), sembunyikan_kontak: !!id.sembunyikan_kontak },
+    education: education(b.education), jobs: jobs(b.jobs),
+    orgs_sma_ada: smaAda, orgs_sma: smaAda === 'tidak' ? [] : orgs(b.orgs_sma, 'organisasi SMA Kebangsaan', 'organisasi SMA Kebangsaan'),
     orgs_ada: orgsAda, orgs: orgsAda === 'tidak' ? [] : orgs(b.orgs), achievements: achievements(b.achievements),
     address: { ktp, same_as_ktp: same, domisili: dom },
     social: { email, linkedin: linkedin(so.linkedin), instagram: handle(so.instagram, 'Instagram', 'instagram.com', 30), tiktok: handle(so.tiktok, 'TikTok', 'tiktok.com', 24) },
@@ -170,24 +182,24 @@ function clean(b) {
 const view = async (user) => {
   const row = await q1('SELECT * FROM user_profiles WHERE user_id=?', user.id); const d = normData(row?.data);
   return { account: { id: user.id, username: user.username, name: user.name, role: user.role, member_no: user.member_no || null, angkatan: user.angkatan || null, email: user.email || null },
-    profile: row ? JSON.parse(row.data) : null, photo: row?.photo || null, updated_at: row?.updated_at || null, options: OPT, progress: progress(d, user.name, !!row?.photo) };
+    profile: row ? JSON.parse(row.data) : null, photo: row?.photo || null, photo2: row?.photo2 || null, updated_at: row?.updated_at || null, options: OPT, progress: progress(d, user.name, !!row?.photo, !!row?.photo2, user.angkatan) };
 };
 /* kelengkapan untuk kunci profil, banner di Homepage, dan pemantauan admin */
 async function completeness(user) {
-  const row = await q1('SELECT data, photo FROM user_profiles WHERE user_id=?', user.id);
-  const p = progress(normData(row?.data), user.name, !!row?.photo);
+  const row = await q1('SELECT data, photo, photo2 FROM user_profiles WHERE user_id=?', user.id);
+  const p = progress(normData(row?.data), user.name, !!row?.photo, !!row?.photo2, user.angkatan);
   return { complete: p.kosong === 0, ...p, contoh: p.missing.slice(0, 4) };
 }
 async function progressRows() {
-  const us = await q("SELECT u.id,u.username,u.name,u.role,u.member_no,u.angkatan,p.data,p.photo,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
+  const us = await q("SELECT u.id,u.username,u.name,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
   return us.map((u) => {
-    const started = !!(u.data && Object.keys(JSON.parse(u.data)).length); const p = progress(normData(u.data), u.name, !!u.photo);
-    return { id: u.id, name: u.name, username: u.username, member_no: u.member_no || '', angkatan: u.angkatan || '', status: !p.kosong ? 'Lengkap' : (started || u.photo ? 'Belum lengkap' : 'Belum mulai'),
+    const started = !!(u.data && Object.keys(JSON.parse(u.data)).length); const p = progress(normData(u.data), u.name, !!u.photo, !!u.photo2, u.angkatan);
+    return { id: u.id, name: u.name, username: u.username, member_no: u.member_no || '', angkatan: u.angkatan || '', status: !p.kosong ? 'Lengkap' : (started || u.photo || u.photo2 ? 'Belum lengkap' : 'Belum mulai'),
       pct: p.pct, kosong: p.kosong, missing: p.missing, updated_at: u.updated_at || null };
   });
 }
 const ORDER = { 'Belum mulai': 0, 'Belum lengkap': 1, Lengkap: 2 };
-const byAngkatan = (rows, a) => (/^\d{4}$/.test(a || '') ? rows.filter((x) => String(x.angkatan) === a) : rows);
+const byAngkatan = (rows, a) => (/^\d{1,2}$/.test(a || '') ? rows.filter((x) => String(x.angkatan) === a) : rows);
 
 /* ---------- foto ---------- */
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG.MAX_BYTES, files: 1 } });
@@ -222,15 +234,16 @@ module.exports = function profileRouter() {
   });
   r.get('/profile', async (req, res) => res.json(await view(req.tg)));
   r.put('/profile', async (req, res) => {
-    const { full_name, email, data } = clean(req.body || {}); const t = nowStr();
-    const cur = await q1('SELECT photo FROM user_profiles WHERE user_id=?', req.tg.id);
-    const miss = missing(data, full_name || req.tg.name, !!cur?.photo);
+    const { full_name, email, angkatan, data } = clean(req.body || {}); const t = nowStr();
+    const cur = await q1('SELECT photo, photo2 FROM user_profiles WHERE user_id=?', req.tg.id);
+    const miss = missing(data, full_name || req.tg.name, !!cur?.photo, !!cur?.photo2, angkatan || req.tg.angkatan);
     if (!req.body?.draft && miss.length) throw bad(`Lengkapi isian wajib: ${miss.slice(0, 8).join(', ')}${miss.length > 8 ? ` dan ${miss.length - 8} isian lainnya` : ''}`);
     if (email && email.toLowerCase() !== String(req.tg.email || '').toLowerCase()) {
       if (await q1('SELECT 1 FROM users WHERE lower(email)=? AND id<>?', email.toLowerCase(), req.tg.id)) throw new HttpError(409, 'Email sudah dipakai anggota lain');
       await run('UPDATE users SET email=? WHERE id=?', email, req.tg.id);
     }
     await run('INSERT INTO user_profiles(user_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at', req.tg.id, JSON.stringify(data), t);
+    if (angkatan && angkatan !== req.tg.angkatan) await run('UPDATE users SET angkatan=? WHERE id=?', angkatan, req.tg.id);
     if (full_name && full_name !== req.tg.name) await run('UPDATE users SET name=? WHERE id=?', full_name, req.tg.id);
     await audit(req.user, 'UBAH', 'profil', req.tg.username, req.tg.id !== req.user.id ? { oleh_admin: true } : null, req.ip);
     res.json(await view(await q1('SELECT * FROM users WHERE id=?', req.tg.id)));
@@ -238,12 +251,14 @@ module.exports = function profileRouter() {
   r.post('/profile/photo', (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(e.code === 'LIMIT_FILE_SIZE' ? bad('Ukuran foto maksimal 5 MB') : bad('Unggah gagal')) : next())), async (req, res) => {
     if (!req.file) throw bad('Foto tidak ditemukan'); const ext = IMG.sniff(req.file.buffer); if (!ext || ext === 'pdf') throw bad('Format foto harus JPG, PNG, HEIC, atau WEBP');
     const c = await IMG.compress(req.file.buffer, ext === 'gif' ? 'png' : ext, 1000); const name = crypto.randomUUID() + '.' + c.ext; await storage.put(name, c.buffer);
-    const old = (await q1('SELECT photo f FROM user_profiles WHERE user_id=?', req.tg.id))?.f;
-    await run('INSERT INTO user_profiles(user_id,data,photo,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET photo=excluded.photo, updated_at=excluded.updated_at', req.tg.id, '{}', name, nowStr());
-    rmFile(old); await audit(req.user, 'UNGGAH', 'foto profil', req.tg.username, null, req.ip); res.status(201).json({ file: name });
+    const col = req.query.kind === 'seremoni' ? 'photo2' : 'photo';
+    const old = (await q1(`SELECT ${col} f FROM user_profiles WHERE user_id=?`, req.tg.id))?.f;
+    await run(`INSERT INTO user_profiles(user_id,data,${col},updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ${col}=excluded.${col}, updated_at=excluded.updated_at`, req.tg.id, '{}', name, nowStr());
+    rmFile(old); await audit(req.user, 'UNGGAH', col === 'photo2' ? 'foto seremoni' : 'foto profil', req.tg.username, null, req.ip); res.status(201).json({ file: name });
   });
   r.delete('/profile/photo', async (req, res) => {
-    const old = (await q1('SELECT photo f FROM user_profiles WHERE user_id=?', req.tg.id))?.f; await run('UPDATE user_profiles SET photo=NULL, updated_at=? WHERE user_id=?', nowStr(), req.tg.id); rmFile(old); res.json({ ok: true });
+    const col = req.query.kind === 'seremoni' ? 'photo2' : 'photo';
+    const old = (await q1(`SELECT ${col} f FROM user_profiles WHERE user_id=?`, req.tg.id))?.f; await run(`UPDATE user_profiles SET ${col}=NULL, updated_at=? WHERE user_id=?`, nowStr(), req.tg.id); rmFile(old); res.json({ ok: true });
   });
   return r;
 };

@@ -52,6 +52,7 @@ const throttle = (key, max, ms) => { const f = fails.get(key); return !!(f && f.
 const strike = (key, ms) => { const f = fails.get(key); fails.set(key, { n: (f && Date.now() - f.t < ms ? f.n : 0) + 1, t: f && Date.now() - f.t < ms ? f.t : Date.now() }); };
 
 api.use(require('./google')({ secret: SECRET, startSession }));
+api.get('/ref', (req, res) => { res.set('Cache-Control', 'public, max-age=3600'); res.json(REF); });
 api.get('/auth/config', async (req, res) => res.json({ google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), registration: (await getSettings()).open_registration === '1' }));
 
 api.post('/auth/login', async (req, res) => {
@@ -78,10 +79,18 @@ api.post('/auth/logout', auth, async (req, res) => {
 /* ---------- akun: pembuatan (dipakai pendaftaran mandiri, tambah oleh admin, dan impor) ---------- */
 const usernameFrom = (name) => String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 3).join('').replace(/[^a-z0-9]/g, '');
 const thisYear = () => +todayStr().slice(0, 4);
+const REF = require('./ref');
 async function angkatanOf(v) {
-  const n = Number(v); const min = Number((await getSettings()).angkatan_min) || 1990;
-  if (!Number.isInteger(n) || n < min || n > thisYear() + 1) throw bad(`Angkatan (tahun lulus) harus antara ${min} dan ${thisYear() + 1}`);
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > REF.ANGKATAN.length) throw bad('Pilih Angkatan dari daftar');
   return n;
+}
+/* Nomor Anggota diberikan admin (bebas, unik) */
+async function memberNoOf(v, selfId = 0) {
+  const no = str(v, 20).toUpperCase(); if (!no) return null;
+  if (!/^[A-Z0-9][A-Z0-9./-]{0,19}$/.test(no)) throw bad('Nomor Anggota hanya boleh huruf, angka, titik, garis miring, atau strip');
+  if (await q1('SELECT 1 FROM users WHERE member_no=? AND id<>?', no, selfId)) throw new HttpError(409, 'Nomor Anggota sudah dipakai');
+  return no;
 }
 async function emailOf(v, selfId = 0) {
   const e = str(v, 120).toLowerCase(); if (!e) return null;
@@ -89,22 +98,16 @@ async function emailOf(v, selfId = 0) {
   if (await q1('SELECT 1 FROM users WHERE lower(email)=? AND id<>?', e, selfId)) throw new HttpError(409, 'Email sudah terdaftar');
   return e;
 }
-/* Nomor Anggota IKB-<angkatan>-<urut>; urutan per angkatan, dijamin unik */
-async function newMemberNo(angkatan) {
-  for (let i = 0; i < 50; i++) { const no = await nextCode('IKB', String(angkatan)); if (!(await q1('SELECT 1 FROM users WHERE member_no=?', no))) return no; }
-  throw new HttpError(500, 'Gagal membuat Nomor Anggota');
-}
 async function uniqueUsername(name) {
   let u = usernameFrom(name); if (u.length < 3) u = 'alumni' + crypto.randomInt(1000, 9999); const base = u; let n = 2;
   while (await q1('SELECT 1 FROM users WHERE username=?', u)) u = base + n++;
   return u;
 }
-/* Pendaftar mandiri belum mendapat Nomor Anggota; nomor dibuat saat disetujui. */
-async function createUser({ name, angkatan, email, password, role = 'alumni', approval = 'Disetujui', must = true, numbered = true }) {
+/* Nomor Anggota (opsional) diisi admin. */
+async function createUser({ name, angkatan, email, password, role = 'alumni', approval = 'Disetujui', must = true, member_no = null }) {
   const username = await uniqueUsername(name); const active = approval === 'Disetujui' ? 1 : 0;
   // tanpa kata sandi → akun khusus login Google (hash acak, tidak dapat dipakai login sandi)
   const hash = bcrypt.hashSync(password || crypto.randomBytes(24).toString('hex'), 10);
-  const member_no = numbered ? await newMemberNo(angkatan) : null;
   const id = (await run('INSERT INTO users(username,email,name,member_no,angkatan,password_hash,role,active,approval,must_change_password,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', username, email, name, member_no, angkatan, hash, role, active, approval, must ? 1 : 0, nowStr())).lastInsertRowid;
   return { id, username, member_no };
 }
@@ -116,7 +119,7 @@ api.post('/auth/register', async (req, res) => {
   const pw = String(b.password || ''); if (pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
   const email = await emailOf(need(b.email, 'Email', 120)); const angkatan = await angkatanOf(b.angkatan);
   strike(key, 60 * 60e3);
-  const u = await tx(() => createUser({ name, angkatan, email, password: pw, approval: 'Menunggu', must: false, numbered: false }));
+  const u = await tx(() => createUser({ name, angkatan, email, password: pw, approval: 'Menunggu', must: false }));
   await audit({ username: u.username }, 'DAFTAR', 'user', u.username, { angkatan, email }, ip(req));
   res.status(201).json({ ok: true, message: 'Pendaftaran diterima. Administrator akan memeriksa data Anda; Anda dapat masuk setelah disetujui.' });
 });
@@ -163,14 +166,13 @@ app.get('/uploads/:file', auth, async (req, res) => {
 });
 
 /* ---------- pengaturan ---------- */
-const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'angkatan_min', 'open_registration', 'profile_lock'];
+const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'open_registration', 'profile_lock'];
 api.get('/settings', async (req, res) => res.json(await getSettings()));
 api.put('/settings', ADMIN, async (req, res) => {
   const b = req.body || {}; const changed = {};
   for (const k of SETTING_KEYS) {
     if (b[k] === undefined) continue; let v = b[k];
     if (['open_registration', 'profile_lock'].includes(k)) v = v === true || v === '1' || v === 1 ? '1' : '0';
-    else if (k === 'angkatan_min') { v = String(Math.trunc(Number(v))); if (!/^\d{4}$/.test(v) || +v > thisYear()) throw bad('Angkatan paling awal tidak valid'); }
     else { v = str(v, 150); if (!v) throw bad('Isian tidak boleh kosong'); }
     await setSetting(k, v); changed[k] = v;
   }
@@ -182,7 +184,7 @@ const USER_COLS = "u.id,u.username,u.email,u.name,u.role,u.active,u.approval,u.m
 api.get('/users', ADMIN, async (req, res) => {
   let w = "WHERE u.username<>'admin'"; const a = [];
   if (req.query.q) { const l = like(req.query.q); w += " AND (u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR u.member_no LIKE ? ESCAPE '\\')"; a.push(l, l, l, l); }
-  if (/^\d{4}$/.test(req.query.angkatan || '')) { w += ' AND u.angkatan=?'; a.push(Number(req.query.angkatan)); }
+  if (/^\d{1,2}$/.test(req.query.angkatan || '')) { w += ' AND u.angkatan=?'; a.push(Number(req.query.angkatan)); }
   if (req.query.approval) { w += ' AND u.approval=?'; a.push(req.query.approval); }
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20)); const p = Math.max(1, parseInt(req.query.page, 10) || 1);
   const total = (await q1(`SELECT COUNT(*) c FROM users u ${w}`, ...a)).c;
@@ -191,11 +193,11 @@ api.get('/users', ADMIN, async (req, res) => {
   res.json({ rows, total, page: p, pages: Math.max(1, Math.ceil(total / limit)), limit, pending });
 });
 api.post('/users', ADMIN, async (req, res) => {
-  const b = req.body || {}; const name = need(b.name, 'Nama', 100); const angkatan = await angkatanOf(b.angkatan); const email = await emailOf(b.email);
+  const b = req.body || {}; const name = need(b.name, 'Nama', 100); const angkatan = await angkatanOf(b.angkatan); const email = await emailOf(b.email); const member_no = await memberNoOf(b.member_no);
   const role = b.role ? oneOf(b.role, KEWENANGAN, 'Kewenangan') : 'alumni'; const pw = String(b.password || '');
   if (!pw && !email) throw bad('Isi kata sandi awal, atau isi email agar anggota dapat masuk dengan Google');
   if (pw && pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
-  const u = await tx(() => createUser({ name, angkatan, email, password: pw, role }));
+  const u = await tx(() => createUser({ name, angkatan, email, password: pw, role, member_no }));
   await audit(req.user, 'BUAT', 'pengguna', u.username, { role, angkatan, email, member_no: u.member_no }, ip(req)); res.status(201).json(u);
 });
 /* impor massal (daftar alumni yang sudah ada): kata sandi awal sama untuk semua, wajib diganti saat login pertama */
@@ -207,7 +209,7 @@ api.post('/users/import', ADMIN, async (req, res) => {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] || {};
     try {
-      await tx(async () => { const u = await createUser({ name: need(r.name, 'Nama', 100), angkatan: await angkatanOf(r.angkatan), email: await emailOf(r.email), password: pw }); created.push({ baris: i + 1, name: r.name, member_no: u.member_no, username: u.username }); });
+      await tx(async () => { const u = await createUser({ name: need(r.name, 'Nama', 100), angkatan: await angkatanOf(r.angkatan), email: await emailOf(r.email), password: pw, member_no: await memberNoOf(r.member_no) }); created.push({ baris: i + 1, name: r.name, member_no: u.member_no, username: u.username }); });
     } catch (e) { skipped.push({ baris: i + 1, name: str(r.name, 100), alasan: e.message }); }
   }
   await audit(req.user, 'IMPOR', 'pengguna', 'massal', { dibuat: created.length, dilewati: skipped.length }, ip(req)); res.status(201).json({ created: created.length, skipped, rows: created });
@@ -217,12 +219,7 @@ api.put('/users/:id', ADMIN, async (req, res) => {
   const b = req.body || {}; const role = oneOf(b.role ?? u.role, KEWENANGAN, 'Kewenangan'); const active = b.active === undefined ? u.active : (b.active ? 1 : 0); const email = b.email === undefined ? u.email : await emailOf(b.email, u.id);
   if (u.id === req.user.id && (role !== 'admin' || !active)) throw bad('Anda tidak dapat menurunkan kewenangan atau menonaktifkan akun sendiri');
   const angkatan = b.angkatan === undefined ? u.angkatan : await angkatanOf(b.angkatan);
-  let member_no = u.member_no;
-  if (b.member_no !== undefined) {
-    member_no = str(b.member_no, 20).toUpperCase() || null;
-    if (member_no && !/^IKB-\d{4}-\d{4}$/.test(member_no)) throw bad('Format Nomor Anggota tidak valid (contoh: IKB-2015-0001)');
-    if (member_no && await q1('SELECT 1 FROM users WHERE member_no=? AND id<>?', member_no, u.id)) throw new HttpError(409, 'Nomor Anggota sudah dipakai');
-  }
+  const member_no = b.member_no === undefined ? u.member_no : await memberNoOf(b.member_no, u.id);
   let label = u.dir_label; if (b.dir_label !== undefined) { label = str(b.dir_label, 12) || null; if (label && !['Pengurus', 'Alumni', 'Almarhum'].includes(label)) throw bad('Label harus Pengurus, Alumni, atau Almarhum'); }
   await run('UPDATE users SET name=?, role=?, active=?, email=?, angkatan=?, member_no=?, dir_label=? WHERE id=?', need(b.name ?? u.name, 'Nama', 100), role, active, email, angkatan, member_no, label, u.id);
   if (b.password) { if (String(b.password).length < 8) throw bad('Kata sandi minimal 8 karakter'); await run('UPDATE users SET password_hash=?, must_change_password=1 WHERE id=?', bcrypt.hashSync(b.password, 10), u.id); }
@@ -232,9 +229,8 @@ api.put('/users/:id', ADMIN, async (req, res) => {
 api.post('/users/:id/approve', ADMIN, async (req, res) => {
   const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
   if (u.approval === 'Disetujui') throw bad('Pendaftaran ini sudah disetujui');
-  const no = u.member_no || await tx(() => newMemberNo(u.angkatan));
-  await run("UPDATE users SET approval='Disetujui', active=1, member_no=? WHERE id=?", no, u.id);
-  await audit(req.user, 'SETUJUI', 'pengguna', u.username, { member_no: no }, ip(req)); res.json({ id: u.id, member_no: no });
+  await run("UPDATE users SET approval='Disetujui', active=1 WHERE id=?", u.id);
+  await audit(req.user, 'SETUJUI', 'pengguna', u.username, null, ip(req)); res.json({ id: u.id, member_no: u.member_no });
 });
 api.post('/users/:id/reject', ADMIN, async (req, res) => {
   const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');

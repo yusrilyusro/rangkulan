@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS users(
 CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, val INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS user_profiles(
-  user_id INTEGER PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL DEFAULT '{}', photo TEXT, updated_at TEXT NOT NULL);
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL DEFAULT '{}', photo TEXT, photo2 TEXT, updated_at TEXT NOT NULL);
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS photo2 TEXT;
 CREATE TABLE IF NOT EXISTS org_members(
   id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, member_no TEXT,
   period TEXT NOT NULL, position TEXT NOT NULL, division TEXT, sort_no INTEGER NOT NULL DEFAULT 0,
@@ -123,7 +124,6 @@ async function nextCode(prefix, period = '') {
 const DEFAULT_SETTINGS = {
   org_name: 'Ikasbangsa', org_full: 'Ikatan Alumni SMA Kebangsaan', school_name: 'SMA Kebangsaan', org_city: 'Lampung, Indonesia',
   report_footer: 'Ikatan Alumni SMA Kebangsaan (Ikasbangsa)',
-  angkatan_min: '2000',          // angkatan (tahun lulus) paling awal yang diterima
   open_registration: '1',        // 1 = alumni boleh mendaftar sendiri (menunggu persetujuan admin)
   profile_lock: '0',             // 1 = menu lain terkunci sampai profil 100% (kecuali admin)
 };

@@ -1,4 +1,4 @@
-import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, eyeify, avatar, can } from './core.js';
+import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, eyeify, avatar, can, loadRef, angOpts } from './core.js';
 
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
@@ -54,7 +54,7 @@ async function publicView(mode = 'landing', msg = '') {
     <p class="muted small" style="margin:0 0 16px">Data Anda diperiksa administrator sebelum akun aktif. Nomor Anggota dibuat setelah disetujui.</p><div id="re" class="alert err" hidden></div>
     <div class="grid" style="gap:12px">${field('Nama lengkap', '<input class="in" name="name" maxlength="100" required autofocus>', { req: true })}
       ${field('Email', '<input class="in" type="email" name="email" maxlength="120" required autocomplete="email">', { req: true })}
-      ${field('Angkatan (tahun lulus)', `<input class="in" type="number" name="angkatan" min="1990" max="${yr + 1}" placeholder="mis. ${yr - 8}" required>`, { req: true })}
+      ${field('Angkatan', `<select class="in" name="angkatan" required>${angOpts('', 'Pilih angkatan…')}</select>`, { req: true })}
       ${field('Kata sandi', '<input class="in" type="password" name="password" minlength="8" autocomplete="new-password" required>', { req: true, hint: 'Minimal 8 karakter' })}</div>
     <button class="btn" style="width:100%;justify-content:center;margin-top:20px">Kirim pendaftaran</button><p class="small muted" style="text-align:center;margin:18px 0 0">Sudah punya akun? <a href="#" id="to-login">Masuk</a></p></form></div>`;
   eyeify(app); const f = document.getElementById('rf');
@@ -113,6 +113,7 @@ export async function refreshMe() {
   const d = await api('/auth/me'); state.user = d.user; state.settings = d.settings; state.lock = d.profile_lock; state.progress = d.progress; return d;
 }
 async function start() {
+  await loadRef();
   try { await refreshMe(); } catch { return entry(); }
   try { const p = await api('/profile'); state.photo = p.photo; } catch { /* abaikan */ }
   if (location.pathname !== '/') history.replaceState(null, '', '/' + (/^#\/[a-z]/.test(location.hash) ? location.hash : '#/home'));

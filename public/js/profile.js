@@ -1,4 +1,4 @@
-import { ROLE, state, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, MAX_UPLOAD, avatar } from './core.js';
+import { ROLE, state, angLabel, angOpts, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, MAX_UPLOAD, avatar } from './core.js';
 import { refreshMe } from './main.js';
 
 const get = (o, path, d = '') => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o) ?? d;
@@ -44,30 +44,31 @@ function repeater(box, addBtn, items, { max, html, read, after }) {
 }
 const rv = (r, d) => r.querySelector(`[data-f=${d}]`)?.value.trim() || '';
 const rc = (r, d) => !!r.querySelector(`[data-f=${d}]`)?.checked;
-const period = (it, flag, lbl) => `<div class="per full">${f('Mulai', inp('', it.mulai || '', { d: 'mulai', type: 'month' }))}${f('Selesai', inp('', it.selesai || '', { d: 'selesai', type: 'month' }))}<label class="chk"><input type="checkbox" data-f="${flag}" ${it[flag] ? 'checked' : ''}> ${lbl}</label></div>`;
+const period = (it, flag, lbl) => `<div class="per full">${f('Bulan & tahun mulai', inp('', it.mulai || '', { d: 'mulai', type: 'month' }))}${f('Bulan & tahun selesai', inp('', it.selesai || '', { d: 'selesai', type: 'month' }))}<label class="chk"><input type="checkbox" data-f="${flag}" ${it[flag] ? 'checked' : ''}> ${lbl}</label></div>`;
 const wirePeriod = (r, flag) => { const c = r.querySelector(`[data-f=${flag}]`), s = r.querySelector('[data-f=selesai]'); const sync = () => { s.disabled = c.checked; if (c.checked) s.value = ''; }; c.addEventListener('change', sync); sync(); };
 
 export default async function (el, { tab } = {}) {
   const uid = state.user.role === 'admin' && /^\d+$/.test(tab || '') && Number(tab) !== state.user.id ? Number(tab) : 0; const Q = uid ? `?uid=${uid}` : '';
   const d = await api('/profile' + Q); const O = d.options; const P = d.profile || {}; let photo = d.photo; const val = (p, x = '') => get(P, p, x) || x; const own = !uid;
   const sec = (title, body, id = '') => `<section class="card pf-sec" ${id ? `id="${id}"` : ''}><h3>${esc(title)}</h3>${body}</section>`;
-  const uni = `<datalist id="dl-uni">${O.universitas.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>`;
+  const instOpts = (kat, v) => (kat ? opts(kat === 'Ikatan Dinas' ? O.ikatan_dinas : O.ptn, v, 'Pilih…') : '<option value="">Pilih kategori dulu…</option>');
+  const photoCard = (kind, title, hint, tall) => `<div class="card pf-photo"><h3>${title} <span style="color:var(--error)">*</span></h3><div class="pf-prev${tall ? ' tall' : ''}" data-prev="${kind}"></div><div class="small muted" style="margin:8px 0 12px">${hint}</div><div class="acts" style="justify-content:flex-start"><label class="btn ghost sm" style="cursor:pointer">${icon('upload')} Unggah foto<input type="file" accept="image/*,.heic,.heif" hidden data-file="${kind}"></label><button type="button" class="btn ghost sm" data-del="${kind}">${icon('x')} Hapus</button></div><div class="small" data-perr="${kind}" style="color:var(--error);margin-top:6px"></div></div>`;
 
   el.innerHTML = `${uid ? `<div class="alert info" style="margin-bottom:14px">Anda (administrator) sedang mengubah profil <b>${esc(d.account.name)}</b>. <a href="#/settings">← Kembali ke Pengaturan</a></div>` : ''}
   <div class="pagehead"><div><h2>Profil</h2><p>Lengkapi profil agar teman seangkatan dapat menemukan Anda. Isian bertanda <span style="color:var(--error)">*</span> wajib diisi.</p></div></div>
-  <div class="card pf-top"><div class="pf-avatar" id="pf-av"></div><div class="pf-who"><div class="pf-name">${esc(d.account.name)}</div><div class="muted small">${esc(d.account.member_no || 'Belum bernomor')} · Angkatan ${esc(d.account.angkatan || '–')} · ${esc(ROLE[d.account.role])}</div></div>
+  <div class="card pf-top"><div class="pf-avatar" id="pf-av"></div><div class="pf-who"><div class="pf-name">${esc(d.account.name)}</div><div class="muted small">${esc(d.account.member_no || 'Belum bernomor')} · ${esc(angLabel(d.account.angkatan))} · ${esc(ROLE[d.account.role])}</div></div>
     <div class="pf-prog"><div class="small muted">Kelengkapan profil</div><div class="pf-bar"><i id="pf-bar" style="width:${d.progress.pct}%"></i></div><div class="small" id="pf-pct">${d.progress.pct}%</div></div></div>
-  <div class="card pf-photo" style="margin-bottom:16px"><h3>Foto Profil <span style="color:var(--error)">*</span></h3><div class="pf-prev" id="pf-prev"></div><div class="small muted" style="margin:8px 0 12px">Foto wajah yang jelas, disarankan rasio 4:5. Maksimal 5 MB.</div>
-    <div class="acts" style="justify-content:flex-start"><label class="btn ghost sm" style="cursor:pointer">${icon('upload')} Unggah foto<input type="file" accept="image/*,.heic,.heif" hidden id="pf-file"></label><button type="button" class="btn ghost sm" id="pf-del">${icon('x')} Hapus</button></div><div class="small" id="pf-perr" style="color:var(--error);margin-top:6px"></div></div>
-  <form id="pf" novalidate><div class="alert err" id="pf-err" hidden></div>${uni}
+  <div class="pf-photos">${photoCard('photo', 'Pas Foto', 'Foto wajah yang jelas (jadi foto profil), disarankan rasio 4:5. Maksimal 5 MB.')}${photoCard('seremoni', 'Foto Seremoni (Full Body)', 'Foto seluruh badan berpakaian seremoni, tampak depan. Maksimal 5 MB.', true)}</div>
+  <form id="pf" novalidate><div class="alert err" id="pf-err" hidden></div>
   ${sec('Identitas', `<div class="fgrid">${f('Nama Lengkap *', inp('full_name', d.account.name, { max: 100 }))}${f('Nama Panggilan', inp('identity.nama_panggilan', val('identity.nama_panggilan'), { max: 50 }))}
-    ${f('Nomor Anggota', `<input class="in" value="${esc(d.account.member_no || '')}" disabled>`)}${f('Angkatan (tahun lulus)', `<input class="in" value="${esc(d.account.angkatan || '')}" disabled>`, '', 'Hubungi administrator bila angkatan salah.')}
+    ${f('Nomor Anggota', `<input class="in" value="${esc(d.account.member_no || '')}" placeholder="Belum diberikan" disabled>`, '', 'Diberikan oleh administrator.')}${f('Angkatan *', `<select class="in" name="angkatan">${angOpts(d.account.angkatan, 'Pilih angkatan…')}</select>`)}
     ${f('Jenis Kelamin *', radios('identity.jenis_kelamin', O.jenis_kelamin.map((x) => [x, x]), val('identity.jenis_kelamin')))}${f('Agama', sel('identity.agama', O.agama, val('identity.agama'), 'Pilih agama…'))}
     ${f('Tempat Lahir *', inp('identity.tempat_lahir', val('identity.tempat_lahir'), { ph: 'Kota/kabupaten tempat lahir' }))}${f('Tanggal Lahir *', `<input class="in" type="date" name="identity.tanggal_lahir" value="${esc(val('identity.tanggal_lahir'))}" min="1930-01-01" max="${today()}">`, '', 'Hanya tanggal dan bulan yang tampil untuk anggota lain.')}
-    ${f('Nomor WhatsApp *', inp('identity.whatsapp', val('identity.whatsapp'), { type: 'tel', ph: '0812xxxxxxxx', max: 20 }))}${f('Jurusan di SMA *', sel('identity.jurusan_sma', O.jurusan_sma, val('identity.jurusan_sma'), 'Pilih jurusan…'))}</div>`)}
-  ${sec('Pendidikan Lanjutan', `<label class="f">Apakah melanjutkan pendidikan setelah SMA (D3–S3)? <span class="req">*</span></label>${radios('edu_ada', YN, P.edu_ada || '')}<div id="edu-w" hidden style="margin-top:14px"><div id="edus"></div><button type="button" class="btn ghost sm" id="edu-add" style="margin-top:12px">${icon('plus')} Tambah pendidikan</button></div>`)}
+    ${f('Nomor WhatsApp *', inp('identity.whatsapp', val('identity.whatsapp'), { type: 'tel', ph: '0812xxxxxxxx', max: 20 }))}${f('Jurusan di SMA *', sel('identity.jurusan_sma', O.jurusan_sma, val('identity.jurusan_sma'), 'Pilih jurusan…'))}${f('Status Perkawinan *', sel('identity.status_kawin', O.status_kawin, val('identity.status_kawin'), 'Pilih status…'))}</div>`)}
+  ${sec('Pendidikan', `<p class="small muted" style="margin:0 0 10px">Tambahkan pendidikan setelah SMA (Ikatan Dinas atau Perguruan Tinggi). Bulan dan tahun saja.</p><div id="edus"></div><button type="button" class="btn ghost sm" id="edu-add" style="margin-top:12px">${icon('plus')} Tambah pendidikan</button>`)}
   ${sec('Pekerjaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan. Tambahkan pekerjaan terkini dan sebelumnya.</p><div id="jobs"></div><button type="button" class="btn ghost sm" id="job-add" style="margin-top:12px">${icon('plus')} Tambah pekerjaan</button>`)}
-  ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain?</label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
+  ${sec('Riwayat Organisasi SMA Kebangsaan', `<label class="f">Apakah pernah aktif di organisasi di SMA Kebangsaan? <span class="req">*</span></label>${radios('orgs_sma_ada', YN, P.orgs_sma_ada || '')}<div id="sma-w" hidden style="margin-top:14px"><div id="orgs-sma"></div><button type="button" class="btn ghost sm" id="sma-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
+  ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5).</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
   ${sec('Alamat', `${addrHtml('dom', 'Domisili saat ini', val('address.domisili', null), { req: true, extra: `<label class="chk" style="margin:0 0 12px"><input type="checkbox" id="pf-same" ${get(P, 'address.same_as_ktp', false) ? 'checked' : ''}> Sama dengan alamat asal</label>` })}${addrHtml('ktp', 'Alamat asal / sesuai KTP (opsional)', val('address.ktp', null))}`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
@@ -80,27 +81,35 @@ export default async function (el, { tab } = {}) {
   ${own ? `<section class="card pf-sec" style="margin-top:20px"><h3>${icon('shield')} Keamanan: Ganti Kata Sandi</h3><div class="alert err" id="pw-err" hidden></div><div class="fgrid">${f('Kata sandi saat ini', '<input class="in" type="password" id="cp0" autocomplete="current-password">', 'full')}${f('Kata sandi baru', '<input class="in" type="password" id="cp1" autocomplete="new-password">', '', 'Minimal 8 karakter')}${f('Ulangi kata sandi baru', '<input class="in" type="password" id="cp2" autocomplete="new-password">')}</div><div style="margin-top:14px"><button class="btn" id="pw-save" type="button">Ganti Kata Sandi</button></div></section>` : ''}`;
 
   const form = el.querySelector('#pf'); eyeify(el);
-  /* foto */
-  const drawPhoto = () => { el.querySelector('#pf-av').innerHTML = photo ? `<img src="${photoUrl(photo)}" alt="">` : esc(d.account.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()); el.querySelector('#pf-prev').innerHTML = photo ? `<img src="${photoUrl(photo)}" alt="Foto profil">` : '<div class="pf-none">Belum ada foto</div>'; el.querySelector('#pf-del').hidden = !photo; };
+  /* foto: pas foto + foto seremoni */
+  const PH = { photo: d.photo, seremoni: d.photo2 };
+  const drawPhoto = () => { for (const k of ['photo', 'seremoni']) { const u = PH[k]; el.querySelector(`[data-prev=${k}]`).innerHTML = u ? `<img src="${photoUrl(u)}" alt="">` : '<div class="pf-none">Belum ada foto</div>'; el.querySelector(`[data-del=${k}]`).hidden = !u; }
+    el.querySelector('#pf-av').innerHTML = PH.photo ? `<img src="${photoUrl(PH.photo)}" alt="">` : esc(d.account.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()); };
   drawPhoto();
-  el.querySelector('#pf-file').onchange = async (e) => {
-    const file = e.target.files[0]; e.target.value = ''; if (!file) return; const err = el.querySelector('#pf-perr'); err.textContent = '';
+  const purl = (k) => '/api/profile/photo' + (Q ? Q + '&' : '?') + 'kind=' + k;
+  el.querySelectorAll('[data-file]').forEach((inpf) => { inpf.onchange = async (e) => {
+    const k = inpf.dataset.file; const file = e.target.files[0]; e.target.value = ''; if (!file) return; const err = el.querySelector(`[data-perr=${k}]`); err.textContent = '';
     if (file.size > MAX_UPLOAD) { err.textContent = 'Ukuran foto maksimal 5 MB'; return; }
-    try { const blob = await compressImage(file, 1400); const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch('/api/profile/photo' + Q, { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); photo = j.file; drawPhoto(); if (own) { state.photo = photo; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(photo)}" alt="">`; } toast('Foto profil diperbarui'); }
+    try { const blob = await compressImage(file, 1400); const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch(purl(k), { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); PH[k] = j.file; drawPhoto(); if (own && k === 'photo') { state.photo = j.file; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(j.file)}" alt="">`; } toast('Foto diperbarui'); }
     catch (er) { err.textContent = er.message; }
-  };
-  el.querySelector('#pf-del').onclick = async () => { if (!(await confirmBox({ title: 'Hapus foto', message: 'Hapus foto profil Anda?', confirmText: 'Hapus', danger: true }))) return; await api('/profile/photo' + Q, { method: 'DELETE' }); photo = null; if (own) state.photo = null; drawPhoto(); };
+  }; });
+  el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { const k = b.dataset.del; if (!(await confirmBox({ title: 'Hapus foto', message: 'Hapus foto ini?', confirmText: 'Hapus', danger: true }))) return; await api(purl(k).slice(4), { method: 'DELETE' }); PH[k] = null; if (own && k === 'photo') state.photo = null; drawPhoto(); }; });
 
   /* daftar berulang */
-  const EDU = repeater(form.querySelector('#edus'), form.querySelector('#edu-add'), P.education || [], { max: 5,
-    html: (it) => `<div class="fgrid">${f('Jenjang *', sel('', O.jenjang, it.jenjang, 'Pilih…', 'jenjang'))}${f('Kampus *', inp('', it.universitas || '', { d: 'universitas', list: 'dl-uni', max: 120, ph: 'Ketik atau pilih kampus' }))}${f('Fakultas', inp('', it.fakultas || '', { d: 'fakultas', max: 100 }))}${f('Jurusan / Program Studi *', inp('', it.jurusan || '', { d: 'jurusan', max: 100 }))}${period(it, 'saat_ini', 'Masih berkuliah')}</div>`,
-    read: (r) => ({ jenjang: rv(r, 'jenjang'), universitas: rv(r, 'universitas'), fakultas: rv(r, 'fakultas'), jurusan: rv(r, 'jurusan'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), saat_ini: rc(r, 'saat_ini') }),
-    after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'saat_ini')) });
+  const EDU = repeater(form.querySelector('#edus'), form.querySelector('#edu-add'), P.education || [], { max: 6,
+    html: (it) => `<div class="fgrid">${f('Kategori *', sel('', O.kategori, it.kategori, 'Pilih…', 'kategori'))}${f('Jenjang *', sel('', O.jenjang, it.jenjang, 'Pilih…', 'jenjang'))}${f('Institusi *', `<select class="in" data-f="institusi">${instOpts(it.kategori, it.institusi)}</select>`)}<div data-lainw ${it.institusi === 'Lainnya' ? '' : 'hidden'}>${f('Nama Institusi *', inp('', it.institusi_lain || '', { d: 'institusi_lain', max: 120 }))}</div>${f('Fakultas', inp('', it.fakultas || '', { d: 'fakultas', max: 100 }))}${f('Jurusan / Program Studi *', inp('', it.jurusan || '', { d: 'jurusan', max: 100 }))}${period(it, 'saat_ini', 'Masih menempuh pendidikan')}</div>`,
+    read: (r) => ({ kategori: rv(r, 'kategori'), jenjang: rv(r, 'jenjang'), institusi: rv(r, 'institusi'), institusi_lain: rv(r, 'institusi_lain'), fakultas: rv(r, 'fakultas'), jurusan: rv(r, 'jurusan'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), saat_ini: rc(r, 'saat_ini') }),
+    after: (b) => b.querySelectorAll('[data-row]').forEach((r) => { wirePeriod(r, 'saat_ini'); const kat = r.querySelector('[data-f=kategori]'), ins = r.querySelector('[data-f=institusi]'), lw = r.querySelector('[data-lainw]');
+      kat.addEventListener('change', () => { ins.innerHTML = instOpts(kat.value, ''); lw.hidden = true; }); ins.addEventListener('change', () => { lw.hidden = ins.value !== 'Lainnya'; }); }) });
   const JOBS = repeater(form.querySelector('#jobs'), form.querySelector('#job-add'), P.jobs || [], { max: 6,
     html: (it) => `<div class="fgrid">${f('Jabatan', inp('', it.jabatan || '', { d: 'jabatan', max: 100 }))}${f('Perusahaan / Instansi', inp('', it.perusahaan || '', { d: 'perusahaan', max: 150 }))}${f('Tipe', sel('', O.tipe_kerja, it.tipe, 'Pilih…', 'tipe'))}${period(it, 'masih', 'Masih bekerja di sini')}</div>${addrHtml('job', 'Lokasi kerja', it, { depth: 2, detail: false })}`,
     read: (r) => ({ jabatan: rv(r, 'jabatan'), perusahaan: rv(r, 'perusahaan'), tipe: rv(r, 'tipe'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih'), ...getAddr(r.querySelector('[data-addr]')) }),
     after: (b, list) => b.querySelectorAll('[data-row]').forEach((r, i) => { wirePeriod(r, 'masih'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]); }) });
   const ORGS = repeater(form.querySelector('#orgs'), form.querySelector('#org-add'), P.orgs || [], { max: 6,
+    html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, 'masih', 'Masih aktif')}</div>`,
+    read: (r) => ({ nama: rv(r, 'nama'), posisi: rv(r, 'posisi'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih') }),
+    after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'masih')) });
+  const SMA = repeater(form.querySelector('#orgs-sma'), form.querySelector('#sma-add'), P.orgs_sma || [], { max: 6,
     html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, 'masih', 'Masih aktif')}</div>`,
     read: (r) => ({ nama: rv(r, 'nama'), posisi: rv(r, 'posisi'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih') }),
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'masih')) });
@@ -116,7 +125,7 @@ export default async function (el, { tab } = {}) {
 
   /* tampilkan/sembunyikan bagian bersyarat */
   const yn = (name, wrap) => { const sync = () => { form.querySelector(wrap).hidden = form.querySelector(`[name=${name}]:checked`)?.value !== 'ya'; }; form.querySelectorAll(`[name=${name}]`).forEach((r) => r.addEventListener('change', sync)); sync(); };
-  yn('edu_ada', '#edu-w'); yn('orgs_ada', '#org-w');
+  yn('orgs_sma_ada', '#sma-w'); yn('orgs_ada', '#org-w');
   const hobi = form.querySelector('#hobi'); hobi.addEventListener('change', () => { form.querySelector('#hobi-lain').hidden = !hobi.querySelector('[value=Lainnya]').checked; });
 
   /* kumpulkan isian → payload */
@@ -126,7 +135,7 @@ export default async function (el, { tab } = {}) {
       if ((x.type === 'radio' && !x.checked) || x.disabled) return; const v = x.type === 'checkbox' ? x.checked : x.value.trim(); const path = x.name.split('.'); let o = b; path.slice(0, -1).forEach((k) => { o = o[k] = o[k] || {}; }); o[path.at(-1)] = v;
     });
     b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value);
-    b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.achievements = ACH.get();
+    b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get();
     b.address = { same_as_ktp: same.checked, ktp: getAddr(ktp), domisili: same.checked ? getAddr(ktp) : getAddr(dom) };
     return b;
   }

@@ -36,3 +36,5 @@
 .pf-prev img{max-height:260px;width:auto;max-width:100%;border-radius:8px;display:block}
 .per{display:grid;grid-template-columns:1fr 1fr auto;gap:16px;align-items:end}.per .chk{padding-bottom:10px;white-space:nowrap}
 @media(max-width:700px){.per{grid-template-columns:1fr 1fr}.per .chk{grid-column:1/-1;padding:0}}
+
+.pf-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:16px}.pf-photos .pf-photo{margin:0}.pf-prev.tall img{max-height:380px}

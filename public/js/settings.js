@@ -1,4 +1,4 @@
-import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE } from './core.js';
+import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts } from './core.js';
 import { refreshMe } from './main.js';
 
 const TABS = [['pengguna', 'Pengguna'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
@@ -19,7 +19,7 @@ export default async function (el, { tab } = {}) {
       onData: (d) => { pane.querySelector('#pending').innerHTML = d.pending ? `<div class="alert warn">${d.pending} pendaftaran menunggu persetujuan.</div>` : ''; },
       columns: [
         { label: 'Anggota', render: (r) => `<div class="ucell">${avatar(r.photo, r.name, 'sm')}<div><b>${esc(r.name)}</b><div class="small muted">${esc(r.member_no || 'Belum bernomor')} · ${esc(r.email || r.username)}</div></div></div>` },
-        { label: 'Angkatan', render: (r) => esc(r.angkatan || '–') },
+        { label: 'Angkatan', render: (r) => esc(angLabel(r.angkatan)) },
         { label: 'Kewenangan', render: (r) => esc(ROLE[r.role]) + (r.dir_label ? ` <span class="badge b-gray">${esc(r.dir_label)}</span>` : '') },
         { label: 'Status', render: (r) => badge(r.approval === 'Disetujui' ? (r.active ? 'Aktif' : 'Nonaktif') : r.approval) },
         { label: '', cls: 'n', render: (r) => `<div class="acts">${r.approval === 'Menunggu' ? `<button class="btn sm" data-act="ok">Setujui</button><button class="btn ghost sm" data-act="no">Tolak</button>` : `<a class="btn ghost sm" href="#/profile/${r.id}">Profil</a><button class="btn ghost sm" data-act="edit">Ubah</button>`}</div>` },
@@ -34,16 +34,16 @@ export default async function (el, { tab } = {}) {
   }
 
   function add(reload) {
-    const m = modal('Tambah anggota', `<div class="alert err" id="ae" hidden></div><div class="fgrid">${field('Nama lengkap', '<input class="in" name="name" maxlength="100">', { req: true })}${field('Angkatan (tahun lulus)', `<input class="in" type="number" name="angkatan" min="1990" max="${yr + 1}">`, { req: true })}
+    const m = modal('Tambah anggota', `<div class="alert err" id="ae" hidden></div><div class="fgrid">${field('Nama lengkap', '<input class="in" name="name" maxlength="100">', { req: true })}${field('Angkatan', `<select class="in" name="angkatan">${angOpts('', 'Pilih angkatan…')}</select>`, { req: true })}${field('Nomor Anggota', '<input class="in" name="member_no" maxlength="20">', { hint: 'Opsional; dapat diisi nanti.' })}
       ${field('Email', '<input class="in" type="email" name="email" maxlength="120">', { hint: 'Wajib bila tanpa kata sandi (login Google).' })}${field('Kata sandi awal', '<input class="in" type="text" name="password" autocomplete="off">', { hint: 'Minimal 8 karakter; wajib diganti saat login pertama.' })}
       ${field('Kewenangan', `<select class="in" name="role">${opts(Object.entries(ROLE), 'alumni')}</select>`)}</div>`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="as">Simpan</button>' });
     m.el.querySelector('#as').onclick = (e) => busy(e.currentTarget, async () => {
-      try { const r = await api('/users', { method: 'POST', body: formValues(m.el) }); m.close(); toast(`Anggota dibuat: ${r.member_no}`); reload(); } catch (er) { const x = m.el.querySelector('#ae'); x.hidden = false; x.textContent = er.message; }
+      try { const r = await api('/users', { method: 'POST', body: formValues(m.el) }); m.close(); toast(`Anggota dibuat: ${r.username}`); reload(); } catch (er) { const x = m.el.querySelector('#ae'); x.hidden = false; x.textContent = er.message; }
     });
   }
   function edit(r, reload) {
     const m = modal('Ubah anggota', `<div class="alert err" id="ee" hidden></div><div class="fgrid">${field('Nama lengkap', `<input class="in" name="name" value="${esc(r.name)}" maxlength="100">`, { req: true })}${field('Email', `<input class="in" type="email" name="email" value="${esc(r.email || '')}" maxlength="120">`)}
-      ${field('Angkatan', `<input class="in" type="number" name="angkatan" value="${esc(r.angkatan || '')}">`)}${field('Nomor Anggota', `<input class="in" name="member_no" value="${esc(r.member_no || '')}" placeholder="IKB-2015-0001">`)}
+      ${field('Angkatan', `<select class="in" name="angkatan">${angOpts(r.angkatan, 'Pilih angkatan…')}</select>`)}${field('Nomor Anggota', `<input class="in" name="member_no" value="${esc(r.member_no || '')}" maxlength="20" placeholder="Diisi admin">`)}
       ${field('Kewenangan', `<select class="in" name="role">${opts(Object.entries(ROLE), r.role)}</select>`)}${field('Label di direktori', `<select class="in" name="dir_label">${opts(['Pengurus', 'Alumni', 'Almarhum'], r.dir_label || '', 'Otomatis')}</select>`, { hint: 'Otomatis: Pengurus bila tercantum di struktur, selain itu Alumni.' })}
       ${field('Atur ulang kata sandi', '<input class="in" type="text" name="password" autocomplete="off" placeholder="kosongkan bila tidak diubah">')}<label class="chk" style="align-self:end"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}> Akun aktif</label></div>`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="es">Simpan</button>' });
     m.el.querySelector('#es').onclick = (e) => busy(e.currentTarget, async () => {
@@ -51,11 +51,11 @@ export default async function (el, { tab } = {}) {
     });
   }
   function imp(reload) {
-    const m = modal('Impor daftar alumni', `<div class="alert err" id="ie" hidden></div><p class="small muted" style="margin-top:0">Satu alumni per baris, dipisah koma atau tab: <b>Nama, Angkatan, Email (opsional)</b>. Maksimal 500 baris. Anggota dapat masuk dengan kata sandi awal di bawah dan wajib menggantinya.</p>
-      ${field('Daftar alumni', '<textarea class="in" id="rows" rows="9" placeholder="Budi Santoso, 2012, budi@email.com\nCitra Lestari, 2015"></textarea>', { req: true })}<div style="height:12px"></div>${field('Kata sandi awal (sama untuk semua)', '<input class="in" id="ipw" autocomplete="off">', { req: true, hint: 'Minimal 8 karakter.' })}<div id="ires"></div>`,
+    const m = modal('Impor daftar alumni', `<div class="alert err" id="ie" hidden></div><p class="small muted" style="margin-top:0">Satu alumni per baris, dipisah koma atau tab: <b>Nama, Angkatan (nomor 1–11), Email, Nomor Anggota</b> (dua terakhir opsional). Maksimal 500 baris. Anggota dapat masuk dengan kata sandi awal di bawah dan wajib menggantinya.</p>
+      ${field('Daftar alumni', '<textarea class="in" id="rows" rows="9" placeholder="Budi Santoso, 3, budi@email.com, 0123\nCitra Lestari, 5"></textarea>', { req: true })}<div style="height:12px"></div>${field('Kata sandi awal (sama untuk semua)', '<input class="in" id="ipw" autocomplete="off">', { req: true, hint: 'Minimal 8 karakter.' })}<div id="ires"></div>`,
       { footer: '<button class="btn ghost" data-close>Tutup</button><button class="btn" id="is">Impor</button>' });
     m.el.querySelector('#is').onclick = (e) => busy(e.currentTarget, async () => {
-      const rows = m.el.querySelector('#rows').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [name, angkatan, email] = l.split(/[,\t;]/).map((x) => x.trim()); return { name, angkatan, email }; });
+      const rows = m.el.querySelector('#rows').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [name, angkatan, email, member_no] = l.split(/[,\t;]/).map((x) => x.trim()); return { name, angkatan, email, member_no }; });
       const x = m.el.querySelector('#ie'); x.hidden = true;
       try { const r = await api('/users/import', { method: 'POST', body: { rows, password: m.el.querySelector('#ipw').value } }); toast(`${r.created} anggota dibuat`); reload();
         m.el.querySelector('#ires').innerHTML = `<div class="alert ${r.skipped.length ? 'warn' : 'info'}" style="margin-top:12px"><b>${r.created}</b> dibuat, <b>${r.skipped.length}</b> dilewati.${r.skipped.length ? `<ul style="margin:6px 0 0;padding-left:18px">${r.skipped.slice(0, 15).map((s) => `<li>Baris ${s.baris}${s.name ? ` (${esc(s.name)})` : ''}: ${esc(s.alasan)}</li>`).join('')}</ul>` : ''}</div>`; }
@@ -69,7 +69,7 @@ export default async function (el, { tab } = {}) {
       ${field('Nama singkat organisasi', `<input class="in" name="org_name" value="${esc(s.org_name)}" maxlength="150">`)}${field('Nama lengkap organisasi', `<input class="in" name="org_full" value="${esc(s.org_full)}" maxlength="150">`)}
       ${field('Nama sekolah', `<input class="in" name="school_name" value="${esc(s.school_name)}" maxlength="150">`)}${field('Kota / wilayah', `<input class="in" name="org_city" value="${esc(s.org_city)}" maxlength="150">`)}
       ${field('Catatan kaki laporan', `<input class="in" name="report_footer" value="${esc(s.report_footer)}" maxlength="150">`, { cls: 'full' })}
-      ${field('Angkatan paling awal yang diterima', `<input class="in" type="number" name="angkatan_min" value="${esc(s.angkatan_min)}" min="1950" max="${yr}">`, { hint: 'Tahun lulus angkatan pertama sekolah.' })}</div>
+      </div>
       <div style="margin-top:16px;display:grid;gap:10px"><label class="chk"><input type="checkbox" name="open_registration" ${s.open_registration === '1' ? 'checked' : ''}> Izinkan alumni mendaftar sendiri (menunggu persetujuan admin)</label>
       <label class="chk"><input type="checkbox" name="profile_lock" ${s.profile_lock === '1' ? 'checked' : ''}> Kunci menu lain sampai profil anggota 100% lengkap (kecuali administrator)</label></div>
       <div style="margin-top:20px"><button class="btn" id="ss">Simpan pengaturan</button></div></form>`;

@@ -6,12 +6,12 @@ const { HttpError, bad, str, need, oneOf } = require('./util');
 
 const POSITIONS = ['Ketua Umum', 'Wakil Ketua Umum', 'Sekretaris Umum', 'Wakil Sekretaris', 'Bendahara Umum', 'Wakil Bendahara', 'Ketua Bidang', 'Wakil Ketua Bidang', 'Anggota Bidang', 'Dewan Pembina', 'Dewan Penasihat', 'Dewan Pengawas'];
 const PERIOD_RE = /^\d{4}\s?[-–]\s?\d{4}$/;
-const NO_RE = /^IKB-\d{4}-\d{4}$/;
+const NO_RE = /^[A-Z0-9][A-Z0-9./-]{0,19}$/;
 
 async function body(b, cur) {
   let name = str(b.name, 100); const member_no = str(b.member_no, 20).toUpperCase() || null; let linked = null;
   if (member_no) {
-    if (!NO_RE.test(member_no)) throw bad('Format Nomor Anggota tidak valid (contoh: IKB-2015-0001)');
+    if (!NO_RE.test(member_no)) throw bad('Format Nomor Anggota tidak valid');
     linked = await q1('SELECT name FROM users WHERE member_no=?', member_no); if (!linked) throw bad('Nomor Anggota tidak ditemukan');
     name = name || linked.name;
   }

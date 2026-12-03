@@ -19,12 +19,12 @@ function client() {
     const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
     return { status: r.status, body: await r.json().catch(() => ({})) };
   };
-  return { get: (u) => call('GET', u), post: (u, b) => call('POST', u, b ?? {}), put: (u, b) => call('PUT', u, b), del: (u) => call('DELETE', u) };
+  return { cookie: () => cookie, get: (u) => call('GET', u), post: (u, b) => call('POST', u, b ?? {}), put: (u, b) => call('PUT', u, b), del: (u) => call('DELETE', u) };
 }
 const login = async (username, password) => { const c = client(); const r = await c.post('/auth/login', { username, password }); assert.equal(r.status, 200, JSON.stringify(r.body)); return c; };
 let admin;
 const ensureAdmin = async () => (admin ||= await login('admin', 'admin-pass-123'));
-const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', identity: { jenis_kelamin: 'Laki-Laki', whatsapp: '081234567890', tempat_lahir: 'Metro', tanggal_lahir: '1995-05-17', jurusan_sma: 'IPA' }, edu_ada: 'tidak', orgs_ada: 'tidak',
+const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', angkatan: 5, identity: { jenis_kelamin: 'Laki-Laki', whatsapp: '081234567890', tempat_lahir: 'Metro', tanggal_lahir: '1995-05-17', jurusan_sma: 'IPA', status_kawin: 'Belum Kawin' }, orgs_sma_ada: 'tidak', orgs_ada: 'tidak',
   address: { same_as_ktp: false, domisili: { prov: { kode: '18' }, kab: { kode: '18.71' } } }, social: { email: 'a@example.com', instagram: '@alumni' }, interests: { hobi: ['Membaca'], motivasi: 'Semangat' }, ...over });
 
 test('login: admin awal berhasil, sandi salah ditolak', async () => {
@@ -38,30 +38,35 @@ test('endpoint terlindungi menolak tamu (401)', async () => {
 
 test('admin menambah anggota: Nomor Anggota IKB-<angkatan>-<urut> berurutan per angkatan', async () => {
   const a = await ensureAdmin();
-  const r1 = await a.post('/users', { name: 'Ani Wulandari', angkatan: 2014, email: 'ani@example.com', password: 'sandi-awal-1' });
-  const r2 = await a.post('/users', { name: 'Bima Sakti', angkatan: 2014, password: 'sandi-awal-1' });
-  const r3 = await a.post('/users', { name: 'Cici Paramita', angkatan: 2016, password: 'sandi-awal-1' });
-  assert.equal(r1.body.member_no, 'IKB-2014-0001'); assert.equal(r2.body.member_no, 'IKB-2014-0002'); assert.equal(r3.body.member_no, 'IKB-2016-0001');
-  assert.equal((await a.post('/users', { name: 'Dobel Email', angkatan: 2014, email: 'ANI@example.com', password: 'sandi-awal-1' })).status, 409, 'email duplikat (tanpa peka huruf) ditolak');
-  assert.equal((await a.post('/users', { name: 'Terlalu Tua', angkatan: 1890, password: 'sandi-awal-1' })).status, 400, 'angkatan di luar rentang ditolak');
+  const r1 = await a.post('/users', { name: 'Ani Wulandari', angkatan: 3, member_no: 'ikb-0001', email: 'ani@example.com', password: 'sandi-awal-1' });
+  const r2 = await a.post('/users', { name: 'Bima Sakti', angkatan: 3, member_no: 'IKB-0002', password: 'sandi-awal-1' });
+  const r3 = await a.post('/users', { name: 'Cici Paramita', angkatan: 5, member_no: 'IKB-0003', password: 'sandi-awal-1' });
+  assert.equal(r1.body.member_no, 'IKB-0001', 'Nomor Anggota diisi admin (huruf besar otomatis)'); assert.equal(r2.body.member_no, 'IKB-0002'); assert.equal(r3.body.member_no, 'IKB-0003');
+  assert.equal((await a.post('/users', { name: 'Dobel Email', angkatan: 3, email: 'ANI@example.com', password: 'sandi-awal-1' })).status, 409, 'email duplikat (tanpa peka huruf) ditolak');
+  assert.equal((await a.post('/users', { name: 'Dobel Nomor', angkatan: 3, member_no: 'IKB-0001', password: 'sandi-awal-1' })).status, 409, 'Nomor Anggota duplikat ditolak');
+  assert.equal((await a.post('/users', { name: 'Tanpa Nomor', angkatan: 3, password: 'sandi-awal-1' })).body.member_no, null, 'Nomor Anggota boleh kosong');
+  for (const bad of [2014, 12, 0, 'XI']) assert.equal((await a.post('/users', { name: 'Angkatan Salah', angkatan: bad, password: 'sandi-awal-1' })).status, 400, 'angkatan di luar daftar ditolak: ' + bad);
+  const ref = (await client().get('/ref')).body; assert.equal(ref.ANGKATAN.length, 11); assert.equal(ref.ANGKATAN[0], 'Pratama Yaksa Yudha I'); assert.equal(ref.ANGKATAN[10], 'Garuda Daneswara XI'); assert.ok(ref.PTN.includes('Universitas Lampung') && ref.PTN.at(-1) === 'Lainnya' && ref.IKATAN_DINAS.at(-1) === 'Lainnya');
 });
 
 test('login dengan username, email, atau Nomor Anggota', async () => {
-  for (const id of ['aniwulandari', 'ani@example.com', 'ikb-2014-0001', 'IKB-2014-0001']) await login(id, 'sandi-awal-1');
+  for (const id of ['aniwulandari', 'ani@example.com', 'ikb-0001', 'IKB-0001']) await login(id, 'sandi-awal-1');
 });
 
 test('pendaftaran mandiri: menunggu → tidak bisa login → disetujui → bernomor', async () => {
   const a = await ensureAdmin(); const c = client();
-  const reg = await c.post('/auth/register', { name: 'Dodi Pratama', email: 'dodi@example.com', password: 'rahasia-dodi', angkatan: 2019 }); assert.equal(reg.status, 201);
+  const reg = await c.post('/auth/register', { name: 'Dodi Pratama', email: 'dodi@example.com', password: 'rahasia-dodi', angkatan: 9 }); assert.equal(reg.status, 201);
   const pend = await c.post('/auth/login', { username: 'dodi@example.com', password: 'rahasia-dodi' }); assert.equal(pend.status, 403); assert.match(pend.body.error, /menunggu/i);
   const row = (await a.get('/users?approval=Menunggu')).body.rows.find((u) => u.email === 'dodi@example.com'); assert.ok(row); assert.equal(row.member_no, null);
-  const ok = await a.post(`/users/${row.id}/approve`); assert.equal(ok.status, 200); assert.equal(ok.body.member_no, 'IKB-2019-0001');
-  assert.equal((await c.post('/auth/login', { username: 'IKB-2019-0001', password: 'rahasia-dodi' })).status, 200);
+  const ok = await a.post(`/users/${row.id}/approve`); assert.equal(ok.status, 200); assert.equal(ok.body.member_no, null, 'persetujuan tidak membuat nomor otomatis');
+  assert.equal((await c.post('/auth/login', { username: 'dodi@example.com', password: 'rahasia-dodi' })).status, 200);
+  assert.equal((await a.put('/users/' + row.id, { member_no: 'IKB-0004' })).status, 200);
+  assert.equal((await c.post('/auth/login', { username: 'IKB-0004', password: 'rahasia-dodi' })).status, 200, 'masuk dengan Nomor Anggota dari admin');
 });
 
 test('pendaftaran ditolak admin tidak dapat masuk', async () => {
   const a = await ensureAdmin(); const c = client();
-  await c.post('/auth/register', { name: 'Eka Ditolak', email: 'eka@example.com', password: 'rahasia-eka', angkatan: 2017 });
+  await c.post('/auth/register', { name: 'Eka Ditolak', email: 'eka@example.com', password: 'rahasia-eka', angkatan: 7 });
   const row = (await a.get('/users?approval=Menunggu')).body.rows.find((u) => u.email === 'eka@example.com');
   assert.equal((await a.post(`/users/${row.id}/reject`)).status, 200);
   assert.equal((await c.post('/auth/login', { username: 'eka@example.com', password: 'rahasia-eka' })).status, 403);
@@ -70,31 +75,31 @@ test('pendaftaran ditolak admin tidak dapat masuk', async () => {
 
 test('pendaftaran: validasi dan penutupan pendaftaran mandiri', async () => {
   const a = await ensureAdmin(); const c = client();
-  assert.equal((await c.post('/auth/register', { name: 'Fani', email: 'fani@example.com', password: 'pendek', angkatan: 2018 })).status, 400);
-  assert.equal((await c.post('/auth/register', { name: 'Fani Lestari', email: 'bukan-email', password: 'rahasia-fani', angkatan: 2018 })).status, 400);
+  assert.equal((await c.post('/auth/register', { name: 'Fani', email: 'fani@example.com', password: 'pendek', angkatan: 8 })).status, 400);
+  assert.equal((await c.post('/auth/register', { name: 'Fani Lestari', email: 'bukan-email', password: 'rahasia-fani', angkatan: 8 })).status, 400);
   await a.put('/settings', { open_registration: false });
-  assert.equal((await c.post('/auth/register', { name: 'Fani Lestari', email: 'fani@example.com', password: 'rahasia-fani', angkatan: 2018 })).status, 403);
+  assert.equal((await c.post('/auth/register', { name: 'Fani Lestari', email: 'fani@example.com', password: 'rahasia-fani', angkatan: 8 })).status, 403);
   await a.put('/settings', { open_registration: true });
 });
 
 test('impor massal: melewati baris bermasalah dan melaporkan alasannya', async () => {
   const a = await ensureAdmin();
-  const r = await a.post('/users/import', { password: 'sandi-impor-1', rows: [{ name: 'Gani Impor', angkatan: 2015 }, { name: 'Hana Impor', angkatan: 1800 }, { name: '', angkatan: 2015 }, { name: 'Gani Impor', angkatan: 2015 }] });
+  const r = await a.post('/users/import', { password: 'sandi-impor-1', rows: [{ name: 'Gani Impor', angkatan: 4, member_no: 'IKB-0100' }, { name: 'Hana Impor', angkatan: 99 }, { name: '', angkatan: 4 }, { name: 'Gani Impor', angkatan: 4 }] });
   assert.equal(r.status, 201); assert.equal(r.body.created, 2, 'nama sama boleh (username dibuat unik)'); assert.equal(r.body.skipped.length, 2);
-  assert.equal((await a.post('/users/import', { password: 'pendek', rows: [{ name: 'X Y', angkatan: 2015 }] })).status, 400);
+  assert.equal((await a.post('/users/import', { password: 'pendek', rows: [{ name: 'X Y', angkatan: 4 }] })).status, 400);
 });
 
 test('kewenangan alumni: tidak bisa mengelola pengguna, struktur, atau pemantauan', async () => {
   const al = await login('ani@example.com', 'sandi-awal-1');
-  for (const [m, u, b] of [['get', '/users'], ['post', '/users', { name: 'X Y', angkatan: 2015, password: 'sandi-awal-1' }], ['put', '/settings', { org_name: 'Hack' }], ['get', '/audit'], ['get', '/profile-progress'], ['post', '/struktur', { name: 'X', period: '2024-2027', position: 'Ketua Umum' }]])
+  for (const [m, u, b] of [['get', '/users'], ['post', '/users', { name: 'X Y', angkatan: 4, password: 'sandi-awal-1' }], ['put', '/settings', { org_name: 'Hack' }], ['get', '/audit'], ['get', '/profile-progress'], ['post', '/struktur', { name: 'X', period: '2024-2027', position: 'Ketua Umum' }]])
     assert.equal((await al[m](u, b)).status, 403, `${m} ${u}`);
 });
 
 test('profil: draf boleh tidak lengkap; simpan penuh menolak isian wajib kosong', async () => {
   const al = await login('ani@example.com', 'sandi-awal-1');
   assert.equal((await al.put('/profile', { draft: true, identity: { jenis_kelamin: 'Perempuan' } })).status, 200);
-  const r = await al.put('/profile', { draft: false, identity: { jenis_kelamin: 'Perempuan' } }); assert.equal(r.status, 400); assert.match(r.body.error, /Foto profil/);
-  const me = (await al.get('/profile')).body; assert.ok(me.progress.pct < 100); assert.ok(me.progress.missing.includes('Foto profil'));
+  const r = await al.put('/profile', { draft: false, identity: { jenis_kelamin: 'Perempuan' } }); assert.equal(r.status, 400); assert.match(r.body.error, /Pas foto/);
+  const me = (await al.get('/profile')).body; assert.ok(me.progress.pct < 100); assert.ok(me.progress.missing.includes('Pas foto') && me.progress.missing.includes('Foto seremoni (full body)') && me.progress.missing.includes('Angkatan') === false);
 });
 
 test('profil: validasi format (WhatsApp, tanggal lahir, wilayah, Instagram)', async () => {
@@ -109,19 +114,19 @@ test('profil: validasi format (WhatsApp, tanggal lahir, wilayah, Instagram)', as
 });
 
 test('profil tanpa foto tidak bisa 100%; direktori menyembunyikan kontak sesuai pilihan privasi', async () => {
-  const cici = await login('cicisparamita'.slice(0, 0) + 'ikb-2016-0001', 'sandi-awal-1');
+  const cici = await login('ikb-0003', 'sandi-awal-1');
   const r = await cici.put('/profile', { draft: true, ...COMPLETE({ identity: { ...COMPLETE().identity, sembunyikan_kontak: true } }) }); assert.equal(r.status, 200);
   const viewer = await login('ani@example.com', 'sandi-awal-1'); const a = await ensureAdmin();
-  const hidden = (await viewer.get('/alumni/IKB-2016-0001')).body; assert.equal(hidden.kontak_disembunyikan, true); assert.deepEqual(hidden.kontak, {});
-  assert.equal((await a.get('/alumni/IKB-2016-0001')).body.kontak.whatsapp, '+6281234567890', 'admin tetap melihat kontak');
+  const hidden = (await viewer.get('/alumni/IKB-0003')).body; assert.equal(hidden.kontak_disembunyikan, true); assert.deepEqual(hidden.kontak, {});
+  assert.equal((await a.get('/alumni/IKB-0003')).body.kontak.whatsapp, '+6281234567890', 'admin tetap melihat kontak');
   await cici.put('/profile', { draft: true, ...COMPLETE() });
-  assert.equal((await viewer.get('/alumni/IKB-2016-0001')).body.kontak.whatsapp, '+6281234567890');
+  assert.equal((await viewer.get('/alumni/IKB-0003')).body.kontak.whatsapp, '+6281234567890');
 });
 
 test('direktori: cari, filter angkatan, nomor tidak valid → 404', async () => {
   const v = await login('ani@example.com', 'sandi-awal-1');
   const all = (await v.get('/alumni?limit=60')).body; assert.ok(all.total >= 5);
-  const k = (await v.get('/alumni?angkatan=2014')).body; assert.ok(k.rows.length >= 2 && k.rows.every((r) => r.angkatan === 2014));
+  const k = (await v.get('/alumni?angkatan=3')).body; assert.ok(k.rows.length >= 2 && k.rows.every((r) => r.angkatan === 3));
   assert.equal((await v.get('/alumni?q=zzzz-tidak-ada')).body.total, 0);
   assert.equal((await v.get('/alumni/NGAWUR')).status, 404); assert.equal((await v.get('/alumni/IKB-2099-0001')).status, 404);
   assert.ok(!JSON.stringify(all.rows).includes('password'), 'tidak membocorkan data sensitif');
@@ -129,28 +134,28 @@ test('direktori: cari, filter angkatan, nomor tidak valid → 404', async () => 
 
 test('ulang tahun: hanya bulan-tanggal, tanpa tahun lahir', async () => {
   const v = await login('ani@example.com', 'sandi-awal-1'); const r = (await v.get('/ulang-tahun?bulan=5')).body;
-  const cici = r.rows.find((x) => x.member_no === 'IKB-2016-0001'); assert.ok(cici); assert.equal(cici.tanggal, '17'); assert.ok(!JSON.stringify(r).includes('1995'));
+  const cici = r.rows.find((x) => x.member_no === 'IKB-0003'); assert.ok(cici); assert.equal(cici.tanggal, '17'); assert.ok(!JSON.stringify(r).includes('1995'));
 });
 
 test('struktur: admin CRUD, alumni hanya membaca; status Pengurus mengikuti struktur', async () => {
   const a = await ensureAdmin(); const v = await login('ani@example.com', 'sandi-awal-1');
-  assert.equal((await a.post('/struktur', { period: '2024', position: 'Ketua Umum', member_no: 'IKB-2014-0001' })).status, 400, 'format periode');
-  assert.equal((await a.post('/struktur', { period: '2024-2027', position: 'Ketua Umum', member_no: 'IKB-2014-9999' })).status, 400, 'nomor anggota tak dikenal');
-  const c = await a.post('/struktur', { period: '2024-2027', position: 'Ketua Umum', member_no: 'IKB-2014-0001' }); assert.equal(c.status, 201);
+  assert.equal((await a.post('/struktur', { period: '2024', position: 'Ketua Umum', member_no: 'IKB-0001' })).status, 400, 'format periode');
+  assert.equal((await a.post('/struktur', { period: '2024-2027', position: 'Ketua Umum', member_no: 'IKB-9999' })).status, 400, 'nomor anggota tak dikenal');
+  const c = await a.post('/struktur', { period: '2024-2027', position: 'Ketua Umum', member_no: 'IKB-0001' }); assert.equal(c.status, 201);
   const s = (await v.get('/struktur')).body; assert.equal(s.period, '2024-2027'); assert.equal(s.rows[0].name, 'Ani Wulandari');
-  assert.equal((await v.get('/alumni/IKB-2014-0001')).body.status, 'Pengurus');
+  assert.equal((await v.get('/alumni/IKB-0001')).body.status, 'Pengurus');
   assert.equal((await a.put('/users/' + (await a.get('/users?q=Ani')).body.rows[0].id, { dir_label: 'Almarhum' })).status, 200);
-  assert.equal((await v.get('/alumni/IKB-2014-0001')).body.status, 'Almarhum', 'label manual admin menimpa otomatis');
+  assert.equal((await v.get('/alumni/IKB-0001')).body.status, 'Almarhum', 'label manual admin menimpa otomatis');
   assert.equal((await a.del('/struktur/' + c.body.id)).status, 200);
 });
 
 test('ganti kata sandi: wajib sandi lama, minimal 8 karakter, harus berbeda', async () => {
-  const c = await login('ikb-2016-0001', 'sandi-awal-1');
+  const c = await login('ikb-0003', 'sandi-awal-1');
   assert.equal((await c.post('/auth/password', { current: 'salah', next: 'baru-12345' })).status, 400);
   assert.equal((await c.post('/auth/password', { current: 'sandi-awal-1', next: 'pendek' })).status, 400);
   assert.equal((await c.post('/auth/password', { current: 'sandi-awal-1', next: 'sandi-awal-1' })).status, 400);
   assert.equal((await c.post('/auth/password', { current: 'sandi-awal-1', next: 'sandi-baru-1' })).status, 200);
-  await login('ikb-2016-0001', 'sandi-baru-1');
+  await login('ikb-0003', 'sandi-baru-1');
 });
 
 test('kunci profil: bila aktif, alumni dengan profil belum lengkap hanya dapat membuka Profil', async () => {
@@ -181,4 +186,48 @@ test('jejak audit mencatat tindakan penting', async () => {
   const a = await ensureAdmin(); const d = (await a.get('/audit?limit=100')).body; const acts = new Set(d.rows.map((r) => r.action));
   for (const k of ['LOGIN', 'LOGIN_GAGAL', 'BUAT', 'DAFTAR', 'SETUJUI', 'TOLAK', 'IMPOR']) assert.ok(acts.has(k), 'audit ' + k);
   assert.ok(!JSON.stringify(d.rows).includes('sandi-awal-1'), 'kata sandi tidak pernah masuk log');
+});
+
+test('profil baru: jurusan SMA hanya IPA/IPS, status perkawinan, angkatan bernama', async () => {
+  const al = await login('ikb-0003', 'sandi-baru-1'); const put = (over) => al.put('/profile', { draft: true, ...over });
+  assert.equal((await put({ identity: { jurusan_sma: 'Bahasa' } })).status, 400);
+  assert.equal((await put({ identity: { status_kawin: 'Menikah' } })).status, 400);
+  for (const s of ['Belum Kawin', 'Kawin', 'Cerai Hidup', 'Cerai Mati']) assert.equal((await put({ identity: { status_kawin: s } })).status, 200, s);
+  assert.equal((await put({ angkatan: 12 })).status, 400);
+  const r = await put({ angkatan: 6 }); assert.equal(r.status, 200); assert.equal(r.body.account.angkatan, 6);
+});
+
+test('pendidikan: kategori menentukan daftar institusi; "Lainnya" wajib diketik; tanpa pertanyaan Ya/Tidak', async () => {
+  const al = await login('ikb-0003', 'sandi-baru-1'); const put = (education) => al.put('/profile', { draft: true, education });
+  const ok = { kategori: 'Perguruan Tinggi', jenjang: 'Sarjana atau Setara', institusi: 'Universitas Lampung', jurusan: 'Teknik', mulai: '2013-08', selesai: '2017-07' };
+  assert.equal((await put([ok])).status, 200);
+  assert.equal((await put([{ ...ok, kategori: 'Ikatan Dinas' }])).status, 400, 'Universitas Lampung bukan sekolah ikatan dinas');
+  assert.equal((await put([{ ...ok, jenjang: 'S1' }])).status, 400, 'jenjang lama ditolak');
+  assert.equal((await put([{ ...ok, mulai: '2013-08-01' }])).status, 400, 'periode hanya bulan-tahun');
+  const lain = await put([{ ...ok, institusi: 'Lainnya', institusi_lain: 'Kampus Swasta X' }]); assert.equal(lain.status, 200); assert.equal(lain.body.profile.education[0].universitas, 'Kampus Swasta X');
+  const dinas = await put([{ kategori: 'Ikatan Dinas', jenjang: 'Diploma', institusi: 'Politeknik Keuangan Negara STAN (PKN STAN)', jurusan: 'Akuntansi', mulai: '2013-08', saat_ini: true }]); assert.equal(dinas.status, 200);
+  const me = (await al.get('/profile')).body; assert.ok(!me.progress.missing.some((m) => /Pendidikan lanjutan/.test(m)), 'tidak ada pertanyaan Ya/Tidak pendidikan');
+  await put([{ ...ok, institusi: 'Lainnya', institusi_lain: '' }]); assert.ok((await al.get('/profile')).body.progress.missing.includes('Pendidikan 1: Nama institusi'));
+});
+
+test('organisasi SMA Kebangsaan dan organisasi lain: wajib jawab Ya/Tidak; "Ya" wajib minimal satu entri', async () => {
+  const al = await login('ikb-0003', 'sandi-baru-1'); const miss = async () => (await al.get('/profile')).body.progress.missing;
+  await al.put('/profile', { draft: true, orgs_sma_ada: '', orgs_ada: '' }); let m = await miss();
+  assert.ok(m.some((x) => /organisasi SMA Kebangsaan: pilih/i.test(x)) && m.some((x) => /Organisasi lain: pilih/.test(x)));
+  await al.put('/profile', { draft: true, orgs_sma_ada: 'ya', orgs_sma: [], orgs_ada: 'ya', orgs: [] }); m = await miss();
+  assert.ok(m.some((x) => /SMA Kebangsaan: isi minimal/.test(x)) && m.some((x) => /Organisasi lain: isi minimal/.test(x)));
+  const r = await al.put('/profile', { draft: true, orgs_sma_ada: 'ya', orgs_sma: [{ nama: 'OSIS', posisi: 'Ketua', mulai: '2011-07', selesai: '2012-06' }], orgs_ada: 'tidak', orgs: [{ nama: 'x' }] });
+  assert.equal(r.body.profile.orgs_sma[0].nama, 'OSIS'); assert.deepEqual(r.body.profile.orgs, [], '"Tidak" mengosongkan daftar'); assert.equal((await al.put('/profile', { draft: true, orgs_sma_ada: 'ya', orgs_sma: [{ nama: 'OSIS', mulai: '2011-13' }] })).status, 400);
+  const d = (await login('ani@example.com', 'sandi-awal-1')).get; assert.deepEqual((await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body.organisasi_sma, ['Ketua · OSIS (2011 - 2012)']); void d;
+});
+
+test('kelengkapan 100% butuh pas foto DAN foto seremoni', async () => {
+  const sharp = require('sharp'); const png = await sharp({ create: { width: 64, height: 96, channels: 3, background: '#335' } }).png().toBuffer();
+  const al = await login('ikb-0003', 'sandi-baru-1'); const up = async (kind) => { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'f.png'); const r = await fetch(`${base}/profile/photo?kind=${kind}`, { method: 'POST', headers: { Cookie: al.cookie() }, body: fd }); return r.status; };
+  await al.put('/profile', { draft: true, ...COMPLETE({ angkatan: 6, orgs_sma_ada: 'tidak' }) });
+  assert.equal(await up('photo'), 201); let p = (await al.get('/profile')).body; assert.deepEqual(p.progress.missing, ['Foto seremoni (full body)']); assert.ok(p.photo && !p.photo2);
+  assert.equal(await up('seremoni'), 201); p = (await al.get('/profile')).body; assert.equal(p.progress.pct, 100); assert.ok(p.photo2);
+  assert.equal((await al.put('/profile', { draft: false, ...COMPLETE({ angkatan: 6 }) })).status, 200, 'simpan penuh berhasil saat lengkap');
+  const det = (await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body; assert.ok(det.foto_seremoni); assert.equal(det.status_kawin, 'Belum Kawin');
+  const x = await fetch(`${base}/profile/photo?kind=seremoni`, { method: 'DELETE', headers: { Cookie: al.cookie() } }); assert.equal(x.status, 200); assert.equal((await al.get('/profile')).body.photo2, null);
 });

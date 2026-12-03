@@ -5,8 +5,8 @@ const { q, q1, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
 const { normData } = require('./profile');
 
-const NO_RE = /^IKB-\d{4}-\d{4}$/;
-const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, p.data, p.photo,
+const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
+const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, p.data, p.photo, p.photo2,
     EXISTS(SELECT 1 FROM org_members o WHERE (o.member_no=u.member_no OR lower(o.name)=lower(u.name)) AND o.status='Aktif') pengurus
   FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin'`;
 const status = (r) => r.dir_label || (r.pengurus ? 'Pengurus' : 'Alumni');
@@ -22,7 +22,7 @@ const terkini = (d) => pekerjaan(d.jobs)[0] || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), pekerjaan: terkini(d) };
+  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), pekerjaan: terkini(d) };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
@@ -39,6 +39,7 @@ function tally(people, pick) {
 const sections = (people) => [
   { key: 'gender', title: 'Jenis Kelamin', items: tally(people, (d) => [d.identity.jenis_kelamin]) },
   { key: 'agama', title: 'Agama', items: tally(people, (d) => [d.identity.agama]) },
+  { key: 'kawin', title: 'Status Perkawinan', items: tally(people, (d) => [d.identity.status_kawin]) },
   { key: 'jurusan_sma', title: 'Jurusan di SMA', items: tally(people, (d) => [d.identity.jurusan_sma]) },
   { key: 'kota', title: 'Kota Domisili', items: tally(people, (d) => [domisili(d)]) },
   { key: 'perusahaan', title: 'Perusahaan', items: tally(people, (d) => d.jobs.map((j) => j.perusahaan)) },
@@ -57,22 +58,22 @@ module.exports = function alumniRouter() {
     const total = rows.length, pengurus = rows.filter((x) => x.status === 'Pengurus').length;
     const s = String(req.query.q || '').trim().toLowerCase();
     if (s) rows = rows.filter((x) => x._p.includes(s) || x.kota.toLowerCase().includes(s) || x.pekerjaan.toLowerCase().includes(s));
-    if (/^\d{4}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
+    if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
     const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24)); const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, all: total, pengurus });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await q(SELECT + ' ORDER BY u.member_no');
-    if (/^\d{4}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
+    if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
     const angkatan = [...new Set((await q("SELECT DISTINCT angkatan FROM users WHERE active=1 AND angkatan IS NOT NULL AND username<>'admin'")).map((x) => x.angkatan))].sort((a, b) => a - b);
     res.json({ total: rows.length, angkatan, sections: sections(rows.map((x) => (x.data && x.data !== '{}' ? normData(x.data) : null))) });
   });
   r.get('/alumni/:no', async (req, res) => {
-    if (!NO_RE.test(req.params.no)) throw new HttpError(404, 'Anggota tidak ditemukan');
-    const x = await q1(SELECT + ' AND u.member_no=?', req.params.no); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan');
+    if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Anggota tidak ditemukan');
+    const byId = /^ID\d+$/i.test(req.params.no); const x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan');
     const d = normData(x.data); const so = d.social; const sembunyi = d.identity.sembunyikan_kontak && req.user.role !== 'admin';
-    res.json({ ...card(x), profil_terisi: !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), pencapaian: pencapaian(d.achievements),
+    res.json({ ...card(x), profil_terisi: !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
       jurusan_sma: d.identity.jurusan_sma || '', minat: d.interests.hobi, karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: !!sembunyi,
       kontak: sembunyi ? {} : { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: so.tiktok || '', whatsapp: d.identity.whatsapp || '' } });
   });

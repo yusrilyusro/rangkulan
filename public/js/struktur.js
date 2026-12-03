@@ -18,7 +18,7 @@ export default async function (el) {
     const m = modal(r ? 'Ubah pengurus' : 'Tambah pengurus', `<div class="alert err" id="se" hidden></div><div class="fgrid">
       ${field('Periode', `<input class="in" name="period" value="${esc(r?.period || period || '')}" placeholder="mis. 2024-2027" maxlength="12">`, { req: true })}
       ${field('Jabatan', `<input class="in" name="position" list="pos" value="${esc(r?.position || '')}" maxlength="80"><datalist id="pos">${d.positions.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>`, { req: true })}
-      ${field('Nomor Anggota', `<input class="in" name="member_no" value="${esc(r?.member_no || '')}" placeholder="IKB-2015-0001" maxlength="20">`, { hint: 'Isi bila pengurus sudah terdaftar; nama dan foto diambil otomatis.' })}
+      ${field('Nomor Anggota', `<input class="in" name="member_no" value="${esc(r?.member_no || '')}" placeholder="Nomor Anggota" maxlength="20">`, { hint: 'Isi bila pengurus sudah terdaftar; nama dan foto diambil otomatis.' })}
       ${field('Nama', `<input class="in" name="name" value="${esc(r?.name || '')}" maxlength="100">`, { hint: 'Wajib bila Nomor Anggota kosong.' })}
       ${field('Bidang / Divisi', `<input class="in" name="division" value="${esc(r?.division || '')}" maxlength="80" placeholder="kosongkan untuk pimpinan">`)}
       ${field('Urutan tampil', `<input class="in" type="number" name="sort_no" min="0" max="9999" value="${esc(r?.sort_no ?? 0)}">`)}
