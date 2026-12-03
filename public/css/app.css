@@ -59,3 +59,5 @@
 .sp-go{width:100%;justify-content:center;margin-top:22px;height:50px;font-size:16px;border-radius:12px}
 .sp-form .in{height:48px;border-radius:12px}
 @media(max-width:900px){.split{grid-template-columns:1fr;padding:12px}.sp-l{padding:26px 24px;border-radius:22px}.sp-hero{margin:28px 0 20px}.sp-hero h1{font-size:34px}.sp-hero p{font-size:15px}.sp-rings{width:230px;right:-84px;bottom:-96px;opacity:.5}.sp-stats{gap:24px}.sp-foot{display:none}.sp-r{padding:28px 8px}.sp-form h2{font-size:28px}}
+
+.clist{display:grid;gap:8px}.crow{display:flex;align-items:center;gap:10px;font-size:14px;min-width:0}.crow svg{width:18px;height:18px;flex:none;color:var(--muted,#667)}.crow a,.crow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

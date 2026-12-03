@@ -316,3 +316,12 @@ test('admin menghapus akun: bukan diri sendiri / admin terakhir, profil ikut ter
   assert.equal((await a.del('/users/' + u.id)).status, 404);
   const biasa = await login('aniwulandari', 'sandi-awal-1'); assert.equal((await biasa.del('/users/' + me.id)).status, 403, 'hanya admin');
 });
+
+test('alumni yang menyembunyikan WA sendiri tidak melihat WA orang lain', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e, hide) => { const u = (await a.post('/users', { name: n, angkatan: 3, email: e, password: 'sandi-priv-1' })).body; const c = await login(e, 'sandi-priv-1'); await c.put('/profile', { draft: true, identity: { whatsapp: '081234567890', sembunyikan_wa: hide }, social: { email: e, instagram: 'abc' } }).catch(() => {}); return { u, c }; };
+  const x = await mk('Privasi X', 'px@contoh.id', false), y = await mk('Privasi Y', 'py@contoh.id', true);
+  const dx = (await y.c.get('/alumni/ID' + x.u.id)).body; assert.equal(dx.kontak.whatsapp, '');
+  const dy = (await x.c.get('/alumni/ID' + y.u.id)).body; assert.equal(dy.kontak.whatsapp, '');
+  assert.equal((await a.get('/alumni/ID' + x.u.id)).body.kontak.whatsapp, '+6281234567890');
+});
