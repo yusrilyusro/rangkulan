@@ -23,7 +23,7 @@ const OPT = {
   ikatan_dinas: REF.IKATAN_DINAS,
   ptn: REF.PTN,
   angkatan: REF.ANGKATAN,
-  kategori_kerja: ['Karyawan Swasta', 'PNS', 'BUMN', 'Wiraswasta'],
+  kategori_kerja: ['Wirausaha', 'Karyawan Swasta', 'ASN', 'BUMN', 'TNI/POLRI', 'Profesi'],
   minat: ['Teknologi Informasi', 'Data dan Analitik', 'Desain dan Kreatif', 'Komunikasi dan Media', 'Hukum', 'Kesehatan', 'Pendidikan dan Pengajaran', 'Transportasi dan Logistik', 'Teknik dan Konstruksi', 'Perencanaan dan Tata Kota', 'Pertanian dan Perikanan', 'Lingkungan', 'Energi dan Pertambangan', 'Bisnis dan Kewirausahaan', 'Keuangan dan Akuntansi', 'Pemasaran dan Penjualan', 'Pemerintahan dan Kebijakan Publik', 'Hubungan Internasional', 'Politik', 'Manajemen Proyek', 'Kepemimpinan dan Organisasi', 'Kegiatan Sosial dan Kemasyarakatan', 'Keagamaan', 'Olahraga dan Kebugaran', 'Seni dan Budaya', 'Pariwisata dan Perhotelan', 'Pertahanan dan Keamanan', 'Lainnya'],
   tipe_kerja: ['Penuh Waktu', 'Paruh Waktu', 'Lepas (Freelance)', 'Kontrak', 'Wirausaha', 'Magang'],
   hubungan: ['Ayah', 'Ibu', 'Suami/Istri', 'Saudara Kandung', 'Teman'],
