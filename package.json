@@ -5,6 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
+    "seed:demo": "node server/seed-demo.js",
     "test": "node --test test/api.test.js"
   },
   "license": "UNLICENSED",

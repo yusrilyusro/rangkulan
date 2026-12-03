@@ -1,4 +1,4 @@
-import { state, api, esc, icon, modal, avatar, badge, empty, qs, opts, angLabel } from './core.js';
+import { state, api, esc, icon, modal, avatar, badge, empty, qs, opts, angLabel, photoUrl } from './core.js';
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const TABS = [['direktori', 'Direktori'], ['ringkasan', 'Ringkasan'], ['ulang-tahun', 'Ulang Tahun']];
@@ -13,15 +13,16 @@ async function detail(no) {
       k.instagram && `<a class="btn ghost sm" href="https://instagram.com/${esc(k.instagram)}" target="_blank" rel="noopener">${icon('instagram')} @${esc(k.instagram)}</a>`, k.linkedin && `<a class="btn ghost sm" href="${esc(k.linkedin)}" target="_blank" rel="noopener">${icon('linkedin')} LinkedIn</a>`,
       k.tiktok && `<a class="btn ghost sm" href="https://tiktok.com/@${esc(k.tiktok)}" target="_blank" rel="noopener">${icon('tiktok')} @${esc(k.tiktok)}</a>`].filter(Boolean).join('');
     m.body.innerHTML = `<div class="dhead">${avatar(d.photo, d.name, 'xl')}<div><h3 style="font-size:18px;margin:0">${esc(d.name)}</h3><div class="muted small">${esc(d.member_no || 'Belum bernomor')} · ${esc(angLabel(d.angkatan))}</div><div style="margin-top:6px">${badge(d.status)}${d.jurusan_sma ? ` <span class="badge b-gray">SMA: ${esc(d.jurusan_sma)}</span>` : ''}${d.kota ? ` <span class="badge b-gray">${esc(d.kota)}</span>` : ''}</div></div></div>
+      ${d.foto_seremoni ? `<div class="dsec"><h4>Foto Seremoni</h4><img src="${photoUrl(d.foto_seremoni)}" alt="Foto seremoni" style="max-height:360px;max-width:100%;border-radius:12px"></div>` : ''}
       ${d.motivasi ? `<blockquote class="quote">“${esc(d.motivasi)}”</blockquote>` : ''}
-      ${d.profil_terisi ? `${list('Pekerjaan', d.pekerjaan)}${list('Pendidikan', d.pendidikan)}${list('Organisasi', d.organisasi)}${list('Pencapaian dan penghargaan', d.pencapaian)}${d.minat.length ? `<div class="dsec"><h4>Minat</h4><div class="chips ro">${d.minat.map((x) => `<span class="chip-r">${esc(x)}</span>`).join('')}</div></div>` : ''}${d.karir_impian ? `<div class="dsec"><h4>Karir impian</h4><p style="margin:0">${esc(d.karir_impian)}</p></div>` : ''}`
+      ${d.profil_terisi ? `${list('Pekerjaan', d.pekerjaan)}${list('Pendidikan', d.pendidikan)}${list('Organisasi SMA Kebangsaan', d.organisasi_sma)}${list('Organisasi Lain', d.organisasi)}${list('Pencapaian dan penghargaan', d.pencapaian)}${d.minat.length ? `<div class="dsec"><h4>Minat</h4><div class="chips ro">${d.minat.map((x) => `<span class="chip-r">${esc(x)}</span>`).join('')}</div></div>` : ''}${d.karir_impian ? `<div class="dsec"><h4>Karir impian</h4><p style="margin:0">${esc(d.karir_impian)}</p></div>` : ''}`
         : '<p class="muted">Alumni ini belum melengkapi profilnya.</p>'}
       <div class="dsec"><h4>Kontak</h4>${d.kontak_disembunyikan ? '<p class="muted small" style="margin:0">Alumni ini menyembunyikan kontaknya.</p>' : contact ? `<div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${contact}</div>` : '<p class="muted small" style="margin:0">Belum ada kontak yang dibagikan.</p>'}</div>`;
   } catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 }
 
 export default async function (el, { tab } = {}) {
-  const openNo = /^IKB-\d{4}-\d{4}$/.test(tab || '') ? tab : ''; let cur = TABS.some((t) => t[0] === tab) ? tab : 'direktori';
+  const openNo = tab && !TABS.some((t) => t[0] === tab) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : ''; let cur = TABS.some((t) => t[0] === tab) ? tab : 'direktori';
   el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };

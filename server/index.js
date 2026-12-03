@@ -271,6 +271,7 @@ api.get('/audit', ADMIN, async (req, res) => {
     entities: (await q('SELECT DISTINCT entity FROM audit_logs WHERE entity IS NOT NULL ORDER BY 1')).map((r) => r.entity), actions: (await q('SELECT DISTINCT action FROM audit_logs ORDER BY 1')).map((r) => r.action) });
 });
 
+if (process.env.SEED_DEMO === '1') onInit(() => require('./seed-demo').seedDemo().catch((e) => console.error('Seed demo gagal:', e.message)));
 onInit(() => run('DELETE FROM idempotency WHERE created_at < ?', addDays(todayStr(), -7)));
 
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
