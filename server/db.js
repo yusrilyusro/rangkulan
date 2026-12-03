@@ -87,6 +87,12 @@ CREATE TABLE IF NOT EXISTS audit_logs(
   id INTEGER PRIMARY KEY, user_id INTEGER, username TEXT, action TEXT NOT NULL,
   entity TEXT, entity_id TEXT, detail TEXT, ip TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS idempotency(key TEXT PRIMARY KEY, status INTEGER, body TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS master_alumni(
+  id INTEGER PRIMARY KEY, email TEXT, email2 TEXT, name TEXT NOT NULL, angkatan INTEGER, data TEXT NOT NULL DEFAULT '{}', user_id INTEGER, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_tokens(
+  id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL, master_id INTEGER, user_id INTEGER, email TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_master_email ON master_alumni(lower(email));
+CREATE INDEX IF NOT EXISTS ix_master_email2 ON master_alumni(lower(email2));
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(lower(email)) WHERE email IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_member_no ON users(member_no) WHERE member_no IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_users_angkatan ON users(angkatan);

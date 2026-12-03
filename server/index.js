@@ -9,6 +9,8 @@ const { ready, onInit, q, q1, run, tx, nextCode, nowStr, todayStr, addDays, getS
 const { HttpError, bad, str, need, oneOf, like } = require('./util');
 const storage = require('./storage');
 const { completeness } = require('./profile');
+const mail = require('./mail');
+const master = require('./master');
 
 const app = express();
 app.disable('x-powered-by');
@@ -61,11 +63,11 @@ api.get('/auth/config', async (req, res) => res.json({ google: !!(process.env.GO
 api.post('/auth/login', async (req, res) => {
   const login = str(req.body.username, 120).toLowerCase(); const key = ip(req) + '|' + login;
   if (throttle(key, 5, 15 * 60e3)) return res.status(429).json({ error: 'Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.' });
-  // masuk dengan username, email, ATAU Nomor Anggota (mis. IKB-2015-0001)
-  const u = await q1('SELECT * FROM users WHERE (username=? OR lower(email)=? OR member_no=?) ORDER BY active DESC LIMIT 1', login, login, login.toUpperCase());
+  // masuk dengan username atau email
+  const u = await q1('SELECT * FROM users WHERE (username=? OR lower(email)=?) ORDER BY active DESC LIMIT 1', login, login);
   if (!u || !bcrypt.compareSync(String(req.body.password || ''), u.password_hash)) {
     strike(key, 15 * 60e3); await audit({ username: login }, 'LOGIN_GAGAL', 'user', login, null, ip(req));
-    return res.status(401).json({ error: 'Username / email / Nomor Anggota atau kata sandi salah' });
+    return res.status(401).json({ error: 'Username / email atau kata sandi salah' });
   }
   if (u.approval === 'Menunggu') return res.status(403).json({ error: 'Pendaftaran Anda masih menunggu persetujuan administrator.' });
   if (u.approval === 'Ditolak') return res.status(403).json({ error: 'Pendaftaran Anda tidak disetujui. Hubungi administrator.' });
@@ -121,10 +123,61 @@ api.post('/auth/register', async (req, res) => {
   const b = req.body || {}; const name = need(b.name, 'Nama lengkap', 100); if (name.length < 3) throw bad('Nama lengkap terlalu pendek');
   const pw = String(b.password || ''); if (pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
   const email = await emailOf(need(b.email, 'Email', 120)); const angkatan = await angkatanOf(b.angkatan);
+  const mm = await master.findMaster(email); if (mm && !mm.user_id) throw new HttpError(409, 'Email ini terdaftar di data alumni. Gunakan "Cek email" untuk menerima tautan aktivasi.');
   strike(key, 60 * 60e3);
   const u = await tx(() => createUser({ name, angkatan, email, password: pw, approval: 'Menunggu', must: false }));
   await audit({ username: u.username }, 'DAFTAR', 'user', u.username, { angkatan, email }, ip(req));
   res.status(201).json({ ok: true, message: 'Pendaftaran diterima. Administrator akan memeriksa data Anda; Anda dapat masuk setelah disetujui.' });
+});
+
+/* ---------- cek email, aktivasi akun, atur ulang sandi (tautan lewat email) ---------- */
+const appUrl = (req) => (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+async function issueToken(purpose, email, { master_id = null, user_id = null } = {}) {
+  const raw = crypto.randomBytes(32).toString('hex'); const exp = new Date(Date.now() + 24 * 3600e3).toISOString();
+  await run('INSERT INTO email_tokens(token_hash,purpose,master_id,user_id,email,expires_at,created_at) VALUES(?,?,?,?,?,?,?)', sha(raw), purpose, master_id, user_id, email, exp, nowStr());
+  return raw;
+}
+async function useToken(raw, purpose) {
+  const t = await q1('SELECT * FROM email_tokens WHERE token_hash=?', sha(String(raw || '')));
+  if (!t || t.purpose !== purpose || t.used_at || t.expires_at < new Date().toISOString()) throw bad('Tautan tidak valid atau sudah kedaluwarsa. Minta tautan baru dari halaman masuk.');
+  return t;
+}
+api.post('/auth/cek-email', async (req, res) => {
+  const key = 'cek|' + ip(req); if (throttle(key, 10, 15 * 60e3)) throw new HttpError(429, 'Terlalu banyak permintaan. Coba lagi dalam 15 menit.'); strike(key, 15 * 60e3);
+  const email = str(req.body.email, 120).toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
+  const u = await q1('SELECT * FROM users WHERE lower(email)=?', email);
+  if (u) {
+    if (u.approval === 'Menunggu') return res.json({ status: 'menunggu', message: 'Pendaftaran dengan email ini sedang menunggu verifikasi. Anda akan menerima email setelah disetujui.' });
+    if (u.approval === 'Disetujui' && u.active) { const t = await issueToken('reset', email, { user_id: u.id }); const [sub, html] = mail.tpl.reset(u.name, `${appUrl(req)}/aktivasi?token=${t}`); await mail.send(email, sub, html); }
+    return res.json({ status: 'kirim', message: 'Jika email ini terdaftar, tautan telah dikirim. Periksa kotak masuk (dan folder spam) Anda.' });
+  }
+  const m = await master.findMaster(email);
+  if (m && !m.user_id) { const t = await issueToken('aktivasi', email, { master_id: m.id }); const [sub, html] = mail.tpl.aktivasi(m.name, `${appUrl(req)}/aktivasi?token=${t}`); await mail.send(email, sub, html); return res.json({ status: 'kirim', message: 'Jika email ini terdaftar, tautan telah dikirim. Periksa kotak masuk (dan folder spam) Anda.' }); }
+  res.json({ status: 'daftar' });
+});
+api.get('/auth/aktivasi', async (req, res) => {
+  const raw = String(req.query.token || ''); const t = await q1('SELECT * FROM email_tokens WHERE token_hash=?', sha(raw));
+  if (!t || t.used_at || t.expires_at < new Date().toISOString()) throw bad('Tautan tidak valid atau sudah kedaluwarsa. Minta tautan baru dari halaman masuk.');
+  const name = t.purpose === 'aktivasi' ? (await q1('SELECT name FROM master_alumni WHERE id=?', t.master_id))?.name : (await q1('SELECT name FROM users WHERE id=?', t.user_id))?.name;
+  res.json({ purpose: t.purpose, name: name || '', email: t.email });
+});
+api.post('/auth/aktivasi', async (req, res) => {
+  const key = 'akt|' + ip(req); if (throttle(key, 10, 15 * 60e3)) throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi nanti.'); strike(key, 15 * 60e3);
+  const pw = String(req.body.password || ''); if (pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
+  const raw = req.body.token; let t = await q1('SELECT * FROM email_tokens WHERE token_hash=?', sha(String(raw || ''))); if (!t) throw bad('Tautan tidak valid atau sudah kedaluwarsa. Minta tautan baru dari halaman masuk.');
+  const user = await tx(async () => {
+    t = await useToken(raw, t.purpose);
+    if (t.purpose === 'reset') { await run('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?', bcrypt.hashSync(pw, 10), t.user_id); await run('UPDATE email_tokens SET used_at=? WHERE id=?', nowStr(), t.id); return q1('SELECT * FROM users WHERE id=?', t.user_id); }
+    const m = await q1('SELECT * FROM master_alumni WHERE id=?', t.master_id); if (!m || m.user_id) throw bad('Data alumni ini sudah diaktifkan. Silakan masuk.');
+    if (await q1('SELECT 1 FROM users WHERE lower(email)=?', t.email)) throw new HttpError(409, 'Email sudah terdaftar. Silakan masuk.');
+    const u = await createUser({ name: m.name, angkatan: m.angkatan, email: t.email, password: pw, must: false });
+    await run('INSERT INTO user_profiles(user_id,data,updated_at) VALUES(?,?,?)', u.id, m.data || '{}', nowStr());
+    await run('UPDATE master_alumni SET user_id=? WHERE id=?', u.id, m.id); await run('UPDATE email_tokens SET used_at=? WHERE id=?', nowStr(), t.id);
+    return q1('SELECT * FROM users WHERE id=?', u.id);
+  });
+  if (!user || !user.active) throw new HttpError(403, 'Akun tidak aktif. Hubungi administrator.');
+  startSession(req, res, user); await audit(user, t.purpose === 'reset' ? 'RESET_SANDI' : 'AKTIVASI', 'user', user.username, null, ip(req)); res.json({ user: publicUser(user) });
 });
 
 /* halaman publik (tanpa login): hanya data agregat/branding */
@@ -251,15 +304,20 @@ api.post('/users/:id/approve', VERIF, async (req, res) => {
   const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan'); inScope(req, u);
   if (u.approval === 'Disetujui') throw bad('Pendaftaran ini sudah disetujui');
   await run("UPDATE users SET approval='Disetujui', active=1 WHERE id=?", u.id);
-  await audit(req.user, 'SETUJUI', 'pengguna', u.username, null, ip(req)); res.json({ id: u.id, member_no: u.member_no });
+  await audit(req.user, 'SETUJUI', 'pengguna', u.username, null, ip(req));
+  if (u.email) { const [sub, html] = mail.tpl.setuju(u.name, appUrl(req) + '/login'); await mail.send(u.email, sub, html); }
+  res.json({ id: u.id, member_no: u.member_no });
 });
 api.post('/users/:id/reject', VERIF, async (req, res) => {
   const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan'); inScope(req, u);
   if (u.approval !== 'Menunggu') throw bad('Hanya pendaftaran yang menunggu yang dapat ditolak');
   await run("UPDATE users SET approval='Ditolak', active=0 WHERE id=?", u.id);
-  await audit(req.user, 'TOLAK', 'pengguna', u.username, null, ip(req)); res.json({ id: u.id });
+  await audit(req.user, 'TOLAK', 'pengguna', u.username, null, ip(req));
+  if (u.email) { const [sub, html] = mail.tpl.tolak(u.name); await mail.send(u.email, sub, html); }
+  res.json({ id: u.id });
 });
 
+api.use('/master', master.router({ ADMIN, audit, ip }));
 api.get('/audit', ADMIN, async (req, res) => {
   let w = 'WHERE 1=1'; const a = [];
   if (req.query.q) { const l = like(req.query.q); w += " AND (username LIKE ? ESCAPE '\\' OR entity_id LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')"; a.push(l, l, l); }
@@ -274,7 +332,7 @@ api.get('/audit', ADMIN, async (req, res) => {
 if (process.env.SEED_DEMO === '1') onInit(() => require('./seed-demo').seedDemo().catch((e) => console.error('Seed demo gagal:', e.message)));
 onInit(() => run('DELETE FROM idempotency WHERE created_at < ?', addDays(todayStr(), -7)));
 
-app.get('/login', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+app.get(['/login', '/aktivasi'], (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 app.use('/api', api);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan' }));
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'], maxAge: 0 }));

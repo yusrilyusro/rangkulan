@@ -1,0 +1,65 @@
+'use strict';
+/* Data master alumni (dari Excel): dipakai untuk mencocokkan email saat pendaftaran dan mengisi profil awal. */
+const fs = require('fs'); const path = require('path');
+const express = require('express'); const multer = require('multer'); const ExcelJS = require('exceljs');
+const { q, q1, run, tx, nowStr } = require('./db');
+const { HttpError } = require('./util');
+const REF = require('./ref'); const { OPT } = require('./profile');
+
+let NAMES;
+const wilayah = () => (NAMES ||= JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'wilayah.json'), 'utf8')));
+const norm = (s) => String(s || '').trim().toLowerCase();
+const findByName = (name, len, parent) => { const n = norm(name); if (!n) return null; const r = wilayah().find(([k, v]) => k.length === len && norm(v) === n && (!parent || k.startsWith(parent + '.') || k.startsWith(parent))); return r ? { kode: r[0], nama: r[1] } : null; };
+
+const txt = (v) => { if (v && typeof v === 'object') { if (v instanceof Date) return v; v = v.text ?? v.result ?? (v.richText ? v.richText.map((t) => t.text).join('') : ''); } return typeof v === 'string' ? v.trim() : v == null ? '' : v; };
+const pick = (v, list) => { const s = String(txt(v)); return list.find((x) => x.toLowerCase() === s.toLowerCase()) || ''; };
+function dateOf(v) {
+  v = txt(v); if (!v) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(String(v)); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '';
+}
+function wa(v) { const d = String(txt(v)).replace(/\D/g, ''); if (!d) return ''; const n = d.startsWith('0') ? '62' + d.slice(1) : d; return /^628\d{7,12}$/.test(n) ? '+' + n : ''; }
+const handle = (v, host) => String(txt(v)).replace(new RegExp(`^https?://(www\\.)?${host}/@?`, 'i'), '').replace(/^@/, '').replace(/\/.*$/, '').trim();
+
+/* baris Excel (sudah dipetakan per judul kolom) -> { email, email2, name, angkatan, data } */
+function toMaster(r) {
+  const name = String(txt(r['Nama Lengkap (tanpa gelar)'])).replace(/\s+/g, ' ').trim(); if (!name) return null;
+  const email = norm(txt(r.Email)), email2 = norm(txt(r['Email Lain']));
+  const ok = (e) => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null);
+  const a = txt(r.Angkatan); const ang = Number.isInteger(+a) && +a >= 1 && +a <= REF.ANGKATAN.length ? +a : REF.ANGKATAN.indexOf(String(a)) + 1 || REF.ANGKATAN.findIndex((x) => String(x).endsWith(String(a))) + 1 || null;
+  const prov = findByName(txt(r['Domisili: Provinsi']), 2), kab = prov ? findByName(txt(r['Domisili: Kota/Kabupaten']), 5, prov.kode) : null;
+  const identity = { gelar_depan: String(txt(r['Gelar Depan'])), gelar_belakang: String(txt(r['Gelar Belakang'])), nama_panggilan: String(txt(r['Nama Panggilan'])), jenis_kelamin: pick(r['Jenis Kelamin'], OPT.jenis_kelamin), agama: pick(r.Agama, OPT.agama), tempat_lahir: String(txt(r['Tempat Lahir'])), tanggal_lahir: dateOf(r['Tanggal Lahir (DD/MM/YYYY)']), whatsapp: wa(r['Nomor WhatsApp']), jurusan_sma: pick(r['Jurusan di SMA'], OPT.jurusan_sma), status_kawin: pick(r['Status Perkawinan'], OPT.status_kawin) };
+  const data = { identity, social: { email: ok(email) || '', instagram: handle(r.Instagram, 'instagram\\.com'), linkedin: /^https?:\/\//.test(String(txt(r.LinkedIn))) ? String(txt(r.LinkedIn)) : '', tiktok: handle(r.TikTok, 'tiktok\\.com') } };
+  if (prov) data.address = { ktp: null, domisili_list: [{ prov, kab, kec: null, kel: null, kode_pos: '', alamat: String(txt(r['Domisili: Alamat Lengkap'])).slice(0, 300), mulai: '', selesai: '', saat_ini: true }] };
+  return { email: ok(email), email2: ok(email2), name, angkatan: ang, data };
+}
+
+const findMaster = (email) => q1('SELECT * FROM master_alumni WHERE (lower(email)=? OR lower(email2)=?) ORDER BY (user_id IS NULL) DESC, id LIMIT 1', email, email);
+
+function router({ ADMIN, audit, ip }) {
+  const r = express.Router(); const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
+  r.get('/', ADMIN, async (req, res) => { const c = await q1('SELECT COUNT(*) total, COUNT(user_id) terklaim, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, terklaim: c.terklaim, beremail: c.beremail }); });
+  r.post('/import', ADMIN, up.single('file'), async (req, res) => {
+    if (!req.file) throw new HttpError(400, 'Pilih berkas Excel (.xlsx) terlebih dahulu');
+    const wb = new ExcelJS.Workbook(); try { await wb.xlsx.load(req.file.buffer); } catch (_) { throw new HttpError(400, 'Berkas bukan Excel (.xlsx) yang valid'); }
+    const ws = wb.getWorksheet('Data Alumni') || wb.worksheets.find((w) => w.name !== 'Petunjuk' && w.name !== 'Referensi'); if (!ws) throw new HttpError(400, 'Lembar "Data Alumni" tidak ditemukan');
+    const heads = []; ws.getRow(2).eachCell({ includeEmpty: false }, (c, i) => { const h = String(txt(c.value)).trim(); if (h && !(h in Object.fromEntries(heads.map((x) => [x[1], 1])))) heads.push([i, h]); });
+    if (!heads.some((h) => h[1] === 'Nama Lengkap (tanpa gelar)')) throw new HttpError(400, 'Kolom "Nama Lengkap (tanpa gelar)" tidak ditemukan pada baris judul (baris 2)');
+    const rows = []; const seen = new Set(); let skip = 0;
+    for (let i = 3; i <= ws.rowCount; i++) {
+      const row = ws.getRow(i); const o = {}; for (const [c, h] of heads) o[h] = row.getCell(c).value;
+      const m = toMaster(o); if (!m) { skip++; continue; }
+      const key = m.email || m.email2; if (key && seen.has(key)) { skip++; continue; } if (key) seen.add(key); rows.push(m);
+    }
+    if (rows.length > 3000) throw new HttpError(400, 'Maksimal 3000 baris per impor');
+    await tx(async () => {
+      await run('DELETE FROM master_alumni WHERE user_id IS NULL');
+      for (const m of rows) { if (m.email && await q1('SELECT 1 FROM master_alumni WHERE lower(email)=?', m.email)) { skip++; continue; } await run('INSERT INTO master_alumni(email,email2,name,angkatan,data,created_at) VALUES(?,?,?,?,?,?)', m.email, m.email2, m.name, m.angkatan, JSON.stringify(m.data), nowStr()); }
+    });
+    await audit(req.user, 'IMPOR', 'master_alumni', String(rows.length), { dilewati: skip }, ip(req));
+    const c = await q1('SELECT COUNT(*) total, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, beremail: c.beremail, dilewati: skip });
+  });
+  return r;
+}
+module.exports = { router, findMaster };

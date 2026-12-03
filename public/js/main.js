@@ -29,25 +29,42 @@ async function publicView(mode = 'landing', msg = '') {
   const sp = new URLSearchParams(location.search); if (sp.get('login_error')) { msg = sp.get('login_error'); history.replaceState(null, '', '/login'); }
   const G = cfg.google ? `<div class="or"><span>atau</span></div><a class="btn ghost gbtn" href="/api/auth/google">Masuk dengan Google</a>` : '';
   if (mode === 'masuk') {
-    app.innerHTML = split(`<form id="lf" autocomplete="on"><h2>Masuk</h2><p class="muted sp-sub">Gunakan email, username, atau Nomor Anggota dan kata sandi Anda.</p>
+    app.innerHTML = split(`<form id="lf" autocomplete="on"><h2>Masuk</h2><p class="muted sp-sub">Gunakan email atau username dan kata sandi Anda.</p>
       ${msg ? `<div class="alert err" role="alert">${esc(msg)}</div>` : ''}<div id="le" class="alert err" hidden></div>
-      ${field('Email, username, atau Nomor Anggota', '<input class="in" name="username" autocomplete="username" placeholder="mis. nama@email.com" required autofocus>', { req: true })}<div style="height:12px"></div>
+      ${field('Email atau username', '<input class="in" name="username" autocomplete="username" placeholder="mis. nama@email.com" required autofocus>', { req: true })}<div style="height:12px"></div>
       ${field('Kata sandi', '<input class="in" type="password" name="password" autocomplete="current-password" required>', { req: true })}
       <button class="btn sp-go">Masuk</button>${G}
-      <p class="small muted" style="margin:20px 0 0">${cfg.registration ? 'Belum terdaftar? <a href="#" id="to-reg">Daftar sebagai alumni</a><br>' : ''}Lupa kata sandi? Hubungi administrator Ikasbangsa.</p></form>`, L);
+      <p class="small muted" style="margin:20px 0 0">Belum punya akun? <a href="#" id="to-reg">Daftar / aktivasi dengan email</a><br>Lupa kata sandi? <a href="#" id="to-reg2">Kirim tautan atur ulang</a></p></form>`, L);
     eyeify(app); const f = document.getElementById('lf');
-    document.getElementById('to-reg')?.addEventListener('click', (e) => { e.preventDefault(); publicView('daftar'); });
+    document.getElementById('to-reg')?.addEventListener('click', (e) => { e.preventDefault(); publicView('daftar'); }); document.getElementById('to-reg2')?.addEventListener('click', (e) => { e.preventDefault(); publicView('daftar'); });
     f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector('button:not(.pw-eye)'), async () => {
       try { await api('/auth/login', { method: 'POST', body: { username: f.username.value, password: f.password.value } }); await start(); }
       catch (er) { const x = document.getElementById('le'); x.hidden = false; x.textContent = er.message; }
     }); };
     return;
   }
-  /* daftar mandiri → menunggu persetujuan admin */
+  /* langkah 1: cek email. Terdaftar di data alumni → tautan aktivasi dikirim; belum → form pendaftaran (diverifikasi) */
+  if (mode === 'daftar' && !publicView.email) {
+    app.innerHTML = split(`<form id="cf" autocomplete="on"><h2>Daftar atau aktivasi akun</h2><p class="muted sp-sub">Masukkan email Anda. Jika sudah ada di data alumni, kami kirim tautan untuk membuat kata sandi. Jika belum, Anda mengisi pendaftaran untuk diverifikasi.</p><div id="ce" class="alert err" hidden></div>
+      ${field('Email', '<input class="in" type="email" name="email" maxlength="120" required autofocus autocomplete="email" placeholder="nama@email.com">', { req: true })}
+      <button class="btn sp-go">Lanjut</button><p class="small muted" style="margin:20px 0 0">Sudah punya akun? <a href="#" id="to-login">Masuk</a></p></form>`, L);
+    document.getElementById('to-login').onclick = (e) => { e.preventDefault(); publicView('masuk'); };
+    const cf = document.getElementById('cf');
+    cf.onsubmit = (e) => { e.preventDefault(); busy(cf.querySelector('button'), async () => {
+      try {
+        const r = await api('/auth/cek-email', { method: 'POST', body: { email: cf.email.value } });
+        if (r.status === 'daftar') { publicView.email = cf.email.value.trim().toLowerCase(); return publicView('daftar'); }
+        document.querySelector('.sp-form').innerHTML = `<h2>${r.status === 'kirim' ? 'Periksa email Anda' : 'Menunggu verifikasi'}</h2><p class="muted">${esc(r.message)}</p><button class="btn sp-go" id="back">Kembali ke halaman masuk</button>`;
+        document.getElementById('back').onclick = () => publicView('masuk');
+      } catch (er) { const x = document.getElementById('ce'); x.hidden = false; x.textContent = er.message; }
+    }); };
+    return;
+  }
+  const regEmail = publicView.email || ''; publicView.email = '';
   app.innerHTML = split(`<form id="rf" autocomplete="off"><h2>Daftar sebagai alumni</h2>
-    <p class="muted sp-sub">Data Anda diperiksa verifikator sebelum akun aktif. Nomor Anggota diberikan oleh administrator.</p><div id="re" class="alert err" hidden></div>
+    <p class="muted sp-sub">Email Anda belum ada di data alumni, jadi data Anda diperiksa verifikator dulu. Anda akan menerima email setelah disetujui.</p><div id="re" class="alert err" hidden></div>
     <div class="grid" style="gap:12px">${field('Nama lengkap', '<input class="in" name="name" maxlength="100" required autofocus>', { req: true })}
-      ${field('Email', '<input class="in" type="email" name="email" maxlength="120" required autocomplete="email">', { req: true })}
+      ${field('Email', `<input class="in" type="email" name="email" maxlength="120" required autocomplete="email" value="${esc(regEmail)}">`, { req: true })}
       ${field('Angkatan', `<select class="in" name="angkatan" required>${angOpts('', 'Pilih angkatan…')}</select>`, { req: true })}
       ${field('Kata sandi', '<input class="in" type="password" name="password" minlength="8" autocomplete="new-password" required>', { req: true, hint: 'Minimal 8 karakter' })}</div>
     <button class="btn sp-go">Kirim pendaftaran</button><p class="small muted" style="margin:20px 0 0">Sudah punya akun? <a href="#" id="to-login">Masuk</a></p></form>`, L);
@@ -61,7 +78,23 @@ async function publicView(mode = 'landing', msg = '') {
     } catch (er) { const x = document.getElementById('re'); x.hidden = false; x.textContent = er.message; }
   }); };
 }
+async function aktivasiView() {
+  document.title = 'Aktivasi – Rangkulan Ikasbangsa'; setFavicon('/favicon-32x32.png');
+  const token = new URLSearchParams(location.search).get('token') || ''; const L = await fetch('/api/public/landing').then((r) => r.json()).catch(() => ({ org: {}, stats: {} }));
+  let info; try { info = await api('/auth/aktivasi?token=' + encodeURIComponent(token)); } catch (er) { app.innerHTML = split(`<div><h2>Tautan tidak valid</h2><p class="muted">${esc(er.message)}</p><button class="btn sp-go" id="back">Ke halaman masuk</button></div>`, L); document.getElementById('back').onclick = () => { history.pushState(null, '', '/login'); publicView('masuk'); }; return; }
+  const reset = info.purpose === 'reset';
+  app.innerHTML = split(`<form id="af" autocomplete="off"><h2>${reset ? 'Atur kata sandi baru' : 'Aktifkan akun Anda'}</h2><p class="muted sp-sub">${reset ? '' : `Halo <b>${esc(info.name)}</b>. `}Buat kata sandi untuk <b>${esc(info.email)}</b>.</p><div id="ae" class="alert err" hidden></div>
+    ${field('Kata sandi', '<input class="in" type="password" name="password" minlength="8" autocomplete="new-password" required autofocus>', { req: true, hint: 'Minimal 8 karakter' })}<div style="height:12px"></div>
+    ${field('Ulangi kata sandi', '<input class="in" type="password" name="password2" minlength="8" autocomplete="new-password" required>', { req: true })}
+    <button class="btn sp-go">${reset ? 'Simpan dan masuk' : 'Aktifkan dan masuk'}</button></form>`, L);
+  eyeify(app); const f = document.getElementById('af');
+  f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector('button:not(.pw-eye)'), async () => {
+    try { if (f.password.value !== f.password2.value) throw new Error('Kata sandi tidak sama'); await api('/auth/aktivasi', { method: 'POST', body: { token, password: f.password.value } }); history.replaceState(null, '', '/'); await start(); }
+    catch (er) { const x = document.getElementById('ae'); x.hidden = false; x.textContent = er.message; }
+  }); };
+}
 function entry() {
+  if (location.pathname === '/aktivasi') return aktivasiView();
   const sp = new URLSearchParams(location.search);
   if (location.pathname === '/login' || sp.has('login_error') || /^#\/[a-z]/.test(location.hash)) return publicView(location.hash === '#/daftar' ? 'daftar' : 'masuk');
   return publicView('landing');
