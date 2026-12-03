@@ -41,6 +41,8 @@ Tanpa `DATABASE_URL`, data disimpan lokal (PGlite) di `data/`. Admin awal: `admi
 | `ADMIN_PASSWORD` | Sandi admin awal |
 | `JWT_SECRET` | Rahasia token sesi (wajib di produksi) |
 | `PORT` | Port server (default 3000) |
+| `SMTP_USER`, `SMTP_PASS` | Email lewat Gmail (sandi aplikasi). Alternatif: `RESEND_API_KEY` + `MAIL_FROM` (domain terverifikasi) |
+| `APP_URL` | Alamat publik aplikasi untuk tautan di email |
 | `BLOB_READ_WRITE_TOKEN` | Penyimpanan foto di Vercel Blob (opsional) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login Google (opsional) |
 
