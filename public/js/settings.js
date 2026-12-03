@@ -54,11 +54,12 @@ export default async function (el, { tab } = {}) {
         { label: 'Angkatan', render: (r) => esc(angLabel(r.angkatan)) },
         { label: 'Kewenangan', render: (r) => esc(ROLE[r.role]) + (r.dir_label ? ` <span class="badge b-gray">${esc(r.dir_label)}</span>` : '') },
         { label: 'Status', render: (r) => badge(r.approval === 'Disetujui' ? (r.active ? 'Aktif' : 'Nonaktif') : r.approval) },
-        { label: '', cls: 'n', render: (r) => `<div class="acts">${r.approval === 'Menunggu' ? `<button class="btn sm" data-act="ok">Setujui</button><button class="btn ghost sm" data-act="no">Tolak</button>` : `<a class="btn ghost sm" href="#/profile/${r.id}">Profil</a><button class="btn ghost sm" data-act="edit">Ubah</button>`}</div>` },
+        { label: '', cls: 'n', render: (r) => `<div class="acts">${r.approval === 'Menunggu' ? `<button class="btn sm" data-act="ok">Setujui</button><button class="btn ghost sm" data-act="no">Tolak</button>` : `<a class="btn ghost sm" href="#/profile/${r.id}">Profil</a><button class="btn ghost sm" data-act="edit">Ubah</button>`}${r.id !== state.user.id ? `<button class="btn ghost sm" data-act="del" style="color:var(--danger,#b42318)">Hapus</button>` : ''}</div>` },
       ],
       empty: () => `<div class="empty"><b>Belum ada anggota</b>Tambahkan anggota satu per satu atau impor daftar alumni.</div>`,
       onAction: async (a, r, reload) => {
         if (a === 'edit') return edit(r, reload);
+        if (a === 'del') { if (await confirmBox({ title: 'Hapus akun', message: `Hapus akun <b>${esc(r.name)}</b> beserta profil dan fotonya? Tindakan ini tidak dapat dibatalkan.`, confirmText: 'Hapus', danger: true })) { await api(`/users/${r.id}`, { method: 'DELETE' }); toast(`${r.name} dihapus`); reload(); } return; }
         if (a === 'ok') { await api(`/users/${r.id}/approve`, { method: 'POST' }); toast(`${r.name} disetujui`); reload(); }
         if (a === 'no') { if (await confirmBox({ title: 'Tolak pendaftaran', message: `Tolak pendaftaran <b>${esc(r.name)}</b>?`, confirmText: 'Tolak', danger: true })) { await api(`/users/${r.id}/reject`, { method: 'POST' }); toast('Pendaftaran ditolak'); reload(); } }
       } });

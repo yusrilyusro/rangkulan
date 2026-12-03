@@ -270,6 +270,19 @@ api.post('/users/import', ADMIN, async (req, res) => {
   }
   await audit(req.user, 'IMPOR', 'pengguna', 'massal', { dibuat: created.length, dilewati: skipped.length }, ip(req)); res.status(201).json({ created: created.length, skipped, rows: created });
 });
+/* hapus akun: tidak boleh akun sendiri atau admin terakhir; foto dan profil ikut dihapus, data master dilepas agar bisa diaktifkan ulang */
+api.delete('/users/:id', ADMIN, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
+  if (u.id === req.user.id) throw bad('Anda tidak dapat menghapus akun sendiri');
+  if (u.role === 'admin' && (await q1("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1 AND id<>?", u.id)).n === 0) throw bad('Tidak dapat menghapus admin terakhir');
+  const p = await q1('SELECT photo, photo2 FROM user_profiles WHERE user_id=?', u.id);
+  await tx(async () => {
+    await run('DELETE FROM user_profiles WHERE user_id=?', u.id); await run('DELETE FROM email_tokens WHERE user_id=?', u.id);
+    await run('UPDATE master_alumni SET user_id=NULL WHERE user_id=?', u.id); await run('DELETE FROM users WHERE id=?', u.id);
+  });
+  for (const f of [p?.photo, p?.photo2]) if (f) await storage.remove(f);
+  await audit(req.user, 'HAPUS', 'pengguna', u.username, { name: u.name, email: u.email }, ip(req)); res.json({ ok: true });
+});
 api.put('/users/:id', ADMIN, async (req, res) => {
   const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
   const b = req.body || {}; const role = oneOf(b.role ?? u.role, KEWENANGAN, 'Kewenangan'); const active = b.active === undefined ? u.active : (b.active ? 1 : 0); const email = b.email === undefined ? u.email : await emailOf(b.email, u.id);

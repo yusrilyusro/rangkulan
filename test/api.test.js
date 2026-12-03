@@ -306,3 +306,13 @@ test('buat akun massal dari data master: sandi awal sama, wajib ganti, tampil di
   const c = client(); const lg = await c.post('/auth/login', { username: 'massal1@contoh.id', password: 'sandi-massal-1' }); assert.equal(lg.status, 200); assert.equal(lg.body.user.must_change_password, true);
   assert.ok((await adm.get('/alumni?q=Massal')).body.rows.length >= 2, 'tampil di direktori'); assert.ok((await adm.get('/profile-progress')).body.rows.some((x) => x.name === 'Massal Dua'));
 });
+
+test('admin menghapus akun: bukan diri sendiri / admin terakhir, profil ikut terhapus, nama tidak bisa login lagi', async () => {
+  const a = await ensureAdmin(); const me = (await a.get('/auth/me')).body.user;
+  const u = (await a.post('/users', { name: 'Akun Hapus', angkatan: 2, email: 'hapus@contoh.id', password: 'sandi-hapus-1' })).body;
+  assert.equal((await a.del('/users/' + me.id)).status, 400, 'tidak boleh hapus diri sendiri');
+  assert.equal((await a.del('/users/' + u.id)).status, 200);
+  assert.equal((await client().post('/auth/login', { username: 'hapus@contoh.id', password: 'sandi-hapus-1' })).status, 401);
+  assert.equal((await a.del('/users/' + u.id)).status, 404);
+  const biasa = await login('aniwulandari', 'sandi-awal-1'); assert.equal((await biasa.del('/users/' + me.id)).status, 403, 'hanya admin');
+});
