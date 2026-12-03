@@ -96,7 +96,7 @@ export default async function (el, { tab } = {}) {
   <div class="pagehead"><div><h2>Profil</h2><p>Lengkapi profil agar teman seangkatan dapat menemukan Anda. Isian bertanda <span style="color:var(--error)">*</span> wajib diisi.</p></div></div>
   <div class="card pf-top"><div class="pf-avatar" id="pf-av"></div><div class="pf-who"><div class="pf-name">${esc(d.account.name)}</div><div class="muted small">${esc(d.account.member_no || 'Belum bernomor')} · ${esc(angLabel(d.account.angkatan))} · ${esc(ROLE[d.account.role])}</div></div>
     <div class="pf-prog"><div class="small muted">Kelengkapan profil</div><div class="pf-bar"><i id="pf-bar" style="width:${d.progress.pct}%"></i></div><div class="small" id="pf-pct">${d.progress.pct}%</div></div></div>
-  <div class="pf-photos">${photoCard('photo', 'Pas Foto', 'Foto wajah yang jelas (jadi foto profil), disarankan rasio 4:5. Maksimal 5 MB.')}${photoCard('seremoni', 'Foto Seremoni (Full Body)', 'Foto seluruh badan berpakaian seremoni, tampak depan. Maksimal 5 MB.', true)}</div>
+  <div class="pf-photos">${photoCard('photo', 'Pas Foto', 'Foto wajah yang jelas (jadi foto profil), disarankan rasio 4:5. Maksimal 3 MB (foto lebih besar dikompres otomatis).')}${photoCard('seremoni', 'Foto Seremoni (Full Body)', 'Foto seluruh badan berpakaian seremoni, tampak depan. Maksimal 3 MB (foto lebih besar dikompres otomatis).', true)}</div>
   <form id="pf" novalidate><div class="alert err" id="pf-err" hidden></div>
   ${sec('Identitas', `<div class="fgrid">${f('Nama Lengkap *', inp('full_name', d.account.name, { max: 100 }), '', 'Tulis nama saja, tanpa gelar.')}${f('Nama Panggilan', inp('identity.nama_panggilan', val('identity.nama_panggilan'), { max: 50 }))}
     ${f('Gelar Depan', inp('identity.gelar_depan', val('identity.gelar_depan'), { max: 30, ph: 'mis. Dr., Ir., drg.' }))}${f('Gelar Belakang', inp('identity.gelar_belakang', val('identity.gelar_belakang'), { max: 50, ph: 'mis. S.Kom., M.T.' }))}
@@ -130,7 +130,7 @@ export default async function (el, { tab } = {}) {
   const purl = (k) => '/api/profile/photo' + (Q ? Q + '&' : '?') + 'kind=' + k;
   el.querySelectorAll('[data-file]').forEach((inpf) => { inpf.onchange = async (e) => {
     const k = inpf.dataset.file; const file = e.target.files[0]; e.target.value = ''; if (!file) return; const err = el.querySelector(`[data-perr=${k}]`); err.textContent = '';
-    if (file.size > MAX_UPLOAD) { err.textContent = 'Ukuran foto maksimal 5 MB'; return; }
+    if (file.size > MAX_UPLOAD) { err.textContent = 'Foto terlalu besar (maksimal 25 MB sebelum dikompres)'; return; }
     try { let blob = await compressImage(file, k === 'photo' ? 1600 : 1400); if (k === 'photo') { blob = await cropCircle(blob); if (!blob) return; } const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch(purl(k), { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); PH[k] = j.file; drawPhoto(); if (own && k === 'photo') { state.photo = j.file; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(j.file)}" alt="">`; } toast('Foto diperbarui'); }
     catch (er) { err.textContent = er.message; }
   }; });

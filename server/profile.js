@@ -265,7 +265,7 @@ module.exports = function profileRouter() {
     await audit(req.user, 'UBAH', 'profil', req.tg.username, req.tg.id !== req.user.id ? { oleh_admin: true } : null, req.ip);
     res.json(await view(await q1('SELECT * FROM users WHERE id=?', req.tg.id)));
   });
-  r.post('/profile/photo', (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(e.code === 'LIMIT_FILE_SIZE' ? bad('Ukuran foto maksimal 5 MB') : bad('Unggah gagal')) : next())), async (req, res) => {
+  r.post('/profile/photo', (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(e.code === 'LIMIT_FILE_SIZE' ? bad('Ukuran foto maksimal 3 MB') : bad('Unggah gagal')) : next())), async (req, res) => {
     if (!req.file) throw bad('Foto tidak ditemukan'); const ext = IMG.sniff(req.file.buffer); if (!ext || ext === 'pdf') throw bad('Format foto harus JPG, PNG, HEIC, atau WEBP');
     const c = await IMG.compress(req.file.buffer, ext === 'gif' ? 'png' : ext, 1000); const name = crypto.randomUUID() + '.' + c.ext; await storage.put(name, c.buffer);
     const col = req.query.kind === 'seremoni' ? 'photo2' : 'photo';

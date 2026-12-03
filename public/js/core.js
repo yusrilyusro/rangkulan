@@ -88,7 +88,7 @@ export async function api(url, { method = 'GET', body, key } = {}) {
   return data;
 }
 
-export const MAX_UPLOAD = 5 * 1024 * 1024; // batas per foto (sebelum dikompres)
+export const MAX_UPLOAD = 25 * 1024 * 1024; // foto mentah dari kamera boleh besar; dikompres otomatis hingga < 3 MB (target ±1 MB)
 const isHeic = (f) => /^image\/hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '');
 let heicLib;
 async function heicToJpeg(file) { // HEIC/HEIF tidak didukung semua browser: konversi ke JPEG (pustaka dimuat saat dibutuhkan)
@@ -103,7 +103,11 @@ export async function compressImage(file, max = 1600) {
   else { try { img = await decode(file); } catch (e) { img = await decode(await heicToJpeg(file).catch(() => { throw e; })); } } // jaga-jaga: HEIC dengan tipe/ekstensi keliru
   const k = Math.min(1, max / Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
   const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(img, 0, 0, cv.width, cv.height);
-  return await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.86));
+  const enc = (c, q) => new Promise((ok) => c.toBlob(ok, 'image/jpeg', q));
+  let q = 0.86, blob = await enc(cv, q);
+  while (blob.size > 1024 * 1024 && q > 0.5) { q -= 0.1; blob = await enc(cv, q); }
+  for (let s = cv; blob.size > 2.5 * 1024 * 1024 && s.width > 400;) { const n = document.createElement('canvas'); n.width = Math.round(s.width * 0.75); n.height = Math.round(s.height * 0.75); n.getContext('2d').drawImage(s, 0, 0, n.width, n.height); s = n; blob = await enc(s, 0.7); }
+  return blob;
 }
 
 
