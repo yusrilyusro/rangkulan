@@ -25,7 +25,7 @@ const login = async (username, password) => { const c = client(); const r = awai
 let admin;
 const ensureAdmin = async () => (admin ||= await login('admin', 'admin-pass-123'));
 const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', angkatan: 5, identity: { jenis_kelamin: 'Laki-Laki', whatsapp: '081234567890', tempat_lahir: 'Metro', tanggal_lahir: '1995-05-17', jurusan_sma: 'IPA', status_kawin: 'Belum Kawin' }, orgs_sma_ada: 'tidak', orgs_ada: 'tidak',
-  address: { domisili_list: [{ prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2020-01', saat_ini: true }] }, social: { email: 'a@example.com', instagram: '@alumni' }, interests: { hobi: ['Membaca'], motivasi: 'Semangat' }, ...over });
+  address: { ktp: { prov: { kode: '18' }, kab: { kode: '18.71' }, kec: { kode: '18.71.01' }, kel: { kode: '18.71.01.1003' }, alamat: 'Jl. Contoh No. 1' }, domisili_list: [{ prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2020-01', saat_ini: true }] }, social: { email: 'a@example.com', instagram: '@alumni' }, interests: { hobi: ['Membaca'], motivasi: 'Semangat' }, ...over });
 
 test('login: admin awal berhasil, sandi salah ditolak', async () => {
   const c = client(); assert.equal((await c.post('/auth/login', { username: 'admin', password: 'salah' })).status, 401);
@@ -220,7 +220,7 @@ test('pendidikan: kategori menentukan daftar institusi; "Lainnya" wajib diketik;
   const lain = await put([{ ...ok, institusi: 'Lainnya', institusi_lain: 'Kampus Swasta X' }]); assert.equal(lain.status, 200); assert.equal(lain.body.profile.education[0].universitas, 'Kampus Swasta X');
   const dinas = await put([{ kategori: 'Ikatan Dinas', jenjang: 'Diploma', institusi: 'Politeknik Keuangan Negara STAN (PKN STAN)', jurusan: 'Akuntansi', mulai: '2013-08', saat_ini: true }]); assert.equal(dinas.status, 200);
   const me = (await al.get('/profile')).body; assert.ok(!me.progress.missing.some((m) => /Pendidikan lanjutan/.test(m)), 'tidak ada pertanyaan Ya/Tidak pendidikan');
-  await put([{ ...ok, institusi: 'Lainnya', institusi_lain: '' }]); assert.ok((await al.get('/profile')).body.progress.missing.includes('Pendidikan 1: Nama institusi'));
+  await put([{ ...ok, institusi: 'Lainnya', institusi_lain: '' }]); assert.ok((await al.get('/profile')).body.progress.missing.includes('Pendidikan lanjut 1: Nama institusi'));
 });
 
 test('organisasi SMA Kebangsaan dan organisasi lain: wajib jawab Ya/Tidak; "Ya" wajib minimal satu entri', async () => {

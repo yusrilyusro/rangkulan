@@ -1,4 +1,4 @@
-import { ROLE, state, angLabel, angOpts, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, MAX_UPLOAD, avatar } from './core.js';
+import { ROLE, state, angLabel, angOpts, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, modal, MAX_UPLOAD, avatar } from './core.js';
 import { refreshMe } from './main.js';
 
 const get = (o, path, d = '') => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o) ?? d;
@@ -13,14 +13,24 @@ const YN = [['ya', 'Ya'], ['tidak', 'Tidak']];
 const today = () => new Date().toISOString().slice(0, 10);
 
 /* ----- wilayah berantai (provinsi → kota/kab → kecamatan → kelurahan); depth = jumlah tingkat yang dipakai ----- */
-const addrHtml = (id, title, a, { depth = 4, extra = '', req = false, detail = true } = {}) => `<fieldset class="addr" data-addr="${id}" data-depth="${depth}"><legend>${esc(title)}</legend>${extra}
-  <div class="fgrid">${LV.slice(0, depth).map((lv) => f(LBL[lv] + (req && lv !== 'kec' && lv !== 'kel' ? ' *' : ''), `<select class="in" data-lv="${lv}"><option value="">Pilih ${LBL[lv].toLowerCase()}…</option></select>`)).join('')}
-  ${detail ? `${f('Kode Pos', inp('', a?.kode_pos || '', { d: 'kode_pos', max: 5, mode: 'numeric', ph: '5 digit' }))}${f('Alamat Lengkap', `<textarea class="in" data-f="alamat" maxlength="300" placeholder="Nama jalan, nomor, RT/RW, patokan">${esc(a?.alamat || '')}</textarea>`, 'full')}` : ''}</div></fieldset>`;
-async function fillLevel(root, lv, parent, val) {
-  const s = root.querySelector(`[data-lv=${lv}]`); if (!s) return; s.disabled = true; s.innerHTML = '<option value="">Memuat…</option>';
-  const list = await wil(parent); s.innerHTML = `<option value="">Pilih ${LBL[lv].toLowerCase()}…</option>` + list.map((x) => `<option value="${x.kode}">${esc(x.nama)}</option>`).join(''); s.disabled = false; if (val) s.value = val;
+const addrHtml = (id, title, a, { depth = 4, extra = '', req = false, detail = true, all = false } = {}) => `<fieldset class="addr" data-addr="${id}" data-depth="${depth}"><legend>${esc(title)}</legend>${extra}
+  <div class="fgrid">${LV.slice(0, depth).map((lv) => f(LBL[lv] + (req && (all || (lv !== 'kec' && lv !== 'kel')) ? ' *' : ''), `<select class="in" data-lv="${lv}"><option value="">Pilih ${LBL[lv].toLowerCase()}…</option></select>`)).join('')}
+  ${detail ? `${f('Kode Pos', inp('', a?.kode_pos || '', { d: 'kode_pos', max: 5, mode: 'numeric', ph: '5 digit' }))}${f('Alamat Lengkap' + (all ? ' *' : ''), `<textarea class="in" data-f="alamat" maxlength="300" placeholder="Nama jalan, nomor, RT/RW, patokan">${esc(a?.alamat || '')}</textarea>`, 'full')}` : ''}</div></fieldset>`;
+/* kolom ketik + daftar saring; nilai tetap disimpan di <select> tersembunyi, hanya pilihan dari daftar yang sah */
+function cbSync(s) { const c = s._cb; if (!c) return; const o = s.selectedOptions[0]; c.input.value = s.value && o ? o.textContent : ''; c.input.disabled = s.disabled; c.input.placeholder = s.options[0]?.textContent || ''; }
+function cbEnhance(s) {
+  if (s._cb) return; const w = document.createElement('div'); w.className = 'cb'; const input = document.createElement('input'); input.className = 'in'; input.autocomplete = 'off'; const list = document.createElement('div'); list.className = 'cb-list'; list.hidden = true;
+  s.style.display = 'none'; s.after(w); w.append(input, list); s._cb = { input, list };
+  const render = (t) => { t = t.toLowerCase(); const it = [...s.options].filter((o) => o.value && o.textContent.toLowerCase().includes(t)); list.innerHTML = it.length ? it.map((o) => `<div class="cb-o" data-v="${esc(o.value)}">${esc(o.textContent)}</div>`).join('') : '<div class="cb-e">Tidak ada yang cocok</div>'; list.hidden = false; };
+  input.onfocus = () => { input.select(); render(''); }; input.oninput = () => render(input.value);
+  list.onmousedown = (e) => { e.preventDefault(); const o = e.target.closest('.cb-o'); if (!o) return; s.value = o.dataset.v; list.hidden = true; cbSync(s); s.dispatchEvent(new Event('change')); input.blur(); };
+  input.onblur = () => { list.hidden = true; cbSync(s); }; cbSync(s);
 }
-function resetFrom(root, i) { for (let j = i; j < 4; j++) { const s = root.querySelector(`[data-lv=${LV[j]}]`); if (!s) continue; s.innerHTML = `<option value="">Pilih ${LBL[LV[j]].toLowerCase()}…</option>`; s.disabled = true; } }
+async function fillLevel(root, lv, parent, val) {
+  const s = root.querySelector(`[data-lv=${lv}]`); if (!s) return; cbEnhance(s); s.disabled = true; s.innerHTML = '<option value="">Memuat…</option>';
+  const list = await wil(parent); s.innerHTML = `<option value="">Pilih ${LBL[lv].toLowerCase()}…</option>` + list.map((x) => `<option value="${x.kode}">${esc(x.nama)}</option>`).join(''); s.disabled = false; if (val) s.value = val; cbSync(s);
+}
+function resetFrom(root, i) { for (let j = i; j < 4; j++) { const s = root.querySelector(`[data-lv=${LV[j]}]`); if (!s) continue; cbEnhance(s); s.innerHTML = `<option value="">Pilih ${LBL[LV[j]].toLowerCase()}…</option>`; s.disabled = true; cbSync(s); } }
 async function setAddr(root, a) {
   const depth = +root.dataset.depth || 4;
   await fillLevel(root, 'prov', '', a?.prov?.kode);
@@ -28,15 +38,40 @@ async function setAddr(root, a) {
   const kp = root.querySelector('[data-f=kode_pos]'), al = root.querySelector('[data-f=alamat]'); if (kp) kp.value = a?.kode_pos || ''; if (al) al.value = a?.alamat || '';
 }
 function wireAddr(root) {
-  const depth = +root.dataset.depth || 4;
+  const depth = +root.dataset.depth || 4; root.querySelectorAll('[data-lv]').forEach(cbEnhance);
   LV.slice(0, depth).forEach((lv, i) => root.querySelector(`[data-lv=${lv}]`).addEventListener('change', async (e) => { resetFrom(root, i + 1); if (e.target.value && i < depth - 1) await fillLevel(root, LV[i + 1], e.target.value); }));
 }
 const getAddr = (root) => ({ ...Object.fromEntries(LV.map((lv) => { const v = root.querySelector(`[data-lv=${lv}]`)?.value; return [lv, v ? { kode: v } : null]; })), kode_pos: root.querySelector('[data-f=kode_pos]')?.value.trim() || '', alamat: root.querySelector('[data-f=alamat]')?.value.trim() || '' });
+
+/* ----- crop pas foto: geser + zoom, hasil persegi (tampil bulat) ----- */
+function cropCircle(blob) {
+  return new Promise((resolve) => {
+    const V = 280, img = new Image(), url = URL.createObjectURL(blob); let out = null;
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.onload = () => {
+      let z = 1, cx = img.width / 2, cy = img.height / 2; const base = V / Math.min(img.width, img.height);
+      const m = modal('Atur foto profil', `<div class="crop"><canvas width="${V}" height="${V}"></canvas><div class="crop-mask"></div></div><input type="range" class="crop-z" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><p class="small muted" style="margin:6px 0 0;text-align:center">Geser foto untuk memosisikan, geser slider untuk zoom.</p>`,
+        { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="crop-ok">Gunakan foto</button>', onClose: () => { URL.revokeObjectURL(url); resolve(out); } });
+      const cv = m.el.querySelector('canvas'), box = m.el.querySelector('.crop');
+      const clamp = () => { const h = V / (base * z) / 2; cx = Math.min(img.width - h, Math.max(h, cx)); cy = Math.min(img.height - h, Math.max(h, cy)); };
+      const draw = (c, size) => { const k = base * z; c.fillStyle = '#fff'; c.fillRect(0, 0, size, size); c.drawImage(img, cx - V / k / 2, cy - V / k / 2, V / k, V / k, 0, 0, size, size); };
+      const paint = () => { clamp(); draw(cv.getContext('2d'), V); }; paint();
+      let last = null; box.onpointerdown = (e) => { last = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); box.style.cursor = 'grabbing'; };
+      box.onpointermove = (e) => { if (!last) return; const k = base * z; cx -= (e.clientX - last[0]) / k; cy -= (e.clientY - last[1]) / k; last = [e.clientX, e.clientY]; paint(); };
+      box.onpointerup = box.onpointercancel = () => { last = null; box.style.cursor = ''; };
+      const zr = m.el.querySelector('.crop-z'); zr.oninput = () => { z = +zr.value; paint(); };
+      box.onwheel = (e) => { e.preventDefault(); z = Math.min(4, Math.max(1, z - e.deltaY / 500)); zr.value = z; paint(); };
+      m.el.querySelector('#crop-ok').onclick = () => { const o = document.createElement('canvas'); o.width = o.height = 800; draw(o.getContext('2d'), 800); o.toBlob((b) => { out = b; m.close(); }, 'image/jpeg', 0.9); };
+    };
+    img.src = url;
+  });
+}
 
 /* ----- daftar berulang (pendidikan, pekerjaan, organisasi, pencapaian) ----- */
 function repeater(box, addBtn, items, { max, html, read, after }) {
   const draw = (list) => { box.innerHTML = list.map((it, i) => `<div class="edu" data-row="${i}"><div class="edu-h"><b>#${i + 1}</b><button type="button" class="btn ghost sm" data-rm="${i}">${icon('x')} Hapus</button></div>${html(it, i)}</div>`).join(''); after?.(box, list); };
   const cur = () => [...box.querySelectorAll('[data-row]')].map((r) => read(r));
+  box.addEventListener('change', (e) => { const w = e.target.closest('.mth'); if (!w) return; const m = w.querySelector('[data-m]').value, y = w.querySelector('[data-y]').value; w.querySelector('[data-f]').value = m && y ? `${y}-${m}` : ''; });
   draw(items);
   addBtn.onclick = () => { const l = cur(); if (l.length >= max) return toast(`Maksimal ${max} entri`, 'warn'); l.push({}); draw(l); };
   box.onclick = (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; const l = cur(); l.splice(+b.dataset.rm, 1); draw(l); };
@@ -44,8 +79,11 @@ function repeater(box, addBtn, items, { max, html, read, after }) {
 }
 const rv = (r, d) => r.querySelector(`[data-f=${d}]`)?.value.trim() || '';
 const rc = (r, d) => !!r.querySelector(`[data-f=${d}]`)?.checked;
-const period = (it, flag, lbl) => `<div class="per full">${f('Bulan & tahun mulai', inp('', it.mulai || '', { d: 'mulai', type: 'month' }))}${f('Bulan & tahun selesai', inp('', it.selesai || '', { d: 'selesai', type: 'month' }))}<label class="chk"><input type="checkbox" data-f="${flag}" ${it[flag] ? 'checked' : ''}> ${lbl}</label></div>`;
-const wirePeriod = (r, flag) => { const c = r.querySelector(`[data-f=${flag}]`), s = r.querySelector('[data-f=selesai]'); const sync = () => { s.disabled = c.checked; if (c.checked) s.value = ''; }; c.addEventListener('change', sync); sync(); };
+const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const mth = (d, v) => { const [y, m] = (v || '').split('-'); const yr = new Date().getFullYear(); let ys = ''; for (let i = yr + 10; i >= 1960; i--) ys += `<option${String(i) === y ? ' selected' : ''}>${i}</option>`;
+  return `<span class="mth"><select class="in" data-m><option value="">Bulan</option>${BLN.map((n, i) => { const k = String(i + 1).padStart(2, '0'); return `<option value="${k}"${m === k ? ' selected' : ''}>${n}</option>`; }).join('')}</select><select class="in" data-y><option value="">Tahun</option>${ys}</select><input type="hidden" data-f="${d}" value="${esc(v || '')}"></span>`; };
+const period = (it, flag, lbl) => `<div class="per full">${f('Bulan & tahun mulai', mth('mulai', it.mulai))}${f('Bulan & tahun selesai', mth('selesai', it.selesai))}${flag ? `<label class="chk"><input type="checkbox" data-f="${flag}" ${it[flag] ? 'checked' : ''}> ${lbl}</label>` : ''}</div>`;
+const wirePeriod = (r, flag) => { const c = flag && r.querySelector(`[data-f=${flag}]`), s = r.querySelector('[data-f=selesai]'); if (!c) return; const sync = () => { s.disabled = c.checked; const w = s.closest('.mth'); w.querySelectorAll('select').forEach((x) => { x.disabled = c.checked; if (c.checked) x.value = ''; }); if (c.checked) s.value = ''; }; c.addEventListener('change', sync); sync(); };
 
 export default async function (el, { tab } = {}) {
   const uid = state.user.role === 'admin' && /^\d+$/.test(tab || '') && Number(tab) !== state.user.id ? Number(tab) : 0; const Q = uid ? `?uid=${uid}` : '';
@@ -66,12 +104,12 @@ export default async function (el, { tab } = {}) {
     ${f('Jenis Kelamin *', radios('identity.jenis_kelamin', O.jenis_kelamin.map((x) => [x, x]), val('identity.jenis_kelamin')))}${f('Agama', sel('identity.agama', O.agama, val('identity.agama'), 'Pilih agama…'))}
     ${f('Tempat Lahir *', inp('identity.tempat_lahir', val('identity.tempat_lahir'), { ph: 'Kota/kabupaten tempat lahir' }))}${f('Tanggal Lahir *', `<input class="in" type="date" name="identity.tanggal_lahir" value="${esc(val('identity.tanggal_lahir'))}" min="1930-01-01" max="${today()}">`, '', 'Hanya tanggal dan bulan yang tampil untuk anggota lain.')}
     ${f('Nomor WhatsApp *', inp('identity.whatsapp', val('identity.whatsapp'), { type: 'tel', ph: '0812xxxxxxxx', max: 20 }))}${f('Jurusan di SMA *', sel('identity.jurusan_sma', O.jurusan_sma, val('identity.jurusan_sma'), 'Pilih jurusan…'))}${f('Status Perkawinan *', sel('identity.status_kawin', O.status_kawin, val('identity.status_kawin'), 'Pilih status…'))}</div>`)}
-  ${sec('Pendidikan', `<p class="small muted" style="margin:0 0 10px">Tambahkan pendidikan setelah SMA (Ikatan Dinas atau Perguruan Tinggi). Bulan dan tahun saja.</p><div id="edus"></div><button type="button" class="btn ghost sm" id="edu-add" style="margin-top:12px">${icon('plus')} Tambah pendidikan</button>`)}
+  ${sec('Pendidikan Lanjut (opsional)', `<p class="small muted" style="margin:0 0 10px">Opsional. Tambahkan pendidikan setelah SMA (Ikatan Dinas atau Perguruan Tinggi) bila ada. Bulan dan tahun saja.</p><div id="edus"></div><button type="button" class="btn ghost sm" id="edu-add" style="margin-top:12px">${icon('plus')} Tambah pendidikan lanjut</button>`)}
   ${sec('Pekerjaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan. Tambahkan pekerjaan terkini dan sebelumnya.</p><div id="jobs"></div><button type="button" class="btn ghost sm" id="job-add" style="margin-top:12px">${icon('plus')} Tambah pekerjaan</button>`)}
   ${sec('Riwayat Organisasi SMA Kebangsaan', `<label class="f">Apakah pernah aktif di organisasi di SMA Kebangsaan? <span class="req">*</span></label>${radios('orgs_sma_ada', YN, P.orgs_sma_ada || '')}<div id="sma-w" hidden style="margin-top:14px"><div id="orgs-sma"></div><button type="button" class="btn ghost sm" id="sma-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5).</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
-  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP (opsional)', val('address.ktp', null))}<h4 style="margin:20px 0 4px">Alamat Domisili</h4><p class="small muted" style="margin:0 0 10px">Isi minimal satu dan tandai satu sebagai "saat ini". Tambahkan alamat sebelumnya bila perlu.</p><div id="doms"></div><button type="button" class="btn ghost sm" id="dom-add" style="margin-top:12px">${icon('plus')} Tambah alamat</button>`)}
+  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<h4 style="margin:20px 0 4px">Alamat Domisili</h4><p class="small muted" style="margin:0 0 10px">Isi minimal satu dan tandai satu sebagai "saat ini". Tambahkan alamat sebelumnya bila perlu.</p><div id="doms"></div><button type="button" class="btn ghost sm" id="dom-add" style="margin-top:12px">${icon('plus')} Tambah alamat</button>`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
   ${sec('Minat', `<label class="f">Hobi <span class="req">*</span></label><div class="chips" id="hobi">${O.hobi.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.hobi || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
@@ -93,7 +131,7 @@ export default async function (el, { tab } = {}) {
   el.querySelectorAll('[data-file]').forEach((inpf) => { inpf.onchange = async (e) => {
     const k = inpf.dataset.file; const file = e.target.files[0]; e.target.value = ''; if (!file) return; const err = el.querySelector(`[data-perr=${k}]`); err.textContent = '';
     if (file.size > MAX_UPLOAD) { err.textContent = 'Ukuran foto maksimal 5 MB'; return; }
-    try { const blob = await compressImage(file, 1400); const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch(purl(k), { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); PH[k] = j.file; drawPhoto(); if (own && k === 'photo') { state.photo = j.file; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(j.file)}" alt="">`; } toast('Foto diperbarui'); }
+    try { let blob = await compressImage(file, k === 'photo' ? 1600 : 1400); if (k === 'photo') { blob = await cropCircle(blob); if (!blob) return; } const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch(purl(k), { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); PH[k] = j.file; drawPhoto(); if (own && k === 'photo') { state.photo = j.file; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(j.file)}" alt="">`; } toast('Foto diperbarui'); }
     catch (er) { err.textContent = er.message; }
   }; });
   el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { const k = b.dataset.del; if (!(await confirmBox({ title: 'Hapus foto', message: 'Hapus foto ini?', confirmText: 'Hapus', danger: true }))) return; await api(purl(k).slice(4), { method: 'DELETE' }); PH[k] = null; if (own && k === 'photo') state.photo = null; drawPhoto(); }; });
@@ -105,15 +143,15 @@ export default async function (el, { tab } = {}) {
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => { wirePeriod(r, 'saat_ini'); const kat = r.querySelector('[data-f=kategori]'), ins = r.querySelector('[data-f=institusi]'), lw = r.querySelector('[data-lainw]');
       kat.addEventListener('change', () => { ins.innerHTML = instOpts(kat.value, ''); lw.hidden = true; }); ins.addEventListener('change', () => { lw.hidden = ins.value !== 'Lainnya'; }); }) });
   const JOBS = repeater(form.querySelector('#jobs'), form.querySelector('#job-add'), P.jobs || [], { max: 6,
-    html: (it) => `<div class="fgrid">${f('Kategori Pekerjaan', sel('', O.kategori_kerja, it.kategori, 'Pilih…', 'kategori'))}${f('Jabatan', inp('', it.jabatan || '', { d: 'jabatan', max: 100 }))}${f('Perusahaan / Instansi', inp('', it.perusahaan || '', { d: 'perusahaan', max: 150 }))}${f('Tipe', sel('', O.tipe_kerja, it.tipe, 'Pilih…', 'tipe'))}${period(it, 'masih', 'Masih bekerja di sini')}</div>${addrHtml('job', 'Lokasi kerja', it, { depth: 2, detail: false })}`,
+    html: (it) => `<div class="fgrid">${f('Kategori Pekerjaan', sel('', O.kategori_kerja, it.kategori, 'Pilih…', 'kategori'))}${f('Jabatan', inp('', it.jabatan || '', { d: 'jabatan', max: 100 }))}${f('Perusahaan / Instansi', inp('', it.perusahaan || '', { d: 'perusahaan', max: 150 }))}${f('Tipe', sel('', O.tipe_kerja, it.tipe, 'Pilih…', 'tipe'))}${period(it, null)}</div>${addrHtml('job', 'Lokasi kerja', it, { depth: 2, detail: false })}`,
     read: (r) => ({ kategori: rv(r, 'kategori'), jabatan: rv(r, 'jabatan'), perusahaan: rv(r, 'perusahaan'), tipe: rv(r, 'tipe'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih'), ...getAddr(r.querySelector('[data-addr]')) }),
     after: (b, list) => b.querySelectorAll('[data-row]').forEach((r, i) => { wirePeriod(r, 'masih'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]); }) });
   const ORGS = repeater(form.querySelector('#orgs'), form.querySelector('#org-add'), P.orgs || [], { max: 6,
-    html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, 'masih', 'Masih aktif')}</div>`,
+    html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, null)}</div>`,
     read: (r) => ({ nama: rv(r, 'nama'), posisi: rv(r, 'posisi'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih') }),
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'masih')) });
   const SMA = repeater(form.querySelector('#orgs-sma'), form.querySelector('#sma-add'), P.orgs_sma || [], { max: 6,
-    html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, 'masih', 'Masih aktif')}</div>`,
+    html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, null)}</div>`,
     read: (r) => ({ nama: rv(r, 'nama'), posisi: rv(r, 'posisi'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih') }),
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'masih')) });
   const ACH = repeater(form.querySelector('#ach'), form.querySelector('#ach-add'), P.achievements || [], { max: 5,

@@ -157,7 +157,8 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   const i = d.identity;
   need(hasPhoto, 'Pas foto'); need(hasPhoto2, 'Foto seremoni (full body)');
   need(name, 'Nama lengkap'); need(angkatan, 'Angkatan'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.status_kawin, 'Status perkawinan'); need(i.whatsapp, 'Nomor WhatsApp'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.jurusan_sma, 'Jurusan di SMA');
-  d.education.forEach((e, k) => { const x = (l) => `Pendidikan ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
+  d.education.forEach((e, k) => { const x = (l) => `Pendidikan lanjut ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
+  const kt = d.address?.ktp || {}; need(kt.prov, 'Alamat asal/KTP: Provinsi'); need(kt.kab, 'Alamat asal/KTP: Kota/Kabupaten'); need(kt.kec, 'Alamat asal/KTP: Kecamatan'); need(kt.kel, 'Alamat asal/KTP: Kelurahan'); need(kt.alamat, 'Alamat asal/KTP: Alamat lengkap');
   const doms = domList(d.address); need(doms.length, 'Domisili: isi minimal satu alamat'); need(doms.some((x) => x.saat_ini), 'Domisili: tandai satu alamat sebagai "saat ini"');
   doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); });
   need(d.social.email, 'Email'); need(d.social.instagram, 'Instagram');
