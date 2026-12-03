@@ -72,3 +72,5 @@
 .yl{list-style:none;padding:0;margin:0}.yl li{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:3px 0}.yl li span{min-width:0}.yl li b{flex:none;font-weight:600;font-size:13px;color:var(--muted,#667);white-space:nowrap;text-align:right}
 
 .mfoot{margin-top:32px;padding-top:16px;border-top:1px solid var(--line,#e4e7ec);text-align:center;font-style:italic;font-size:13px;color:var(--muted,#667)}
+
+.nav .soon{margin-left:auto;font-size:10px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(127,127,127,.18);opacity:.85;white-space:nowrap}

@@ -2,10 +2,12 @@ import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, ey
 
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
-const NAV = [['home', 'Homepage', 'home'], ['alumni', 'Direktori Alumni', 'users'], ['struktur', 'Struktur Kepengurusan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
+const NAV = [['home', 'Homepage', 'home'], ['agenda', 'Agenda', 'calendar'], ['struktur', 'Struktur Kepengurusan', 'sitemap'], ['alumni', 'Direktori Alumni', 'users'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
 const HIDDEN = [['profile', 'Profil', 'user'], ['settings', 'Pengaturan', 'sliders', ['admin']]]; // dibuka dari menu pengguna
+const SOON = new Set(['agenda', 'struktur']);
+const soon = async () => ({ default: (el) => { el.innerHTML = `<div class="card" style="text-align:center;padding:48px 20px"><h3 style="margin:0 0 8px">Segera hadir</h3><p class="muted" style="margin:0">Fitur ini sedang disiapkan dan akan tersedia dalam waktu dekat.</p></div>`; } });
 const PAGES = {
-  home: () => import('./home.js'), alumni: () => import('./alumni.js'), struktur: () => import('./struktur.js'),
+  home: () => import('./home.js'), alumni: () => import('./alumni.js'), agenda: soon, struktur: soon,
   kelengkapan: () => import('./kelengkapan.js'), profile: () => import('./profile.js'), settings: () => import('./settings.js'), verifikasi: () => import('./verifikasi.js'),
 };
 const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id); return !!e && (!e[3] || e[3].includes(state.user.role)) && (!e[4] || !!state.user.verif_angkatan); };
@@ -102,7 +104,7 @@ function entry() {
 
 /* ---------- kerangka aplikasi ---------- */
 function layout() {
-  const u = state.user; const link = ([id, l, ic]) => (allowed(id) ? `<a href="#/${id}" data-nav="${id}">${icon(ic)}<span>${l}</span></a>` : '');
+  const u = state.user; const link = ([id, l, ic]) => (allowed(id) ? `<a href="#/${id}" data-nav="${id}">${icon(ic)}<span>${l}</span>${SOON.has(id) ? '<small class="soon">Segera hadir</small>' : ''}</a>` : '');
   const ini = u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   app.innerHTML = `<div class="shell"><aside class="sidebar" id="sb"><div class="brand">${rkLogo(46)}<div><b>RANGKULAN</b><span>${esc(brand())}</span></div></div>
     <nav class="nav" aria-label="Navigasi utama">${state.lock ? `<a href="#/profile" data-nav="profile">${icon('user')}<span>Lengkapi Profil</span></a>` : NAV.map(link).join('')}</nav>
