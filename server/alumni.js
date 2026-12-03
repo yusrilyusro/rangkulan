@@ -55,7 +55,7 @@ const sections = (people) => [
 module.exports = function alumniRouter() {
   const r = express.Router();
   r.get('/alumni', async (req, res) => {
-    let rows = (await cq(SELECT + ' ORDER BY u.angkatan, u.member_no')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
+    let rows = (await cq(SELECT + ' ORDER BY LOWER(u.name), u.id')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
     const angkatan = [...new Set(rows.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const counts = Object.fromEntries(angkatan.map((a) => [a, rows.filter((x) => x.angkatan === a).length]));
     const total = rows.length, pengurus = rows.filter((x) => x.status === 'Pengurus').length;

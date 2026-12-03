@@ -23,18 +23,18 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   async function direktori() {
-    const st = { q: '', angkatan: '', status: '', page: 1 }; let timer;
-    pane.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="in" id="q" placeholder="Cari nama, nomor anggota, kota, atau pekerjaan…"></div><div><label class="f">Angkatan</label><select class="in" id="fa"></select></div><div><label class="f">Status</label><select class="in" id="fs">${opts(['Pengurus', 'Alumni', 'Almarhum'], '', 'Semua')}</select></div></div><div id="meta" class="small muted" style="margin-bottom:10px"></div><div id="grid"></div><div id="pg"></div>`;
+    const st = { q: '', angkatan: '', page: 1 }; let timer;
+    pane.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="in" id="q" placeholder="Cari nama, nomor anggota, kota, atau pekerjaan…"></div><div><label class="f">Angkatan</label><select class="in" id="fa"></select></div></div><div id="meta" class="small muted" style="margin-bottom:10px"></div><div id="grid"></div><div id="pg"></div>`;
     const load = async () => {
       const d = await api('/alumni?' + qs({ ...st, limit: 24 }));
       const fa = pane.querySelector('#fa'); if (!fa.options.length) fa.innerHTML = `<option value="">Semua</option>` + d.angkatan.map((a) => `<option value="${a}">${esc(angLabel(a))} (${d.counts[a]})</option>`).join('');
-      pane.querySelector('#meta').textContent = `${d.total} alumni${st.q || st.angkatan || st.status ? ' ditemukan' : ''}`;
+      pane.querySelector('#meta').textContent = `${d.total} alumni${st.q || st.angkatan ? ' ditemukan' : ''}`;
       pane.querySelector('#grid').innerHTML = d.rows.length ? `<div class="agrid">${d.rows.map((r) => `<a class="acard" href="#/alumni/${esc(r.key)}" data-no="${esc(r.key)}">${avatar(r.photo, r.name, 'lg')}<div class="acard-t"><b>${esc(r.name)}</b><span class="acard-a">${esc(angLabel(r.angkatan))}</span></div>${r.provinsi ? `<span class="acard-p">${esc(r.provinsi)}</span>` : ''}</a>`).join('')}</div>`
         : empty('Alumni tidak ditemukan', 'Coba kata kunci atau filter yang lain.');
       pane.querySelector('#pg').innerHTML = d.pages > 1 ? `<div class="pager" style="border:0"><span>Hal. ${d.page}/${d.pages}</span><span class="sp"></span><button data-p="${d.page - 1}" ${d.page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button><button data-p="${d.page + 1}" ${d.page >= d.pages ? 'disabled' : ''}>Berikutnya ›</button></div>` : '';
     };
     pane.querySelector('#q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 300); };
-    pane.querySelector('#fa').onchange = (e) => { st.angkatan = e.target.value; st.page = 1; load(); }; pane.querySelector('#fs').onchange = (e) => { st.status = e.target.value; st.page = 1; load(); };
+    pane.querySelector('#fa').onchange = (e) => { st.angkatan = e.target.value; st.page = 1; load(); };
     pane.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page = +p.dataset.p; load(); window.scrollTo(0, 0); return; } const c = e.target.closest('[data-no]'); if (c) { e.preventDefault(); history.replaceState(null, '', '#/alumni/' + c.dataset.no); detail(c.dataset.no); } };
     await load();
   }
