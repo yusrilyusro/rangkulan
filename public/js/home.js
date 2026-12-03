@@ -13,11 +13,12 @@ export default async function (el) {
       <div class="card stat"><div class="small muted">Alumni terdaftar</div><div class="statv">${esc(dir.all)}</div></div>
       <div class="card stat"><div class="small muted">Angkatan</div><div class="statv">${esc(dir.angkatan.length)}</div></div>
       <div class="card stat"><div class="small muted">Pengurus aktif</div><div class="statv">${esc(dir.pengurus)}</div></div></div>
+    <div id="peta" style="margin-bottom:24px"></div>
     <div class="grid g2">
       <section class="card"><h3>${icon('calendar')} Ulang tahun hari ini</h3>${bd.hari_ini.length ? `<div class="bds">${bd.hari_ini.map(bcard).join('')}</div>` : '<p class="muted small" style="margin:0">Tidak ada yang berulang tahun hari ini.</p>'}</section>
       <section class="card"><h3>${icon('calendar')} Ulang tahun bulan ${esc(mon)}</h3>${bd.rows.length ? `<div class="bds">${bd.rows.slice(0, 12).map(bcard).join('')}</div>${bd.rows.length > 12 ? `<p class="small muted" style="margin:10px 0 0">dan ${bd.rows.length - 12} lainnya</p>` : ''}` : '<p class="muted small" style="margin:0">Belum ada tanggal lahir yang tercatat untuk bulan ini.</p>'}</section></div>
     <div id="rk" style="margin-top:24px"></div>`;
-  ringkasan(el.querySelector('#rk'));
+  ringkasan(el.querySelector('#rk')); import('./peta.js').then((m) => m.default(el.querySelector('#peta'))).catch(() => {});
 }
 
 /* Ringkasan statistik alumni (dulu tab di Direktori) */

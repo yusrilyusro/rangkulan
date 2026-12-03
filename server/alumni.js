@@ -4,6 +4,7 @@ const express = require('express');
 const { q, cq, q1, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
 const { normData, currentDom } = require('./profile');
+const KAB = require('./data/kab.json');
 
 const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
 const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, p.data, p.photo, p.photo2,
@@ -69,6 +70,18 @@ module.exports = function alumniRouter() {
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
     const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24)); const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, provinsi_list, all: total, pengurus });
+  });
+  /* peta persebaran (domisili terkini, per kota/kabupaten) + kampus/sekolah dinas pendidikan lanjut; hanya agregat */
+  r.get('/peta', async (req, res) => {
+    const all = await cq(SELECT + ' ORDER BY u.id'); const angkatan = [...new Set(all.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
+    const rows = /^\d{1,2}$/.test(req.query.angkatan || '') ? all.filter((x) => String(x.angkatan) === req.query.angkatan) : all;
+    const pts = new Map(), kmp = new Map();
+    for (const x of rows) {
+      const d = normData(x.data); const a = currentDom(d.address);
+      if (a?.kab?.kode && KAB[a.kab.kode]) { const p = pts.get(a.kab.kode) || { kode: a.kab.kode, nama: a.kab.nama, provinsi: a.prov?.nama || '', lat: KAB[a.kab.kode][0], lng: KAB[a.kab.kode][1], n: 0 }; p.n++; pts.set(a.kab.kode, p); }
+      for (const nm of new Set((d.education || []).map((e) => String(e.universitas || '').trim()).filter(Boolean))) { const e = kmp.get(nm.toLowerCase()) || { nama: nm, n: 0 }; e.n++; kmp.set(nm.toLowerCase(), e); }
+    }
+    res.json({ total: rows.length, titik: [...pts.values()], kampus: [...kmp.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), angkatan, counts: Object.fromEntries(angkatan.map((g) => [g, all.filter((x) => x.angkatan === g).length])) });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await cq(SELECT + ' ORDER BY u.member_no');
