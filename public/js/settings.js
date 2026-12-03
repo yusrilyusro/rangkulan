@@ -1,7 +1,8 @@
 import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts } from './core.js';
 import { refreshMe } from './main.js';
+import kelengkapan from './kelengkapan.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 
 export default async function (el, { tab } = {}) {
@@ -9,13 +10,19 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
     pane.innerHTML = `<div class="card"><h3 style="margin:0">Data Master Alumni</h3><p class="small muted" style="margin:4px 0 12px">Unggah Excel alumni (format Rangkulan). Email yang ada di data ini otomatis mendapat tautan aktivasi akun tanpa verifikasi; email yang belum ada masuk antrean verifikasi. Impor ulang menggantikan data yang belum diaktifkan.</p>
       <p style="margin:0 0 14px"><b>${d.total}</b> alumni di data master, <b>${d.beremail}</b> punya email, <b>${d.terklaim}</b> sudah aktivasi akun.</p>
-      <div class="alert err" id="mie" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf" accept=".xlsx"><button class="btn" id="mgo">${icon('plus')} Impor Excel</button></div></div>`;
+      <div class="alert err" id="mie" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf" accept=".xlsx"><button class="btn" id="mgo">${icon('plus')} Impor Excel</button></div></div>
+      <div class="card" style="margin-top:16px"><h3 style="margin:0">Buat akun dari data master</h3><p class="small muted" style="margin:4px 0 12px">Membuat akun pengguna untuk semua alumni di data master yang belum punya akun, sehingga langsung tampil di Direktori Alumni. Semua akun memakai sandi awal yang sama dan wajib menggantinya saat masuk pertama. Alumni tanpa email hanya bisa masuk dengan username yang Anda bagikan.</p><div class="alert err" id="bae" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Sandi awal (min. 8 karakter)</label><input class="in" id="bap" type="text" autocomplete="off" minlength="8"></div><button class="btn" id="bago">${icon('plus')} Buat akun</button></div></div>`;
+    pane.querySelector('#bago').onclick = (e) => busy(e.currentTarget, async () => {
+      const er = pane.querySelector('#bae'); er.hidden = true; const pw = pane.querySelector('#bap').value;
+      if (!(await confirmBox({ title: 'Buat akun massal', message: `Buat akun untuk ${d.total - d.terklaim} alumni dengan sandi awal yang sama?`, confirmText: 'Buat akun' }))) return;
+      try { const r = await api('/master/buat-akun', { method: 'POST', body: { password: pw } }); toast(`${r.dibuat} akun dibuat, ${r.tertaut} ditautkan ke akun yang sudah ada`); master(); } catch (x) { er.hidden = false; er.textContent = x.message; }
+    });
     pane.querySelector('#mgo').onclick = (e) => busy(e.currentTarget, async () => {
       const er = pane.querySelector('#mie'); er.hidden = true; const f = pane.querySelector('#mf').files[0]; if (!f) { er.hidden = false; er.textContent = 'Pilih berkas Excel (.xlsx) dulu'; return; }
       try { const fd = new FormData(); fd.append('file', f); const r = await fetch('/api/master/import', { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Impor gagal'); toast(`${j.total} alumni diimpor (${j.dilewati} baris dilewati)`); master(); }

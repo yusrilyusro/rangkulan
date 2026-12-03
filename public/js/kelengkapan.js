@@ -1,10 +1,10 @@
 import { api, esc, icon, badge, listPage, empty, qs, angLabel } from './core.js';
 
-export default async function (el) {
-  const d0 = await api('/profile-progress'); const s = d0.summary;
+export default async function (el, { embedded = false } = {}) {
+  const d0 = await api('/profile-progress'); const s = d0.summary; const avg = d0.rows.length ? Math.round(d0.rows.reduce((a, r) => a + r.pct, 0) / d0.rows.length) : 0;
   const pct = (n) => (s.total ? Math.round((n / s.total) * 100) : 0);
-  el.innerHTML = `<div class="pagehead"><div><h2>Kelengkapan Profil</h2><p>Pantau siapa yang sudah dan belum melengkapi profil.</p></div></div>
-    <div class="grid g4" style="margin-bottom:16px"><div class="card stat"><div class="small muted">Total anggota</div><div class="statv">${s.total}</div></div>
+  el.innerHTML = `${embedded ? '' : '<div class="pagehead"><div><h2>Kelengkapan Profil</h2><p>Pantau siapa yang sudah dan belum melengkapi profil.</p></div></div>'}
+    <div class="grid g4" style="margin-bottom:16px"><div class="card stat"><div class="small muted">Total anggota</div><div class="statv">${s.total}</div><div class="small muted">rata-rata kelengkapan ${avg}%</div></div>
       <div class="card stat"><div class="small muted">Lengkap</div><div class="statv">${s.lengkap}</div><div class="small muted">${pct(s.lengkap)}%</div></div>
       <div class="card stat"><div class="small muted">Belum lengkap</div><div class="statv">${s.belum_lengkap}</div></div>
       <div class="card stat"><div class="small muted">Belum mulai</div><div class="statv">${s.belum_mulai}</div></div></div>

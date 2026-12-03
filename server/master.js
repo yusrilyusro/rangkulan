@@ -54,9 +54,24 @@ function toMaster(r) {
 
 const findMaster = (email) => q1('SELECT * FROM master_alumni WHERE (lower(email)=? OR lower(email2)=?) ORDER BY (user_id IS NULL) DESC, id LIMIT 1', email, email);
 
-function router({ ADMIN, audit, ip }) {
+function router({ ADMIN, audit, ip, createUser, bcrypt }) {
   const r = express.Router(); const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
   r.get('/', ADMIN, async (req, res) => { const c = await q1('SELECT COUNT(*) total, COUNT(user_id) terklaim, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, terklaim: c.terklaim, beremail: c.beremail }); });
+  /* buat akun pengguna dari data master yang belum punya akun: sandi awal sama, wajib diganti saat masuk pertama */
+  r.post('/buat-akun', ADMIN, async (req, res) => {
+    const pw = String(req.body.password || ''); if (pw.length < 8) throw new HttpError(400, 'Sandi awal minimal 8 karakter');
+    const hash = bcrypt.hashSync(pw, 10); let dibuat = 0, tertaut = 0;
+    await tx(async () => {
+      for (const m of await q('SELECT * FROM master_alumni WHERE user_id IS NULL ORDER BY id')) {
+        const ada = m.email ? await q1('SELECT id FROM users WHERE lower(email)=?', m.email) : null;
+        if (ada) { await run('UPDATE master_alumni SET user_id=? WHERE id=?', ada.id, m.id); tertaut++; continue; }
+        const u = await createUser({ name: m.name, angkatan: m.angkatan, email: m.email, hash, must: true });
+        await run('INSERT INTO user_profiles(user_id,data,updated_at) VALUES(?,?,?)', u.id, m.data || '{}', nowStr());
+        await run('UPDATE master_alumni SET user_id=? WHERE id=?', u.id, m.id); dibuat++;
+      }
+    });
+    await audit(req.user, 'BUAT_AKUN_MASSAL', 'master_alumni', String(dibuat), { tertaut }, ip(req)); res.json({ dibuat, tertaut });
+  });
   r.post('/import', ADMIN, up.single('file'), async (req, res) => {
     if (!req.file) throw new HttpError(400, 'Pilih berkas Excel (.xlsx) terlebih dahulu');
     const wb = new ExcelJS.Workbook(); try { await wb.xlsx.load(req.file.buffer); } catch (_) { throw new HttpError(400, 'Berkas bukan Excel (.xlsx) yang valid'); }

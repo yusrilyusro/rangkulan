@@ -109,10 +109,10 @@ async function uniqueUsername(name) {
   return u;
 }
 /* Nomor Anggota (opsional) diisi admin. */
-async function createUser({ name, angkatan, email, password, role = 'alumni', approval = 'Disetujui', must = true, member_no = null }) {
+async function createUser({ name, angkatan, email, password, role = 'alumni', approval = 'Disetujui', must = true, member_no = null, hash: given = null }) {
   const username = await uniqueUsername(name); const active = approval === 'Disetujui' ? 1 : 0;
   // tanpa kata sandi → akun khusus login Google (hash acak, tidak dapat dipakai login sandi)
-  const hash = bcrypt.hashSync(password || crypto.randomBytes(24).toString('hex'), 10);
+  const hash = given || bcrypt.hashSync(password || crypto.randomBytes(24).toString('hex'), 10);
   const id = (await run('INSERT INTO users(username,email,name,member_no,angkatan,password_hash,role,active,approval,must_change_password,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', username, email, name, member_no, angkatan, hash, role, active, approval, must ? 1 : 0, nowStr())).lastInsertRowid;
   return { id, username, member_no };
 }
@@ -317,7 +317,7 @@ api.post('/users/:id/reject', VERIF, async (req, res) => {
   res.json({ id: u.id });
 });
 
-api.use('/master', master.router({ ADMIN, audit, ip }));
+api.use('/master', master.router({ ADMIN, audit, ip, createUser, bcrypt }));
 api.get('/audit', ADMIN, async (req, res) => {
   let w = 'WHERE 1=1'; const a = [];
   if (req.query.q) { const l = like(req.query.q); w += " AND (username LIKE ? ESCAPE '\\' OR entity_id LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')"; a.push(l, l, l); }

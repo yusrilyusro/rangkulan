@@ -294,3 +294,15 @@ test('cek email: data master → aktivasi tanpa verifikasi, reset sandi, pendaft
   const nu = (await adm.get('/users?q=orangbaru')).body.rows[0]; outbox.length = 0; assert.equal((await adm.post(`/users/${nu.id}/approve`)).status, 200); assert.equal(outbox[0].to, 'orangbaru@contoh.id'); assert.match(outbox[0].subject, /disetujui/i);
   assert.equal((await client().post('/auth/login', { username: 'orangbaru@contoh.id', password: 'sandi-orang-1' })).status, 200);
 });
+
+test('buat akun massal dari data master: sandi awal sama, wajib ganti, tampil di direktori, idempoten', async () => {
+  const ExcelJS = require('exceljs'); const adm = await ensureAdmin();
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Data Alumni'); ws.addRow(['IDENTITAS']); ws.addRow(['Angkatan', 'Nama Lengkap (tanpa gelar)', 'Email']);
+  ws.addRow(['Cakra Buana V', 'Massal Satu', 'massal1@contoh.id']); ws.addRow(['Lokeswara VII', 'Massal Dua', '']);
+  const fd = new FormData(); fd.append('file', new Blob([Buffer.from(await wb.xlsx.writeBuffer())]), 'm.xlsx'); assert.equal((await fetch(base + '/master/import', { method: 'POST', body: fd, headers: { cookie: adm.cookie() } })).status, 200);
+  assert.equal((await adm.post('/master/buat-akun', { password: 'pendek' })).status, 400);
+  const r = await adm.post('/master/buat-akun', { password: 'sandi-massal-1' }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.dibuat, 2);
+  assert.equal((await adm.post('/master/buat-akun', { password: 'sandi-massal-1' })).body.dibuat, 0, 'idempoten');
+  const c = client(); const lg = await c.post('/auth/login', { username: 'massal1@contoh.id', password: 'sandi-massal-1' }); assert.equal(lg.status, 200); assert.equal(lg.body.user.must_change_password, true);
+  assert.ok((await adm.get('/alumni?q=Massal')).body.rows.length >= 2, 'tampil di direktori'); assert.ok((await adm.get('/profile-progress')).body.rows.some((x) => x.name === 'Massal Dua'));
+});
