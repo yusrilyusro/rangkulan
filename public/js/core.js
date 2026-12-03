@@ -218,3 +218,6 @@ export const REF = { ANGKATAN: [] };
 export const angLabel = (n) => (n ? REF.ANGKATAN[n - 1] || String(n) : '–');
 export const angOpts = (sel, ph) => opts(REF.ANGKATAN.map((l, i) => [i + 1, l]), sel, ph);
 export const loadRef = async () => { if (REF.ANGKATAN.length) return; try { Object.assign(REF, await api('/ref')); } catch (_) { /* abaikan */ } };
+
+/* foto profil gagal dimuat → tampilkan inisial (tidak ada gambar rusak) */
+document.addEventListener('error', (e) => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ik-av')) { const s = document.createElement('span'); s.className = i.className.replace('ik-av', 'ik-av ph'); s.setAttribute('aria-hidden', 'true'); s.textContent = initials(i.alt || ''); i.replaceWith(s); } }, true);
