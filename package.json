@@ -1,0 +1,26 @@
+{
+  "name": "rangkulan-ikasbangsa",
+  "version": "1.0.0",
+  "description": "Rangkulan – Sistem Keanggotaan Ikatan Alumni SMA Kebangsaan (Ikasbangsa)",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/api.test.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@vercel/blob": "^2.9.0",
+    "bcryptjs": "^3.0.3",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "pdfkit": "^0.20.2",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.5"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

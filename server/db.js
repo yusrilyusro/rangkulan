@@ -1,0 +1,154 @@
+'use strict';
+process.env.TZ = 'Asia/Jakarta';
+const path = require('path');
+const fs = require('fs');
+const bcrypt = require('bcryptjs');
+const { AsyncLocalStorage } = require('async_hooks');
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+/* ---------- koneksi Postgres ----------
+   Produksi : DATABASE_URL (Neon / Vercel Postgres) lewat driver "pg".
+   Lokal/uji: PGlite (Postgres sungguhan di dalam proses, tersimpan di DATA_DIR/pgdata). */
+const PROD = !!process.env.DATABASE_URL;
+let base, pglite = null;
+if (PROD) {
+  const pg = require('pg');
+  pg.types.setTypeParser(20, Number); pg.types.setTypeParser(1700, Number);
+  base = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: Number(process.env.PG_POOL_MAX || 5),
+    ssl: /sslmode=disable|localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false } });
+} else {
+  const { PGlite } = require('@electric-sql/pglite');
+  pglite = new PGlite(process.env.PGLITE_DIR === 'memory' ? undefined : (process.env.PGLITE_DIR || path.join(DATA_DIR, 'pgdata')), { parsers: { 20: Number, 1700: Number } });
+  base = pglite;
+}
+const als = new AsyncLocalStorage();
+let chain = Promise.resolve(); // PGlite: satu koneksi → transaksi diserialkan
+
+/* terjemahan dialek ringan: ? → $n, LIKE → ILIKE, INSERT OR IGNORE */
+function translate(sql) {
+  let out = '', n = 0, inq = false;
+  for (const ch of sql) { if (ch === "'") inq = !inq; out += !inq && ch === '?' ? '$' + ++n : ch; }
+  out = out.replace(/\bLIKE\b/g, 'ILIKE');
+  if (/^\s*INSERT OR IGNORE/i.test(out)) out = out.replace(/INSERT OR IGNORE/i, 'INSERT') + ' ON CONFLICT DO NOTHING';
+  return out;
+}
+const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles']);
+async function exec(sql, a = []) {
+  const st = als.getStore();
+  let t = translate(sql);
+  const ins = /^\s*INSERT\s+INTO\s+(\w+)/i.exec(t);
+  if (ins && !/\bRETURNING\b/i.test(t) && !NOID.has(ins[1].toLowerCase())) t += ' RETURNING id';
+  const args = a.map((v) => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
+  if (st) return st.client.query(t, args);
+  if (pglite) await chain;
+  return base.query(t, args);
+}
+const q = async (sql, ...a) => (await exec(sql, a)).rows;
+const q1 = async (sql, ...a) => (await exec(sql, a)).rows[0];
+const run = async (sql, ...a) => { const r = await exec(sql, a); return { changes: r.affectedRows ?? r.rowCount ?? 0, lastInsertRowid: r.rows?.[0]?.id }; };
+
+/* transaksi: semua penulisan diserialkan lewat advisory lock */
+async function tx(fn) {
+  if (als.getStore()) return fn(); // sudah di dalam transaksi
+  let release = () => {}, client, prev;
+  if (pglite) { prev = chain; chain = new Promise((r) => { release = r; }); await prev; client = pglite; }
+  else client = await base.connect();
+  try {
+    await client.query('BEGIN'); await client.query('SELECT pg_advisory_xact_lock(7315)');
+    const r = await als.run({ client }, fn); await client.query('COMMIT'); return r;
+  } catch (e) { try { await client.query('ROLLBACK'); } catch (_) {} throw e; }
+  finally { if (pglite) release(); else client.release(); }
+}
+
+const ddl = (s) => s.replace(/\bid INTEGER PRIMARY KEY/g, 'id SERIAL PRIMARY KEY');
+const SCHEMA = ddl(`
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, email TEXT,
+  password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'alumni',
+  active INTEGER NOT NULL DEFAULT 1, must_change_password INTEGER NOT NULL DEFAULT 0,
+  member_no TEXT, angkatan INTEGER, dir_label TEXT,
+  approval TEXT NOT NULL DEFAULT 'Disetujui',
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, val INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS user_profiles(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL DEFAULT '{}', photo TEXT, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS org_members(
+  id INTEGER PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, member_no TEXT,
+  period TEXT NOT NULL, position TEXT NOT NULL, division TEXT, sort_no INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Aktif' CHECK(status IN ('Aktif','Nonaktif')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_logs(
+  id INTEGER PRIMARY KEY, user_id INTEGER, username TEXT, action TEXT NOT NULL,
+  entity TEXT, entity_id TEXT, detail TEXT, ip TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS idempotency(key TEXT PRIMARY KEY, status INTEGER, body TEXT, created_at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(lower(email)) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_users_member_no ON users(member_no) WHERE member_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_users_angkatan ON users(angkatan);
+CREATE INDEX IF NOT EXISTS ix_org_period ON org_members(period);
+CREATE INDEX IF NOT EXISTS ix_audit_date ON audit_logs(created_at);
+`);
+const inits = [];
+const onInit = (fn) => inits.push(fn);
+let readyP;
+const ready = () => readyP || (readyP = (async () => {
+  for (const st of SCHEMA.split(';').map((x) => x.trim()).filter(Boolean)) await base.query(st);
+  await base.query(`DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_kewenangan_check' AND conrelid='users'::regclass) THEN
+      ALTER TABLE users ADD CONSTRAINT users_kewenangan_check CHECK (role IN ('admin','pengurus','alumni'));
+    END IF;
+  EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
+  for (const f of inits) await f();
+})());
+
+/* ---------- time helpers (Asia/Jakarta) ---------- */
+const fmtParts = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  .formatToParts(d).reduce((a, x) => (a[x.type] = x.value, a), {});
+const nowStr = () => { const p = fmtParts(new Date()); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`; };
+const todayStr = () => nowStr().slice(0, 10);
+const addDays = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/* nomor berurutan per periode: nextCode('IKB', 2015) → IKB-2015-0001 */
+async function nextCode(prefix, period = '') {
+  const name = prefix + period;
+  const v = (await q1('INSERT INTO counters(name,val) VALUES(?,1) ON CONFLICT(name) DO UPDATE SET val=counters.val+1 RETURNING val', name)).val;
+  return `${prefix}-${period ? period + '-' : ''}${String(v).padStart(4, '0')}`;
+}
+
+/* ---------- settings ---------- */
+const DEFAULT_SETTINGS = {
+  org_name: 'Ikasbangsa', org_full: 'Ikatan Alumni SMA Kebangsaan', school_name: 'SMA Kebangsaan', org_city: 'Lampung, Indonesia',
+  report_footer: 'Ikatan Alumni SMA Kebangsaan (Ikasbangsa)',
+  angkatan_min: '2000',          // angkatan (tahun lulus) paling awal yang diterima
+  open_registration: '1',        // 1 = alumni boleh mendaftar sendiri (menunggu persetujuan admin)
+  profile_lock: '0',             // 1 = menu lain terkunci sampai profil 100% (kecuali admin)
+};
+async function getSettings() {
+  const s = { ...DEFAULT_SETTINGS };
+  for (const r of await q('SELECT key,value FROM settings')) s[r.key] = r.value;
+  return s;
+}
+async function setSetting(k, v) { await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v)); }
+
+/* ---------- audit ---------- */
+async function audit(user, action, entity, entityId, detail, ip) {
+  await run('INSERT INTO audit_logs(user_id,username,action,entity,entity_id,detail,ip,created_at) VALUES(?,?,?,?,?,?,?,?)',
+    user?.id ?? null, user?.username ?? null, action, entity ?? null, entityId != null ? String(entityId) : null,
+    detail == null ? null : (typeof detail === 'string' ? detail : JSON.stringify(detail)), ip ?? null, nowStr());
+}
+
+/* ---------- seed: satu akun admin awal ---------- */
+async function seed() {
+  if ((await q1('SELECT COUNT(*) c FROM users')).c) return;
+  const pw = process.env.ADMIN_PASSWORD || 'admin123';
+  await run('INSERT INTO users(username,name,password_hash,role,must_change_password,created_at) VALUES(?,?,?,?,?,?)',
+    'admin', 'Administrator', bcrypt.hashSync(pw, 10), 'admin', process.env.ADMIN_PASSWORD ? 0 : 1, nowStr());
+  console.log('Akun admin awal dibuat: admin /', process.env.ADMIN_PASSWORD ? '(dari ADMIN_PASSWORD)' : 'admin123 (wajib diganti saat login pertama)');
+}
+onInit(seed);
+
+module.exports = { ready, onInit, q, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR, UPLOAD_DIR };

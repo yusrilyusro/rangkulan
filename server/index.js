@@ -1,0 +1,274 @@
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { ready, onInit, q, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR } = require('./db');
+const { HttpError, bad, str, need, oneOf, like } = require('./util');
+const storage = require('./storage');
+const { completeness } = require('./profile');
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '1mb' }));
+app.use(async (req, res, next) => { try { await ready(); next(); } catch (e) { console.error('Database belum siap:', e.message); res.status(503).json({ error: 'Database belum siap' }); } });
+
+const secretFile = path.join(DATA_DIR, '.jwt_secret');
+const SECRET = process.env.JWT_SECRET || (process.env.DATABASE_URL ? crypto.createHash('sha256').update('rk-jwt:' + process.env.DATABASE_URL).digest('hex') : null) || (fs.existsSync(secretFile) ? fs.readFileSync(secretFile, 'utf8') : (() => { const s = crypto.randomBytes(48).toString('hex'); fs.writeFileSync(secretFile, s, { mode: 0o600 }); return s; })());
+
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'" });
+  next();
+});
+
+/* ---------- auth ---------- */
+const cookie = (req, n) => (req.headers.cookie || '').split(';').map((s) => s.trim().split('=')).find((p) => p[0] === n)?.[1];
+const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, member_no: u.member_no || null, angkatan: u.angkatan || null, must_change_password: !!u.must_change_password });
+async function auth(req, res, next) {
+  try {
+    const t = cookie(req, 'rk_token'); if (!t) throw 0;
+    const { id } = jwt.verify(t, SECRET);
+    const u = await q1('SELECT * FROM users WHERE id=? AND active=1', id); if (!u) throw 0;
+    req.user = u; next();
+  } catch { res.status(401).json({ error: 'Sesi berakhir, silakan masuk kembali' }); }
+}
+/* kewenangan: admin (semua hak), pengurus (+ pemantauan kelengkapan profil), alumni (anggota biasa) */
+const KEWENANGAN = ['admin', 'pengurus', 'alumni'];
+const roles = (...r) => (req, res, next) => (r.includes(req.user.role) ? next() : res.status(403).json({ error: 'Anda tidak memiliki izin untuk tindakan ini' }));
+const ADMIN = roles('admin');
+const fails = new Map();
+const api = express.Router();
+const ip = (req) => req.ip;
+
+function startSession(req, res, u) {
+  const token = jwt.sign({ id: u.id }, SECRET, { expiresIn: '12h' });
+  res.append('Set-Cookie', `rk_token=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${req.secure ? '; Secure' : ''}`);
+}
+const throttle = (key, max, ms) => { const f = fails.get(key); return !!(f && f.n >= max && Date.now() - f.t < ms); };
+const strike = (key, ms) => { const f = fails.get(key); fails.set(key, { n: (f && Date.now() - f.t < ms ? f.n : 0) + 1, t: f && Date.now() - f.t < ms ? f.t : Date.now() }); };
+
+api.use(require('./google')({ secret: SECRET, startSession }));
+api.get('/auth/config', async (req, res) => res.json({ google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), registration: (await getSettings()).open_registration === '1' }));
+
+api.post('/auth/login', async (req, res) => {
+  const login = str(req.body.username, 120).toLowerCase(); const key = ip(req) + '|' + login;
+  if (throttle(key, 5, 15 * 60e3)) return res.status(429).json({ error: 'Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.' });
+  // masuk dengan username, email, ATAU Nomor Anggota (mis. IKB-2015-0001)
+  const u = await q1('SELECT * FROM users WHERE (username=? OR lower(email)=? OR member_no=?) ORDER BY active DESC LIMIT 1', login, login, login.toUpperCase());
+  if (!u || !bcrypt.compareSync(String(req.body.password || ''), u.password_hash)) {
+    strike(key, 15 * 60e3); await audit({ username: login }, 'LOGIN_GAGAL', 'user', login, null, ip(req));
+    return res.status(401).json({ error: 'Username / email / Nomor Anggota atau kata sandi salah' });
+  }
+  if (u.approval === 'Menunggu') return res.status(403).json({ error: 'Pendaftaran Anda masih menunggu persetujuan administrator.' });
+  if (u.approval === 'Ditolak') return res.status(403).json({ error: 'Pendaftaran Anda tidak disetujui. Hubungi administrator.' });
+  if (!u.active) return res.status(403).json({ error: 'Akun Anda dinonaktifkan. Hubungi administrator.' });
+  fails.delete(key); startSession(req, res, u);
+  await audit(u, 'LOGIN', 'user', u.username, null, ip(req));
+  res.json({ user: publicUser(u) });
+});
+api.post('/auth/logout', auth, async (req, res) => {
+  await audit(req.user, 'LOGOUT', 'user', req.user.username, null, ip(req));
+  res.append('Set-Cookie', 'rk_token=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); res.json({ ok: true });
+});
+
+/* ---------- akun: pembuatan (dipakai pendaftaran mandiri, tambah oleh admin, dan impor) ---------- */
+const usernameFrom = (name) => String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 3).join('').replace(/[^a-z0-9]/g, '');
+const thisYear = () => +todayStr().slice(0, 4);
+async function angkatanOf(v) {
+  const n = Number(v); const min = Number((await getSettings()).angkatan_min) || 1990;
+  if (!Number.isInteger(n) || n < min || n > thisYear() + 1) throw bad(`Angkatan (tahun lulus) harus antara ${min} dan ${thisYear() + 1}`);
+  return n;
+}
+async function emailOf(v, selfId = 0) {
+  const e = str(v, 120).toLowerCase(); if (!e) return null;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw bad('Format email tidak valid');
+  if (await q1('SELECT 1 FROM users WHERE lower(email)=? AND id<>?', e, selfId)) throw new HttpError(409, 'Email sudah terdaftar');
+  return e;
+}
+/* Nomor Anggota IKB-<angkatan>-<urut>; urutan per angkatan, dijamin unik */
+async function newMemberNo(angkatan) {
+  for (let i = 0; i < 50; i++) { const no = await nextCode('IKB', String(angkatan)); if (!(await q1('SELECT 1 FROM users WHERE member_no=?', no))) return no; }
+  throw new HttpError(500, 'Gagal membuat Nomor Anggota');
+}
+async function uniqueUsername(name) {
+  let u = usernameFrom(name); if (u.length < 3) u = 'alumni' + crypto.randomInt(1000, 9999); const base = u; let n = 2;
+  while (await q1('SELECT 1 FROM users WHERE username=?', u)) u = base + n++;
+  return u;
+}
+/* Pendaftar mandiri belum mendapat Nomor Anggota; nomor dibuat saat disetujui. */
+async function createUser({ name, angkatan, email, password, role = 'alumni', approval = 'Disetujui', must = true, numbered = true }) {
+  const username = await uniqueUsername(name); const active = approval === 'Disetujui' ? 1 : 0;
+  // tanpa kata sandi → akun khusus login Google (hash acak, tidak dapat dipakai login sandi)
+  const hash = bcrypt.hashSync(password || crypto.randomBytes(24).toString('hex'), 10);
+  const member_no = numbered ? await newMemberNo(angkatan) : null;
+  const id = (await run('INSERT INTO users(username,email,name,member_no,angkatan,password_hash,role,active,approval,must_change_password,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', username, email, name, member_no, angkatan, hash, role, active, approval, must ? 1 : 0, nowStr())).lastInsertRowid;
+  return { id, username, member_no };
+}
+
+api.post('/auth/register', async (req, res) => {
+  const s = await getSettings(); if (s.open_registration !== '1') throw new HttpError(403, 'Pendaftaran mandiri sedang ditutup. Hubungi administrator.');
+  const key = 'reg|' + ip(req); if (throttle(key, 5, 60 * 60e3)) throw new HttpError(429, 'Terlalu banyak pendaftaran dari alamat ini. Coba lagi nanti.');
+  const b = req.body || {}; const name = need(b.name, 'Nama lengkap', 100); if (name.length < 3) throw bad('Nama lengkap terlalu pendek');
+  const pw = String(b.password || ''); if (pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
+  const email = await emailOf(need(b.email, 'Email', 120)); const angkatan = await angkatanOf(b.angkatan);
+  strike(key, 60 * 60e3);
+  const u = await tx(() => createUser({ name, angkatan, email, password: pw, approval: 'Menunggu', must: false, numbered: false }));
+  await audit({ username: u.username }, 'DAFTAR', 'user', u.username, { angkatan, email }, ip(req));
+  res.status(201).json({ ok: true, message: 'Pendaftaran diterima. Administrator akan memeriksa data Anda; Anda dapat masuk setelah disetujui.' });
+});
+
+/* halaman publik (tanpa login): hanya data agregat/branding */
+api.get('/public/landing', async (req, res) => {
+  const s = await getSettings(); res.set('Cache-Control', 'public, max-age=60');
+  const r = await q1("SELECT COUNT(*) n, COUNT(DISTINCT angkatan) a FROM users WHERE active=1 AND username<>'admin'");
+  res.json({ org: { name: s.org_name, full: s.org_full, school: s.school_name, city: s.org_city }, stats: { anggota: r.n, angkatan: r.a }, registration: s.open_registration === '1' });
+});
+
+api.use(auth);
+/* kunci profil (opsional, Pengaturan): bukan admin yang profilnya belum 100% hanya dapat membuka Profil */
+const LOCK_OPEN = [/^\/auth\//, /^\/profile(\/|$)/, /^\/wilayah/, /^\/settings$/];
+api.use(async (req, res, next) => {
+  if (req.user.role === 'admin' || LOCK_OPEN.some((re) => re.test(req.path))) return next();
+  if ((await getSettings()).profile_lock !== '1') return next();
+  const g = await completeness(req.user); if (g.complete) return next();
+  res.status(403).json({ error: 'Lengkapi profil Anda hingga 100% untuk membuka menu lain.', locked: true, kosong: g.kosong, contoh: g.contoh });
+});
+
+api.get('/auth/me', auth, async (req, res) => {
+  const s = await getSettings(); const g = await completeness(req.user);
+  const lock = s.profile_lock === '1' && req.user.role !== 'admin' && !g.complete ? { kosong: g.kosong, contoh: g.contoh } : null;
+  res.json({ user: publicUser(req.user), settings: s, profile_lock: lock, progress: { pct: g.pct, kosong: g.kosong, complete: g.complete } });
+});
+api.post('/auth/password', async (req, res) => {
+  const { current, next } = req.body;
+  if (!bcrypt.compareSync(String(current || ''), req.user.password_hash)) throw bad('Kata sandi saat ini salah');
+  if (String(next || '').length < 8) throw bad('Kata sandi baru minimal 8 karakter');
+  if (next === current) throw bad('Kata sandi baru harus berbeda');
+  await run('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?', bcrypt.hashSync(next, 10), req.user.id);
+  await audit(req.user, 'GANTI_PASSWORD', 'user', req.user.username, null, ip(req)); res.json({ ok: true });
+});
+
+api.use(require('./profile')());
+api.use(require('./alumni')());
+api.use(require('./struktur')({ ADMIN }));
+
+/* ---------- berkas unggahan (foto profil): wajib login ---------- */
+app.get('/uploads/:file', auth, async (req, res) => {
+  if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(req.params.file)) return res.status(404).end();
+  if (!(await storage.send(res, req.params.file))) res.status(404).end();
+});
+
+/* ---------- pengaturan ---------- */
+const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'angkatan_min', 'open_registration', 'profile_lock'];
+api.get('/settings', async (req, res) => res.json(await getSettings()));
+api.put('/settings', ADMIN, async (req, res) => {
+  const b = req.body || {}; const changed = {};
+  for (const k of SETTING_KEYS) {
+    if (b[k] === undefined) continue; let v = b[k];
+    if (['open_registration', 'profile_lock'].includes(k)) v = v === true || v === '1' || v === 1 ? '1' : '0';
+    else if (k === 'angkatan_min') { v = String(Math.trunc(Number(v))); if (!/^\d{4}$/.test(v) || +v > thisYear()) throw bad('Angkatan paling awal tidak valid'); }
+    else { v = str(v, 150); if (!v) throw bad('Isian tidak boleh kosong'); }
+    await setSetting(k, v); changed[k] = v;
+  }
+  await audit(req.user, 'UBAH', 'pengaturan', 'aplikasi', changed, ip(req)); res.json(await getSettings());
+});
+
+/* ---------- pengguna (admin) ---------- */
+const USER_COLS = "u.id,u.username,u.email,u.name,u.role,u.active,u.approval,u.member_no,u.angkatan,u.dir_label,u.created_at,(SELECT photo FROM user_profiles WHERE user_id=u.id) photo";
+api.get('/users', ADMIN, async (req, res) => {
+  let w = "WHERE u.username<>'admin'"; const a = [];
+  if (req.query.q) { const l = like(req.query.q); w += " AND (u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR u.member_no LIKE ? ESCAPE '\\')"; a.push(l, l, l, l); }
+  if (/^\d{4}$/.test(req.query.angkatan || '')) { w += ' AND u.angkatan=?'; a.push(Number(req.query.angkatan)); }
+  if (req.query.approval) { w += ' AND u.approval=?'; a.push(req.query.approval); }
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20)); const p = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const total = (await q1(`SELECT COUNT(*) c FROM users u ${w}`, ...a)).c;
+  const rows = await q(`SELECT ${USER_COLS} FROM users u ${w} ORDER BY (u.approval='Menunggu') DESC, u.angkatan, u.name LIMIT ${limit} OFFSET ${(p - 1) * limit}`, ...a);
+  const pending = (await q1("SELECT COUNT(*) c FROM users WHERE approval='Menunggu'")).c;
+  res.json({ rows, total, page: p, pages: Math.max(1, Math.ceil(total / limit)), limit, pending });
+});
+api.post('/users', ADMIN, async (req, res) => {
+  const b = req.body || {}; const name = need(b.name, 'Nama', 100); const angkatan = await angkatanOf(b.angkatan); const email = await emailOf(b.email);
+  const role = b.role ? oneOf(b.role, KEWENANGAN, 'Kewenangan') : 'alumni'; const pw = String(b.password || '');
+  if (!pw && !email) throw bad('Isi kata sandi awal, atau isi email agar anggota dapat masuk dengan Google');
+  if (pw && pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
+  const u = await tx(() => createUser({ name, angkatan, email, password: pw, role }));
+  await audit(req.user, 'BUAT', 'pengguna', u.username, { role, angkatan, email, member_no: u.member_no }, ip(req)); res.status(201).json(u);
+});
+/* impor massal (daftar alumni yang sudah ada): kata sandi awal sama untuk semua, wajib diganti saat login pertama */
+api.post('/users/import', ADMIN, async (req, res) => {
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : []; const pw = String(req.body?.password || '');
+  if (!rows.length) throw bad('Tidak ada baris untuk diimpor'); if (rows.length > 500) throw bad('Maksimal 500 baris per impor');
+  if (pw.length < 8) throw bad('Kata sandi awal minimal 8 karakter');
+  const created = [], skipped = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i] || {};
+    try {
+      await tx(async () => { const u = await createUser({ name: need(r.name, 'Nama', 100), angkatan: await angkatanOf(r.angkatan), email: await emailOf(r.email), password: pw }); created.push({ baris: i + 1, name: r.name, member_no: u.member_no, username: u.username }); });
+    } catch (e) { skipped.push({ baris: i + 1, name: str(r.name, 100), alasan: e.message }); }
+  }
+  await audit(req.user, 'IMPOR', 'pengguna', 'massal', { dibuat: created.length, dilewati: skipped.length }, ip(req)); res.status(201).json({ created: created.length, skipped, rows: created });
+});
+api.put('/users/:id', ADMIN, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
+  const b = req.body || {}; const role = oneOf(b.role ?? u.role, KEWENANGAN, 'Kewenangan'); const active = b.active === undefined ? u.active : (b.active ? 1 : 0); const email = b.email === undefined ? u.email : await emailOf(b.email, u.id);
+  if (u.id === req.user.id && (role !== 'admin' || !active)) throw bad('Anda tidak dapat menurunkan kewenangan atau menonaktifkan akun sendiri');
+  const angkatan = b.angkatan === undefined ? u.angkatan : await angkatanOf(b.angkatan);
+  let member_no = u.member_no;
+  if (b.member_no !== undefined) {
+    member_no = str(b.member_no, 20).toUpperCase() || null;
+    if (member_no && !/^IKB-\d{4}-\d{4}$/.test(member_no)) throw bad('Format Nomor Anggota tidak valid (contoh: IKB-2015-0001)');
+    if (member_no && await q1('SELECT 1 FROM users WHERE member_no=? AND id<>?', member_no, u.id)) throw new HttpError(409, 'Nomor Anggota sudah dipakai');
+  }
+  let label = u.dir_label; if (b.dir_label !== undefined) { label = str(b.dir_label, 12) || null; if (label && !['Pengurus', 'Alumni', 'Almarhum'].includes(label)) throw bad('Label harus Pengurus, Alumni, atau Almarhum'); }
+  await run('UPDATE users SET name=?, role=?, active=?, email=?, angkatan=?, member_no=?, dir_label=? WHERE id=?', need(b.name ?? u.name, 'Nama', 100), role, active, email, angkatan, member_no, label, u.id);
+  if (b.password) { if (String(b.password).length < 8) throw bad('Kata sandi minimal 8 karakter'); await run('UPDATE users SET password_hash=?, must_change_password=1 WHERE id=?', bcrypt.hashSync(b.password, 10), u.id); }
+  await audit(req.user, 'UBAH', 'pengguna', u.username, { role, active, email, angkatan, member_no, reset_password: !!b.password }, ip(req)); res.json({ id: u.id });
+});
+/* persetujuan pendaftaran mandiri */
+api.post('/users/:id/approve', ADMIN, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
+  if (u.approval === 'Disetujui') throw bad('Pendaftaran ini sudah disetujui');
+  const no = u.member_no || await tx(() => newMemberNo(u.angkatan));
+  await run("UPDATE users SET approval='Disetujui', active=1, member_no=? WHERE id=?", no, u.id);
+  await audit(req.user, 'SETUJUI', 'pengguna', u.username, { member_no: no }, ip(req)); res.json({ id: u.id, member_no: no });
+});
+api.post('/users/:id/reject', ADMIN, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
+  if (u.approval !== 'Menunggu') throw bad('Hanya pendaftaran yang menunggu yang dapat ditolak');
+  await run("UPDATE users SET approval='Ditolak', active=0 WHERE id=?", u.id);
+  await audit(req.user, 'TOLAK', 'pengguna', u.username, null, ip(req)); res.json({ id: u.id });
+});
+
+api.get('/audit', ADMIN, async (req, res) => {
+  let w = 'WHERE 1=1'; const a = [];
+  if (req.query.q) { const l = like(req.query.q); w += " AND (username LIKE ? ESCAPE '\\' OR entity_id LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')"; a.push(l, l, l); }
+  if (req.query.entity) { w += ' AND entity=?'; a.push(req.query.entity); }
+  if (req.query.action) { w += ' AND action=?'; a.push(req.query.action); }
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20)); const p = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const total = (await q1(`SELECT COUNT(*) c FROM audit_logs ${w}`, ...a)).c;
+  res.json({ rows: await q(`SELECT * FROM audit_logs ${w} ORDER BY id DESC LIMIT ${limit} OFFSET ${(p - 1) * limit}`, ...a), total, page: p, pages: Math.max(1, Math.ceil(total / limit)), limit,
+    entities: (await q('SELECT DISTINCT entity FROM audit_logs WHERE entity IS NOT NULL ORDER BY 1')).map((r) => r.entity), actions: (await q('SELECT DISTINCT action FROM audit_logs ORDER BY 1')).map((r) => r.action) });
+});
+
+onInit(() => run('DELETE FROM idempotency WHERE created_at < ?', addDays(todayStr(), -7)));
+
+app.get('/login', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+app.use('/api', api);
+app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan' }));
+app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'], maxAge: 0 }));
+app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Format data tidak valid' });
+  if (/constraint|duplicate key/i.test(err.message || '')) { console.error(err); return res.status(409).json({ error: 'Operasi ditolak karena data duplikat atau melanggar aturan integritas' }); }
+  console.error(err); res.status(500).json({ error: 'Terjadi kesalahan pada server' });
+});
+
+if (require.main === module) {
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => console.log(`Rangkulan Ikasbangsa berjalan di http://localhost:${port}`));
+}
+module.exports = app;
