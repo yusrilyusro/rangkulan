@@ -4,7 +4,7 @@ const PDFDocument = require('pdfkit');
 const ExcelJS = require('exceljs');
 const { nowStr, getSettings } = require('./db');
 
-const GREEN = '#2B6B5C', GREEN2 = '#7FA37A', GOLD = '#C9B76D', TEXT = '#26352F', MUTED = '#718078', BORDER = '#E5E9E3', BG = '#F7F8F5';
+const GREEN = '#132B52', GREEN2 = '#C4B975', GOLD = '#C4B975', TEXT = '#1B2438', MUTED = '#6B7280', BORDER = '#E3E7EE', BG = '#F6F7FA';
 const nf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const fDate = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
