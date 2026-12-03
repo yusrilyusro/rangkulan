@@ -101,6 +101,7 @@ export default async function (el, { tab } = {}) {
     pane.innerHTML = `<form class="card" id="sf" style="max-width:760px"><div class="alert err" id="se" hidden></div><div class="fgrid">
       ${field('Nama singkat organisasi', `<input class="in" name="org_name" value="${esc(s.org_name)}" maxlength="150">`)}${field('Nama lengkap organisasi', `<input class="in" name="org_full" value="${esc(s.org_full)}" maxlength="150">`)}
       ${field('Nama sekolah', `<input class="in" name="school_name" value="${esc(s.school_name)}" maxlength="150">`)}${field('Kota / wilayah', `<input class="in" name="org_city" value="${esc(s.org_city)}" maxlength="150">`)}
+      ${field('Alumni keseluruhan (jumlah total, tampil di Homepage)', `<input class="in" name="alumni_total" inputmode="numeric" value="${esc(s.alumni_total || '')}" maxlength="7">`)}
       ${field('Catatan kaki laporan', `<input class="in" name="report_footer" value="${esc(s.report_footer)}" maxlength="150">`, { cls: 'full' })}
       </div>
       <div style="margin-top:16px;display:grid;gap:10px"><label class="chk"><input type="checkbox" name="open_registration" ${s.open_registration === '1' ? 'checked' : ''}> Izinkan alumni mendaftar sendiri (menunggu persetujuan admin)</label>

@@ -222,13 +222,14 @@ app.get('/uploads/:file', auth, async (req, res) => {
 });
 
 /* ---------- pengaturan ---------- */
-const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'open_registration', 'profile_lock'];
+const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'open_registration', 'profile_lock', 'alumni_total'];
 api.get('/settings', async (req, res) => res.json(await getSettings()));
 api.put('/settings', ADMIN, async (req, res) => {
   const b = req.body || {}; const changed = {};
   for (const k of SETTING_KEYS) {
     if (b[k] === undefined) continue; let v = b[k];
     if (['open_registration', 'profile_lock'].includes(k)) v = v === true || v === '1' || v === 1 ? '1' : '0';
+    else if (k === 'alumni_total') { v = String(v).replace(/\D/g, '').slice(0, 7); }
     else { v = str(v, 150); if (!v) throw bad('Isian tidak boleh kosong'); }
     await setSetting(k, v); changed[k] = v;
   }

@@ -22,12 +22,13 @@ const tags = (list, lain, extra) => (list || []).map((x) => (x === 'Lainnya' ? l
 const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => ({ t: a.detail, y: a.tahun ? String(a.tahun) : '' }));
 const organisasi = (l) => ent(l, 'masih', (o) => o.nama, (o) => [o.posisi, o.nama].filter(Boolean).join(' · '));
 const domisili = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.nama : ''; };
+const kabKode = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.kode || '' : ''; };
 const provinsi = (d) => { const a = currentDom(d.address); return a && a.prov ? a.prov.nama : ''; };
 const terkini = (d) => pekerjaan(d.jobs)[0]?.t || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), provinsi: provinsi(d), pekerjaan: terkini(d) };
+  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d) };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
@@ -45,14 +46,10 @@ const sections = (people) => [
   { key: 'gender', title: 'Jenis Kelamin', items: tally(people, (d) => [d.identity.jenis_kelamin]) },
   { key: 'agama', title: 'Agama', items: tally(people, (d) => [d.identity.agama]) },
   { key: 'kawin', title: 'Status Perkawinan', items: tally(people, (d) => [d.identity.status_kawin]) },
-  { key: 'jurusan_sma', title: 'Jurusan di SMA', items: tally(people, (d) => [d.identity.jurusan_sma]) },
+  { key: 'provinsi', title: 'Provinsi Domisili', items: tally(people, (d) => [provinsi(d)]) },
   { key: 'kota', title: 'Kota Domisili', items: tally(people, (d) => [domisili(d)]) },
-  { key: 'perusahaan', title: 'Perusahaan', items: tally(people, (d) => d.jobs.map((j) => j.perusahaan)) },
-  { key: 'posisi', title: 'Posisi / Jabatan', items: tally(people, (d) => d.jobs.map((j) => j.jabatan)) },
-  { key: 'univ', title: 'Kampus', items: tally(people, (d) => d.education.map((e) => e.universitas)) },
+  { key: 'perusahaan', title: 'Perusahaan / Instansi', items: tally(people, (d) => d.jobs.map((j) => j.perusahaan)) },
   { key: 'jurusan', title: 'Jurusan Kuliah', items: tally(people, (d) => d.education.map((e) => e.jurusan)) },
-  { key: 'hobi', title: 'Hobi', items: tally(people, (d) => tags(d.interests.hobi, d.interests.hobi_lain)) },
-  { key: 'minat', title: 'Minat', items: tally(people, (d) => tags(d.interests.minat, d.interests.minat_lain)) },
 ];
 
 module.exports = function alumniRouter() {
@@ -62,14 +59,16 @@ module.exports = function alumniRouter() {
     const angkatan = [...new Set(rows.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const counts = Object.fromEntries(angkatan.map((a) => [a, rows.filter((x) => x.angkatan === a).length]));
     const provinsi_list = Object.entries(rows.reduce((m, x) => (x.provinsi && (m[x.provinsi] = (m[x.provinsi] || 0) + 1), m), {})).map(([nama, n]) => ({ nama, n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+    const kab_list = Object.values(rows.reduce((m, x) => (x.kab && (m[x.kab] = m[x.kab] || { kode: x.kab, nama: x.kota, provinsi: x.provinsi, n: 0 }).n++, m), {})).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
     const total = rows.length, pengurus = rows.filter((x) => x.status === 'Pengurus').length;
     const s = String(req.query.q || '').trim().toLowerCase();
     if (s) rows = rows.filter((x) => x._p.includes(s) || x.kota.toLowerCase().includes(s) || x.pekerjaan.toLowerCase().includes(s));
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
+    if (req.query.kab) rows = rows.filter((x) => x.kab === req.query.kab);
     if (req.query.provinsi) rows = rows.filter((x) => x.provinsi === req.query.provinsi);
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
     const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24)); const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, provinsi_list, all: total, pengurus });
+    res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, provinsi_list, kab_list, all: total, pengurus });
   });
   /* peta persebaran (domisili terkini, per kota/kabupaten) + kampus/sekolah dinas pendidikan lanjut; hanya agregat */
   r.get('/peta', async (req, res) => {
