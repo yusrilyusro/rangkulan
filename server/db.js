@@ -35,7 +35,7 @@ function translate(sql) {
   if (/^\s*INSERT OR IGNORE/i.test(out)) out = out.replace(/INSERT OR IGNORE/i, 'INSERT') + ' ON CONFLICT DO NOTHING';
   return out;
 }
-const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles']);
+const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files']);
 async function exec(sql, a = []) {
   const st = als.getStore();
   let t = translate(sql);
@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS users(
   created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, val INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, mime TEXT NOT NULL, b64 TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS user_profiles(
   user_id INTEGER PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL DEFAULT '{}', photo TEXT, photo2 TEXT, updated_at TEXT NOT NULL);
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS photo2 TEXT;
