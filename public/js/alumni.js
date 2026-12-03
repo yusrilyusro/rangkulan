@@ -18,11 +18,11 @@ async function detail(no) {
 }
 
 export default async function (el, { tab } = {}) {
-  const openNo = tab && !/^kab=/.test(tab) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
+  const openNo = tab && !/^(kab|prov)=/.test(decodeURIComponent(tab)) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
   el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   async function direktori() {
-    const pre = /^kab=(\d{2,10})$/.exec(tab || ''); const st = { q: '', angkatan: '', provinsi: '', kab: '', page: 1 }; let timer;
+    const pre = /^kab=([\d.]{2,12})$/.exec(decodeURIComponent(tab || '')), prp = /^prov=(.{2,60})$/.exec(decodeURIComponent(tab || '')); const st = { q: '', angkatan: '', provinsi: '', kab: '', page: 1 }; let timer;
     pane.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="in" id="q" placeholder="Cari nama, nomor anggota, kota, atau pekerjaan…"></div><div><label class="f">Angkatan</label><select class="in" id="fa"></select></div><div><label class="f">Provinsi</label><select class="in" id="fp"></select></div><div><label class="f">Kota / Kabupaten</label><select class="in" id="fk"></select></div></div><div id="meta" class="small muted" style="margin-bottom:10px"></div><div id="grid"></div><div id="pg"></div>`;
     const load = async () => {
       const d = await api('/alumni?' + qs({ ...st, limit: 24 }));
@@ -40,6 +40,7 @@ export default async function (el, { tab } = {}) {
     pane.querySelector('#fp').onchange = (e) => { st.provinsi = e.target.value; st.kab = ''; st.page = 1; load(); }; pane.querySelector('#fk').onchange = (e) => { st.kab = e.target.value; st.page = 1; load(); }; pane.querySelector('#fa').onchange = (e) => { st.angkatan = e.target.value; st.page = 1; load(); };
     pane.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page = +p.dataset.p; load(); window.scrollTo(0, 0); return; } const c = e.target.closest('[data-no]'); if (c) { e.preventDefault(); history.replaceState(null, '', '#/alumni/' + c.dataset.no); detail(c.dataset.no); } };
     if (pre) { const d0 = await api('/alumni?' + qs({ kab: pre[1], limit: 1 })); st.kab = pre[1]; st.provinsi = d0.rows[0]?.provinsi || ''; }
+    if (prp) st.provinsi = prp[1];
     await load();
   }
   direktori();
