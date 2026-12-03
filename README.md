@@ -10,7 +10,7 @@ Fondasi teknis diadaptasi dari Rangkulan Ruang Pangan, lalu dirapikan untuk orga
 - **Login & kewenangan** — `admin` (semua), `pengurus` (pemantauan kelengkapan profil), `alumni`.
   Masuk dengan username, email, atau Nomor Anggota. Opsional Google OAuth.
 - **Pendaftaran mandiri** — alumni mendaftar, admin menyetujui/menolak. Nomor Anggota
-  `IKB-<angkatan>-<urut>` baru diberikan saat disetujui. Admin juga bisa menambah satu per satu atau impor massal (maks. 500 baris).
+  diisi manual oleh admin di Pengaturan. Admin juga bisa menambah satu per satu atau impor massal (maks. 500 baris).
 - **Profil lengkap** — pas foto dan foto seremoni (otomatis jadi WebP), identitas (Angkatan I–XI, status perkawinan), riwayat organisasi SMA Kebangsaan, alamat KTP/domisili berjenjang (data wilayah Kepmendagri 2025),
   pendidikan (Ikatan Dinas / Perguruan Tinggi), pekerjaan, organisasi lain, prestasi, kontak darurat, minat. Boleh simpan sebagai draf.
 - **Direktori alumni** — cari, filter angkatan/status, detail anggota, ringkasan statistik, ulang tahun per bulan
