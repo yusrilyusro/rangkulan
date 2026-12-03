@@ -15,11 +15,10 @@ const full = () => state.settings.org_full || 'Ikatan Alumni SMA Kebangsaan';
 /* ---------- halaman publik: layar terbelah (panel merek + formulir masuk/daftar) ---------- */
 const RINGS = `<svg class="sp-rings" viewBox="0 0 360 360" aria-hidden="true"><g class="spin"><circle cx="130" cy="130" r="100" stroke="#C4B975"/><circle cx="230" cy="130" r="100" stroke="#8FA8DA"/><circle cx="130" cy="230" r="100" stroke="#FFFFFF" stroke-opacity=".7"/><circle cx="230" cy="230" r="100" stroke="#D71920"/><circle cx="180" cy="180" r="26" fill="#C4B975" stroke="none"/></g></svg>`;
 function split(form, L) {
-  return `<div class="split"><aside class="sp-l"><div class="sp-brand">${rkLogo(46)}<b>rangkulan</b></div>
-    <div class="sp-hero"><h1>Satu almamater.<br>Satu rangkulan.</h1><p>Rumah digital alumni SMA Kebangsaan: temukan sahabat seangkatan, kenali pengurus, dan tetap terikat dalam satu keluarga besar.</p>
-      <div class="sp-chips"><span class="c1">direktori</span><span class="c2">angkatan</span><span class="c3">pengurus</span><span class="c4">kebersamaan</span></div>
+  return `<div class="split"><aside class="sp-l"><div class="sp-brand">${rkLogo(46)}<b>Rangkulan</b></div>
+    <div class="sp-hero"><h1>Satu almamater.<br>Satu rangkulan.</h1><p>Rumah digital alumni SMA Kebangsaan: terus asah, asih, asuh dalam satu keluarga besar</p>
       <div class="sp-stats"><div><b>${esc(L.stats.anggota ?? 0)}</b><span>alumni terdaftar</span></div><div><b>${esc(REF.ANGKATAN.length || 11)}</b><span>angkatan</span></div></div></div>
-    ${RINGS}<div class="sp-foot">${esc(L.org.full || 'Ikatan Alumni SMA Kebangsaan')} · <i>Adhigana Nusantara</i></div></aside>
+    ${RINGS}<div class="sp-foot">${esc(L.org.full || 'Ikatan Alumni SMA Kebangsaan')} · <i>Lampung</i></div></aside>
     <main class="sp-r"><div class="sp-form">${form}</div></main></div>`;
 }
 async function publicView(mode = 'landing', msg = '') {
