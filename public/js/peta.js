@@ -10,7 +10,7 @@ export default async function (box) {
   let a = ''; const load = async () => {
     const d = await api('/peta' + (a ? `?angkatan=${a}` : ''));
     const px = (p) => [(p.lng - geo.x0) * geo.s, (geo.y0 - p.lat) * geo.s];
-    const pins = d.titik.map((p) => { const [x, y] = px(p); return `<g class="pin" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-t="${esc(p.nama)}" data-n="${p.n}" data-k="${esc(p.kode)}"><g class="pi"><path d="${PIN}" fill="#132B52" stroke="#C4B975" stroke-width=".9"/><circle cy="-9.6" r="1.9" fill="#C4B975"/></g></g>`; }).join('');
+    const pins = d.titik.map((p) => { const [x, y] = px(p); return `<g class="pin" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-t="${esc(p.nama)}" data-n="${p.n}" data-k="${esc(p.kode)}"><g class="pi"><path d="${PIN}" fill="#d92d20" stroke="#fff" stroke-width=".8"/><circle cy="-9.6" r="1.9" fill="#fff"/></g></g>`; }).join('');
     const maxN = Math.max(1, ...d.kampus.map((k) => k.n));
     box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Persebaran Alumni</h3><div class="muted small">${d.total} alumni · domisili terkini${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div><div class="sp"></div><div><label class="f">Angkatan</label><select class="in" id="pa"><option value="">Semua</option>${d.angkatan.map((g) => `<option value="${g}" ${String(g) === a ? 'selected' : ''}>${esc(angLabel(g))} (${d.counts[g]})</option>`).join('')}</select></div></div>
       <section class="card" style="padding:12px"><div class="peta"><div class="zm"><button data-z="1" title="Perbesar" aria-label="Perbesar">+</button><button data-z="-1" title="Perkecil" aria-label="Perkecil">−</button><button data-z="0" title="Atur ulang" aria-label="Atur ulang">⟲</button></div><svg viewBox="0 0 ${geo.w} ${geo.h}" role="img" aria-label="Peta persebaran alumni">${geo.prov.map((p) => `<path d="${p.d}" class="pv"/>`).join('')}${pins}</svg><div class="peta-tip" hidden></div></div>${d.titik.length ? '' : '<p class="muted small" style="margin:8px 0 0">Belum ada alumni dengan domisili terisi.</p>'}</section>
@@ -21,13 +21,15 @@ export default async function (box) {
     const wrap = box.querySelector('.peta'), tip = box.querySelector('.peta-tip');
     wrap.onmousemove = (e) => { const g = e.target.closest('.pin'); if (!g) { tip.hidden = true; return; } const r = wrap.getBoundingClientRect(); tip.innerHTML = `<b>${esc(g.dataset.t)}</b><br>${g.dataset.n} alumni`; tip.hidden = false; tip.style.left = e.clientX - r.left + 12 + 'px'; tip.style.top = e.clientY - r.top - 8 + 'px'; };
     const svg = wrap.querySelector('svg'); let z = 1, cx = geo.w / 2, cy = geo.h / 2, moved = false, drag = null;
-    const view = () => { const w = geo.w / z, h = geo.h / z; cx = Math.min(geo.w - w / 2, Math.max(w / 2, cx)); cy = Math.min(geo.h - h / 2, Math.max(h / 2, cy)); svg.setAttribute('viewBox', `${(cx - w / 2).toFixed(1)} ${(cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`); svg.style.setProperty('--k', (1 / Math.pow(z, 0.75)).toFixed(3)); wrap.classList.toggle('zoomed', z > 1); };
-    const zoom = (d) => { z = d === 0 ? 1 : Math.min(8, Math.max(1, z * (d > 0 ? 1.6 : 1 / 1.6))); if (z === 1) { cx = geo.w / 2; cy = geo.h / 2; } view(); };
+    const view = () => { const w = geo.w / z, h = geo.h / z; cx = Math.min(geo.w - w / 2, Math.max(w / 2, cx)); cy = Math.min(geo.h - h / 2, Math.max(h / 2, cy)); svg.setAttribute('viewBox', `${(cx - w / 2).toFixed(1)} ${(cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`); svg.style.setProperty('--k', (1 / Math.pow(z, 0.85)).toFixed(3)); wrap.classList.toggle('zoomed', z > 1); };
+    const at = (e) => { const r = svg.getBoundingClientRect(), w = geo.w / z, h = geo.h / z; return [cx - w / 2 + ((e.clientX - r.left) / r.width) * w, cy - h / 2 + ((e.clientY - r.top) / r.height) * h]; };
+    const zoom = (d, a) => { const o = z; z = d === 0 ? 1 : Math.min(60, Math.max(1, z * (d > 0 ? 1.7 : 1 / 1.7))); if (z === 1) { cx = geo.w / 2; cy = geo.h / 2; } else if (a) { cx = a[0] - (a[0] - cx) * (o / z); cy = a[1] - (a[1] - cy) * (o / z); } view(); };
     wrap.querySelector('.zm').onclick = (e) => { const b = e.target.closest('[data-z]'); if (b) zoom(+b.dataset.z); };
-    wrap.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    wrap.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1, at(e)); }, { passive: false });
     svg.addEventListener('pointerdown', (e) => { if (z > 1) { drag = { x: e.clientX, y: e.clientY }; moved = false; } });
     window.addEventListener('pointermove', (e) => { if (!drag) return; const r = svg.getBoundingClientRect(), dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true; if (!moved) return; cx -= dx * (geo.w / z / r.width); cy -= dy * (geo.h / z / r.height); drag = { x: e.clientX, y: e.clientY }; view(); });
     window.addEventListener('pointerup', () => { drag = null; });
+    wrap.ondblclick = (e) => { if (e.target.closest('.zm')) return; zoom(1, at(e)); };
     wrap.onclick = (e) => { const g = e.target.closest('.pin'); if (g && !moved) location.hash = '#/alumni/kab=' + g.dataset.k; moved = false; };
     wrap.onmouseleave = () => { tip.hidden = true; };
   };
