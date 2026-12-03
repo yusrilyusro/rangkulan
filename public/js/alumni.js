@@ -1,7 +1,5 @@
 import { state, api, esc, icon, modal, avatar, badge, empty, qs, opts, angLabel, photoUrl } from './core.js';
 
-const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-const TABS = [['direktori', 'Direktori'], ['ringkasan', 'Ringkasan'], ['ulang-tahun', 'Ulang Tahun']];
 const waLink = (n) => 'https://wa.me/' + String(n).replace(/\D/g, '');
 
 async function detail(no) {
@@ -21,12 +19,9 @@ async function detail(no) {
 }
 
 export default async function (el, { tab } = {}) {
-  const openNo = tab && !TABS.some((t) => t[0] === tab) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : ''; let cur = TABS.some((t) => t[0] === tab) ? tab : 'direktori';
-  el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
+  const openNo = tab && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
+  el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
-  el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  function show() { ({ direktori, ringkasan, 'ulang-tahun': ulangTahun })[cur](); }
-
   async function direktori() {
     const st = { q: '', angkatan: '', status: '', page: 1 }; let timer;
     pane.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="in" id="q" placeholder="Cari nama, nomor anggota, kota, atau pekerjaan…"></div><div><label class="f">Angkatan</label><select class="in" id="fa"></select></div><div><label class="f">Status</label><select class="in" id="fs">${opts(['Pengurus', 'Alumni', 'Almarhum'], '', 'Semua')}</select></div></div><div id="meta" class="small muted" style="margin-bottom:10px"></div><div id="grid"></div><div id="pg"></div>`;
@@ -43,26 +38,6 @@ export default async function (el, { tab } = {}) {
     pane.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page = +p.dataset.p; load(); window.scrollTo(0, 0); return; } const c = e.target.closest('[data-no]'); if (c) { e.preventDefault(); history.replaceState(null, '', '#/alumni/' + c.dataset.no); detail(c.dataset.no); } };
     await load();
   }
-  async function ringkasan() {
-    let a = ''; pane.innerHTML = '<div class="skeleton">Memuat…</div>';
-    const load = async () => {
-      const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : ''));
-      pane.innerHTML = `<div class="toolbar"><div><label class="f">Angkatan</label><select class="in" id="ra"><option value="">Semua</option>${d.angkatan.map((x) => `<option value="${x}" ${String(x) === a ? 'selected' : ''}>${esc(angLabel(x))}</option>`).join('')}</select></div><div class="sp"></div><div class="muted small">${d.total} alumni</div></div>
-        <div class="grid g3">${d.sections.map((s) => { const max = Math.max(1, ...s.items.map((i) => i.n)); return `<section class="card"><h3>${esc(s.title)}</h3>${s.items.length ? s.items.slice(0, 8).map((i) => `<div class="bar"><div class="bar-l"><span>${esc(i.label)}</span><b>${i.n}</b></div><div class="bar-t"><i style="width:${Math.round((i.n / max) * 100)}%"></i></div></div>`).join('') + (s.items.length > 8 ? `<div class="small muted">+${s.items.length - 8} lainnya</div>` : '') : '<p class="muted small" style="margin:0">Belum ada data.</p>'}</section>`; }).join('')}</div>`;
-      pane.querySelector('#ra').onchange = (e) => { a = e.target.value; load(); };
-    };
-    await load();
-  }
-  async function ulangTahun() {
-    let b = new Date().getMonth() + 1; const load = async () => {
-      const d = await api('/ulang-tahun?bulan=' + b);
-      pane.innerHTML = `<div class="toolbar"><div><label class="f">Bulan</label><select class="in" id="bm">${BULAN.map((n, i) => `<option value="${i + 1}" ${i + 1 === b ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-        ${d.rows.length ? `<div class="card"><div class="bds">${d.rows.map((r) => `<a class="bd" href="#/alumni/${esc(r.key)}" data-no="${esc(r.key)}">${avatar(r.photo, r.name, 'sm')}<span><b>${esc(r.panggilan || r.name)}</b><small>${esc(r.name)} · Angkatan ${esc(r.angkatan)}</small></span><span class="bd-d${r.hari_ini ? ' today' : ''}">${esc(r.tanggal)} ${BULAN[b - 1].slice(0, 3)}</span></a>`).join('')}</div></div>` : empty('Belum ada data', 'Belum ada alumni dengan tanggal lahir tercatat di bulan ini.')}`;
-      pane.querySelector('#bm').onchange = (e) => { b = +e.target.value; load(); };
-      pane.querySelectorAll('[data-no]').forEach((c) => c.addEventListener('click', (e) => { e.preventDefault(); detail(c.dataset.no); }));
-    };
-    await load();
-  }
-  show();
+  direktori();
   if (openNo) detail(openNo);
 }

@@ -15,5 +15,18 @@ export default async function (el) {
       <div class="card stat"><div class="small muted">Pengurus aktif</div><div class="statv">${esc(dir.pengurus)}</div></div></div>
     <div class="grid g2">
       <section class="card"><h3>${icon('calendar')} Ulang tahun hari ini</h3>${bd.hari_ini.length ? `<div class="bds">${bd.hari_ini.map(bcard).join('')}</div>` : '<p class="muted small" style="margin:0">Tidak ada yang berulang tahun hari ini.</p>'}</section>
-      <section class="card"><h3>${icon('calendar')} Ulang tahun bulan ${esc(mon)}</h3>${bd.rows.length ? `<div class="bds">${bd.rows.slice(0, 12).map(bcard).join('')}</div>${bd.rows.length > 12 ? `<p class="small muted" style="margin:10px 0 0">dan ${bd.rows.length - 12} lainnya</p>` : ''}` : '<p class="muted small" style="margin:0">Belum ada tanggal lahir yang tercatat untuk bulan ini.</p>'}</section></div>`;
+      <section class="card"><h3>${icon('calendar')} Ulang tahun bulan ${esc(mon)}</h3>${bd.rows.length ? `<div class="bds">${bd.rows.slice(0, 12).map(bcard).join('')}</div>${bd.rows.length > 12 ? `<p class="small muted" style="margin:10px 0 0">dan ${bd.rows.length - 12} lainnya</p>` : ''}` : '<p class="muted small" style="margin:0">Belum ada tanggal lahir yang tercatat untuk bulan ini.</p>'}</section></div>
+    <div id="rk" style="margin-top:24px"></div>`;
+  ringkasan(el.querySelector('#rk'));
+}
+
+/* Ringkasan statistik alumni (dulu tab di Direktori) */
+async function ringkasan(box) {
+  let a = ''; const load = async () => {
+    const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : ''));
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div><div class="sp"></div><div><label class="f">Angkatan</label><select class="in" id="ra"><option value="">Semua</option>${d.angkatan.map((x) => `<option value="${x}" ${String(x) === a ? 'selected' : ''}>${esc(angLabel(x))}</option>`).join('')}</select></div></div>
+      <div class="grid g3">${d.sections.map((s) => { const max = Math.max(1, ...s.items.map((i) => i.n)); return `<section class="card"><h3>${esc(s.title)}</h3>${s.items.length ? s.items.slice(0, 8).map((i) => `<div class="bar"><div class="bar-l"><span>${esc(i.label)}</span><b>${i.n}</b></div><div class="bar-t"><i style="width:${Math.round((i.n / max) * 100)}%"></i></div></div>`).join('') + (s.items.length > 8 ? `<div class="small muted">+${s.items.length - 8} lainnya</div>` : '') : '<p class="muted small" style="margin:0">Belum ada data.</p>'}</section>`; }).join('')}</div>`;
+    box.querySelector('#ra').onchange = (e) => { a = e.target.value; load(); };
+  };
+  await load();
 }
