@@ -12,8 +12,8 @@ const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, p.dat
 const status = (r) => r.dir_label || (r.pengurus ? 'Pengurus' : 'Alumni');
 const year = (ym) => (ym ? ym.slice(0, 4) : '');
 /* tiap entri: {t: teks, y: rentang tahun}; "sekarang" hanya bila ditandai masih aktif, tanpa tahun selesai ditulis tahun mulai saja */
-const yr = (mulai, selesai, saat) => (mulai ? year(mulai) + (saat ? ' - sekarang' : selesai && year(selesai) !== year(mulai) ? ' - ' + year(selesai) : '') : '');
-const newest = (a, b, flag) => (b[flag] ? 1 : 0) - (a[flag] ? 1 : 0) || String(b.selesai || '').localeCompare(String(a.selesai || '')) || String(b.mulai || '').localeCompare(String(a.mulai || ''));
+const yr = (mulai, selesai, saat) => (mulai ? year(mulai) + (saat ? ' - Sekarang' : selesai && year(selesai) !== year(mulai) ? ' - ' + year(selesai) : '') : '');
+const newest = (a, b, flag) => { const k = (x) => (x[flag] ? '9999-99' : x.selesai || x.mulai || ''); return k(b).localeCompare(k(a)) || String(b.mulai || '').localeCompare(String(a.mulai || '')); };
 const ent = (l, flag, ok, text) => [...l].sort((a, b) => newest(a, b, flag)).filter(ok).map((e) => ({ t: text(e), y: yr(e.mulai, e.selesai, e[flag]) }));
 const pendidikan = (l) => ent(l, 'saat_ini', (e) => e.jenjang || e.universitas, (e) => [e.jenjang, [e.jurusan, e.universitas].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
 const pekerjaan = (l) => ent(l, 'masih', (j) => j.jabatan || j.perusahaan, (j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · '));

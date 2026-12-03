@@ -70,3 +70,5 @@
 .pf-prev[data-prev=photo] img{border-radius:50%}
 
 .yl{list-style:none;padding:0;margin:0}.yl li{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:3px 0}.yl li span{min-width:0}.yl li b{flex:none;font-weight:600;font-size:13px;color:var(--muted,#667);white-space:nowrap;text-align:right}
+
+.mfoot{margin-top:32px;padding-top:16px;border-top:1px solid var(--line,#e4e7ec);text-align:center;font-style:italic;font-size:13px;color:var(--muted,#667)}
