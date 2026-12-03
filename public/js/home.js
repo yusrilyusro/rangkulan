@@ -11,7 +11,7 @@ export default async function (el) {
       <div class="card stat"><div class="small muted">Jumlah angkatan</div><div class="statv">${esc(dir.angkatan.length)}</div></div></div>
     <div id="peta" style="margin-bottom:24px"></div>
     <div id="rk" style="margin-top:24px"></div>`;
-  import('./peta.js').then((m) => m.default(el.querySelector('#peta'))).catch(() => {});
+  ringkasan(el.querySelector('#rk')); import('./peta.js').then((m) => m.default(el.querySelector('#peta'))).catch(() => {});
 }
 
 /* Ringkasan statistik alumni: mengikuti filter Angkatan pada peta (event 'angkatan') */
