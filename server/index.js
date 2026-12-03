@@ -27,7 +27,7 @@ app.use((req, res, next) => {
 
 /* ---------- auth ---------- */
 const cookie = (req, n) => (req.headers.cookie || '').split(';').map((s) => s.trim().split('=')).find((p) => p[0] === n)?.[1];
-const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, member_no: u.member_no || null, angkatan: u.angkatan || null, must_change_password: !!u.must_change_password });
+const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, member_no: u.member_no || null, angkatan: u.angkatan || null, verif_angkatan: u.verif_angkatan || null, must_change_password: !!u.must_change_password });
 async function auth(req, res, next) {
   try {
     const t = cookie(req, 'rk_token'); if (!t) throw 0;
@@ -40,6 +40,9 @@ async function auth(req, res, next) {
 const KEWENANGAN = ['admin', 'pengurus', 'alumni'];
 const roles = (...r) => (req, res, next) => (r.includes(req.user.role) ? next() : res.status(403).json({ error: 'Anda tidak memiliki izin untuk tindakan ini' }));
 const ADMIN = roles('admin');
+/* verifikator pendaftaran: admin (semua angkatan) atau anggota yang ditunjuk admin untuk satu angkatan */
+const VERIF = (req, res, next) => (req.user.role === 'admin' || req.user.verif_angkatan ? next() : res.status(403).json({ error: 'Anda bukan verifikator pendaftaran' }));
+const inScope = (req, u) => { if (req.user.role !== 'admin' && u.angkatan !== req.user.verif_angkatan) throw new HttpError(403, 'Pendaftar ini bukan dari angkatan yang Anda verifikasi'); };
 const fails = new Map();
 const api = express.Router();
 const ip = (req) => req.ip;
@@ -225,15 +228,33 @@ api.put('/users/:id', ADMIN, async (req, res) => {
   if (b.password) { if (String(b.password).length < 8) throw bad('Kata sandi minimal 8 karakter'); await run('UPDATE users SET password_hash=?, must_change_password=1 WHERE id=?', bcrypt.hashSync(b.password, 10), u.id); }
   await audit(req.user, 'UBAH', 'pengguna', u.username, { role, active, email, angkatan, member_no, reset_password: !!b.password }, ip(req)); res.json({ id: u.id });
 });
+/* daftar pendaftar menunggu (verifikator hanya melihat angkatannya) */
+api.get('/verifikasi', VERIF, async (req, res) => {
+  const adm = req.user.role === 'admin';
+  const rows = await q(`SELECT id,name,email,angkatan,created_at FROM users WHERE approval='Menunggu'${adm ? '' : ' AND angkatan=?'} ORDER BY created_at`, ...(adm ? [] : [req.user.verif_angkatan]));
+  res.json({ rows, angkatan: adm ? null : req.user.verif_angkatan });
+});
+/* penunjukan verifikator oleh admin: 1 anggota = 1 angkatan */
+api.get('/verifikator', ADMIN, async (req, res) => res.json({ rows: await q("SELECT id,name,username,email,member_no,angkatan,verif_angkatan FROM users WHERE verif_angkatan IS NOT NULL ORDER BY verif_angkatan, name") }));
+api.put('/verifikator/:id', ADMIN, async (req, res) => {
+  const u = await q1("SELECT * FROM users WHERE id=? AND username<>'admin'", req.params.id); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
+  if (u.approval !== 'Disetujui' || !u.active) throw bad('Hanya anggota aktif yang sudah disetujui yang dapat menjadi verifikator');
+  const a = await angkatanOf(req.body?.angkatan); await run('UPDATE users SET verif_angkatan=? WHERE id=?', a, u.id);
+  await audit(req.user, 'UBAH', 'verifikator', u.username, { angkatan: a }, ip(req)); res.json({ id: u.id, verif_angkatan: a });
+});
+api.delete('/verifikator/:id', ADMIN, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
+  await run('UPDATE users SET verif_angkatan=NULL WHERE id=?', u.id); await audit(req.user, 'HAPUS', 'verifikator', u.username, null, ip(req)); res.json({ ok: true });
+});
 /* persetujuan pendaftaran mandiri */
-api.post('/users/:id/approve', ADMIN, async (req, res) => {
-  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
+api.post('/users/:id/approve', VERIF, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan'); inScope(req, u);
   if (u.approval === 'Disetujui') throw bad('Pendaftaran ini sudah disetujui');
   await run("UPDATE users SET approval='Disetujui', active=1 WHERE id=?", u.id);
   await audit(req.user, 'SETUJUI', 'pengguna', u.username, null, ip(req)); res.json({ id: u.id, member_no: u.member_no });
 });
-api.post('/users/:id/reject', ADMIN, async (req, res) => {
-  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan');
+api.post('/users/:id/reject', VERIF, async (req, res) => {
+  const u = await q1('SELECT * FROM users WHERE id=?', req.params.id); if (!u) throw new HttpError(404, 'Pengguna tidak ditemukan'); inScope(req, u);
   if (u.approval !== 'Menunggu') throw bad('Hanya pendaftaran yang menunggu yang dapat ditolak');
   await run("UPDATE users SET approval='Ditolak', active=0 WHERE id=?", u.id);
   await audit(req.user, 'TOLAK', 'pengguna', u.username, null, ip(req)); res.json({ id: u.id });

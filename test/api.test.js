@@ -231,3 +231,24 @@ test('kelengkapan 100% butuh pas foto DAN foto seremoni', async () => {
   const det = (await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body; assert.ok(det.foto_seremoni); assert.equal(det.status_kawin, 'Belum Kawin');
   const x = await fetch(`${base}/profile/photo?kind=seremoni`, { method: 'DELETE', headers: { Cookie: al.cookie() } }); assert.equal(x.status, 200); assert.equal((await al.get('/profile')).body.photo2, null);
 });
+
+test('verifikator: admin menunjuk anggota untuk satu angkatan; hanya angkatan itu yang bisa disetujui/ditolak', async () => {
+  const a = await ensureAdmin(); const v = await login('ikb-0003', 'sandi-baru-1'); const pub = client();
+  assert.equal((await v.get('/verifikasi')).status, 403, 'belum jadi verifikator');
+  await pub.post('/auth/register', { name: 'Pendaftar Enam', email: 'enam@example.com', password: 'rahasia-enam', angkatan: 6 });
+  await pub.post('/auth/register', { name: 'Pendaftar Tujuh', email: 'tujuh@example.com', password: 'rahasia-tujuh', angkatan: 7 });
+  const pend = (await a.get('/users?approval=Menunggu')).body.rows; const p6 = pend.find((x) => x.email === 'enam@example.com'), p7 = pend.find((x) => x.email === 'tujuh@example.com');
+  const cici = (await a.get('/users?q=Cici')).body.rows[0];
+  assert.equal((await v.put('/verifikator/' + cici.id, { angkatan: 6 })).status, 403, 'hanya admin yang menunjuk');
+  assert.equal((await a.put('/verifikator/' + cici.id, { angkatan: 99 })).status, 400);
+  assert.equal((await a.put('/verifikator/' + cici.id, { angkatan: 6 })).status, 200);
+  assert.equal((await a.get('/verifikator')).body.rows[0].verif_angkatan, 6);
+  assert.equal((await v.get('/auth/me')).body.user.verif_angkatan, 6);
+  const list = (await v.get('/verifikasi')).body; assert.ok(list.rows.every((x) => x.angkatan === 6) && list.rows.some((x) => x.id === p6.id) && !list.rows.some((x) => x.id === p7.id));
+  assert.equal((await v.post(`/users/${p7.id}/approve`)).status, 403, 'angkatan lain ditolak');
+  assert.equal((await v.post(`/users/${p7.id}/reject`)).status, 403);
+  assert.equal((await v.post(`/users/${p6.id}/approve`)).status, 200); assert.equal((await pub.post('/auth/login', { username: 'enam@example.com', password: 'rahasia-enam' })).status, 200);
+  assert.equal((await v.get('/users')).status, 403, 'tidak mendapat akses admin lain');
+  assert.equal((await a.del('/verifikator/' + cici.id)).status, 200); assert.equal((await v.post(`/users/${p7.id}/approve`)).status, 403, 'hak dicabut');
+  assert.equal((await a.post(`/users/${p7.id}/approve`)).status, 200, 'admin tetap bisa semua angkatan');
+});

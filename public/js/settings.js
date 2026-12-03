@@ -1,7 +1,7 @@
 import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts } from './core.js';
 import { refreshMe } from './main.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 
 export default async function (el, { tab } = {}) {
@@ -9,7 +9,20 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, aplikasi, audit })[cur]();
+
+  async function verifikator() {
+    const d = await api('/verifikator');
+    pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Verifikator Pendaftaran</h3><p class="small muted" style="margin:4px 0 0">Anggota yang ditunjuk dapat menyetujui atau menolak pendaftar dari satu angkatan. Admin tetap dapat memverifikasi semua angkatan.</p></div><button class="btn" id="vadd">${icon('plus')} Tambah verifikator</button></div>
+      ${d.rows.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Anggota</th><th>Angkatan anggota</th><th>Memverifikasi</th><th></th></tr></thead><tbody>${d.rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.member_no || r.email || r.username)}</div></td><td>${esc(angLabel(r.angkatan))}</td><td><span class="badge b-gray">${esc(angLabel(r.verif_angkatan))}</span></td><td class="acts"><button class="btn ghost sm" data-vedit="${r.id}">Ubah</button><button class="btn ghost sm" data-vdel="${r.id}">Cabut</button></td></tr>`).join('')}</tbody></table>` : '<div style="margin-top:14px" class="muted">Belum ada verifikator. Saat ini hanya admin yang dapat memverifikasi.</div>'}</div>`;
+    const form = (title, r) => { const m = modal(title, `<div class="alert err" id="ve" hidden></div>${r ? `<p><b>${esc(r.name)}</b></p>` : `${field('Cari anggota', '<input class="in" id="vq" placeholder="Ketik nama atau nomor anggota…" autocomplete="off">', { req: true })}<div style="height:10px"></div>${field('Pilih anggota', '<select class="in" id="vu"><option value="">Ketik untuk mencari…</option></select>', { req: true })}<div style="height:10px"></div>`}${field('Angkatan yang diverifikasi', `<select class="in" id="va">${angOpts(r?.verif_angkatan, 'Pilih angkatan…')}</select>`, { req: true })}`,
+        { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="vs">Simpan</button>' });
+      let t; const q = m.el.querySelector('#vq'); if (q) q.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const x = await api('/users?' + new URLSearchParams({ q: q.value, approval: 'Disetujui', limit: 20 })); m.el.querySelector('#vu').innerHTML = '<option value="">Pilih anggota…</option>' + x.rows.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(angLabel(u.angkatan))}</option>`).join(''); }, 250); };
+      m.el.querySelector('#vs').onclick = (e) => busy(e.currentTarget, async () => { const id = r ? r.id : m.el.querySelector('#vu').value, a = m.el.querySelector('#va').value; try { if (!id) throw new Error('Pilih anggota'); await api(`/verifikator/${id}`, { method: 'PUT', body: { angkatan: a } }); m.close(); toast('Verifikator disimpan'); verifikator(); } catch (er) { const x = m.el.querySelector('#ve'); x.hidden = false; x.textContent = er.message; } }); };
+    pane.querySelector('#vadd').onclick = () => form('Tambah verifikator', null);
+    pane.onclick = async (e) => { const ed = e.target.closest('[data-vedit]'), dl = e.target.closest('[data-vdel]'); if (ed) form('Ubah verifikator', d.rows.find((x) => String(x.id) === ed.dataset.vedit));
+      if (dl && (await confirmBox({ title: 'Cabut verifikator', message: 'Cabut hak verifikasi anggota ini?', confirmText: 'Cabut', danger: true }))) { await api(`/verifikator/${dl.dataset.vdel}`, { method: 'DELETE' }); toast('Hak verifikasi dicabut'); verifikator(); } };
+  }
 
   function pengguna() {
     pane.innerHTML = `<div id="pending"></div><div id="lp"></div>`; let lp;

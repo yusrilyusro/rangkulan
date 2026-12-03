@@ -2,13 +2,13 @@ import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, ey
 
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
-const NAV = [['home', 'Homepage', 'home'], ['alumni', 'Direktori Alumni', 'users'], ['struktur', 'Struktur Kepengurusan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']]];
+const NAV = [['home', 'Homepage', 'home'], ['alumni', 'Direktori Alumni', 'users'], ['struktur', 'Struktur Kepengurusan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
 const HIDDEN = [['profile', 'Profil', 'user'], ['settings', 'Pengaturan', 'sliders', ['admin']]]; // dibuka dari menu pengguna
 const PAGES = {
   home: () => import('./home.js'), alumni: () => import('./alumni.js'), struktur: () => import('./struktur.js'),
-  kelengkapan: () => import('./kelengkapan.js'), profile: () => import('./profile.js'), settings: () => import('./settings.js'),
+  kelengkapan: () => import('./kelengkapan.js'), profile: () => import('./profile.js'), settings: () => import('./settings.js'), verifikasi: () => import('./verifikasi.js'),
 };
-const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id); return !!e && (!e[3] || e[3].includes(state.user.role)); };
+const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id); return !!e && (!e[3] || e[3].includes(state.user.role)) && (!e[4] || !!state.user.verif_angkatan); };
 const brand = () => state.settings.org_name || 'Ikasbangsa';
 const full = () => state.settings.org_full || 'Ikatan Alumni SMA Kebangsaan';
 
