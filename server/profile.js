@@ -63,6 +63,19 @@ function address(a, who) {
   return !w.prov && !pos && !alamat ? null : { ...w, kode_pos: pos, alamat };
 }
 
+/* Domisili berupa daftar riwayat (mulai/selesai bulan-tahun, satu yang "saat ini"). Data lama (satu domisili) dibaca sebagai satu entri saat ini. */
+const domList = (a) => { a = a || {}; if (Array.isArray(a.domisili_list)) return a.domisili_list; const o = a.same_as_ktp ? a.ktp : a.domisili; return o ? [{ ...o, saat_ini: true, mulai: '', selesai: '' }] : []; };
+const currentDom = (a) => { const l = domList(a); return l.find((x) => x.saat_ini) || l[l.length - 1] || null; };
+function domisili(v) {
+  const l = list(v, 6, 'alamat domisili').map((e, i) => {
+    if (!e || typeof e !== 'object') return null; const n = i + 1;
+    const ad = address(e, `domisili #${n}`); const p = period(e, n, 'domisili', 'saat_ini');
+    return ad || p.mulai || p.selesai || p.saat_ini ? { prov: null, kab: null, kec: null, kel: null, kode_pos: '', alamat: '', ...ad, ...p } : null;
+  }).filter(Boolean);
+  if (l.filter((x) => x.saat_ini).length > 1) throw bad('Hanya satu alamat domisili yang boleh ditandai "saat ini"');
+  return l;
+}
+
 /* ---------- validator isian ---------- */
 const optEnum = (v, list, label) => { const s = str(v, 120); if (!s) return ''; if (!list.includes(s)) throw bad(`${label} tidak valid`); return s; };
 function phone(v, label) {
@@ -143,8 +156,8 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   need(hasPhoto, 'Pas foto'); need(hasPhoto2, 'Foto seremoni (full body)');
   need(name, 'Nama lengkap'); need(angkatan, 'Angkatan'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.status_kawin, 'Status perkawinan'); need(i.whatsapp, 'Nomor WhatsApp'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.jurusan_sma, 'Jurusan di SMA');
   d.education.forEach((e, k) => { const x = (l) => `Pendidikan ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
-  const dom = d.address.same_as_ktp ? d.address.ktp : d.address.domisili;
-  need(dom && dom.prov, 'Domisili: Provinsi'); need(dom && dom.kab, 'Domisili: Kota/Kabupaten');
+  const doms = domList(d.address); need(doms.length, 'Domisili: isi minimal satu alamat'); need(doms.some((x) => x.saat_ini), 'Domisili: tandai satu alamat sebagai "saat ini"');
+  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); });
   need(d.social.email, 'Email'); need(d.social.instagram, 'Instagram');
   need(d.interests.hobi, 'Hobi'); if (d.interests.hobi.includes('Lainnya')) need(d.interests.hobi_lain, 'Hobi lainnya'); need(d.interests.motivasi, 'Kalimat motivasi');
   need(d.orgs_sma_ada, 'Riwayat organisasi SMA Kebangsaan: pilih Ya atau Tidak');
@@ -164,14 +177,14 @@ function clean(b) {
   const full = str(b.full_name, 100); if (full && full.length < 2) throw bad('Nama lengkap terlalu pendek');
   const hobi = Array.isArray(it.hobi) ? [...new Set(it.hobi.map((x) => str(x, 60)))] : []; for (const h of hobi) if (!OPT.hobi.includes(h)) throw bad('Pilihan hobi tidak valid');
   const email = str(so.email, 120); if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
-  const ktp = address(ad.ktp, 'alamat asal'); const same = !!ad.same_as_ktp;
-  const dom = same ? (ktp ? { ...ktp } : null) : address(ad.domisili, 'domisili');
+  const ktp = address(ad.ktp, 'alamat asal');
+  const dom = domisili(Array.isArray(ad.domisili_list) ? ad.domisili_list : ad.domisili && typeof ad.domisili === 'object' ? [{ ...ad.domisili, saat_ini: true }] : []);
   return { full_name: full, email, angkatan: ang, data: {
     identity: { gelar_depan: str(id.gelar_depan, 30), gelar_belakang: str(id.gelar_belakang, 50), nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), status_kawin: optEnum(id.status_kawin, OPT.status_kawin, 'Status perkawinan'), sembunyikan_wa: !!id.sembunyikan_wa, sembunyikan_tiktok: !!id.sembunyikan_tiktok },
     education: education(b.education), jobs: jobs(b.jobs),
     orgs_sma_ada: smaAda, orgs_sma: smaAda === 'tidak' ? [] : orgs(b.orgs_sma, 'organisasi SMA Kebangsaan', 'organisasi SMA Kebangsaan'),
     orgs_ada: orgsAda, orgs: orgsAda === 'tidak' ? [] : orgs(b.orgs), achievements: achievements(b.achievements),
-    address: { ktp, same_as_ktp: same, domisili: dom },
+    address: { ktp, domisili_list: dom },
     social: { email, linkedin: linkedin(so.linkedin), instagram: handle(so.instagram, 'Instagram', 'instagram.com', 30), tiktok: handle(so.tiktok, 'TikTok', 'tiktok.com', 24) },
     emergency: { nama: str(em.nama, 100), hubungan: optEnum(em.hubungan, OPT.hubungan, 'Hubungan kontak darurat'), whatsapp: phone(em.whatsapp, 'Nomor WhatsApp kontak darurat') },
     interests: { hobi, hobi_lain: hobi.includes('Lainnya') ? str(it.hobi_lain, 100) : '', karir_impian: str(it.karir_impian, 100), motivasi: str(it.motivasi, 200) },
@@ -263,6 +276,7 @@ module.exports = function profileRouter() {
   return r;
 };
 module.exports.OPT = OPT;
+module.exports.currentDom = currentDom;
 module.exports.normData = normData;
 module.exports.completeness = completeness;
 module.exports.progressRows = progressRows;

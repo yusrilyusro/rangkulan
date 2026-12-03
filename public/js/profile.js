@@ -71,7 +71,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Riwayat Organisasi SMA Kebangsaan', `<label class="f">Apakah pernah aktif di organisasi di SMA Kebangsaan? <span class="req">*</span></label>${radios('orgs_sma_ada', YN, P.orgs_sma_ada || '')}<div id="sma-w" hidden style="margin-top:14px"><div id="orgs-sma"></div><button type="button" class="btn ghost sm" id="sma-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5).</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
-  ${sec('Alamat', `${addrHtml('dom', 'Domisili saat ini', val('address.domisili', null), { req: true, extra: `<label class="chk" style="margin:0 0 12px"><input type="checkbox" id="pf-same" ${get(P, 'address.same_as_ktp', false) ? 'checked' : ''}> Sama dengan alamat asal</label>` })}${addrHtml('ktp', 'Alamat asal / sesuai KTP (opsional)', val('address.ktp', null))}`)}
+  ${sec('Alamat', `<p class="small muted" style="margin:0 0 10px">Domisili: isi minimal satu dan tandai satu sebagai "saat ini". Tambahkan alamat sebelumnya bila perlu.</p><div id="doms"></div><button type="button" class="btn ghost sm" id="dom-add" style="margin:12px 0 18px">${icon('plus')} Tambah alamat</button>${addrHtml('ktp', 'Alamat asal / sesuai KTP (opsional)', val('address.ktp', null))}`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
   ${sec('Minat', `<label class="f">Hobi <span class="req">*</span></label><div class="chips" id="hobi">${O.hobi.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.hobi || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
@@ -118,11 +118,14 @@ export default async function (el, { tab } = {}) {
     html: (it) => `<div class="fgrid">${f('Detail pencapaian / penghargaan', inp('', it.detail || '', { d: 'detail', max: 200 }), 'full')}${f('Tahun', inp('', it.tahun || '', { d: 'tahun', max: 4, mode: 'numeric', ph: 'mis. 2020' }))}</div>`,
     read: (r) => ({ detail: rv(r, 'detail'), tahun: rv(r, 'tahun') }) });
 
-  /* alamat: domisili (wajib) dan alamat asal (opsional) */
-  const dom = form.querySelector('[data-addr=dom]'), ktp = form.querySelector('[data-addr=ktp]'), same = form.querySelector('#pf-same');
-  wireAddr(dom); wireAddr(ktp);
-  const toggleSame = () => { dom.querySelectorAll('select,input,textarea').forEach((x) => { x.disabled = same.checked; }); };
-  await setAddr(ktp, val('address.ktp', null)); await setAddr(dom, val('address.domisili', null)); toggleSame(); same.addEventListener('change', async () => { toggleSame(); if (same.checked) await setAddr(dom, getAddr(ktp)); });
+  /* alamat: daftar domisili (minimal satu "saat ini") dan alamat asal (opsional) */
+  const A = P.address || {}, legacy = A.same_as_ktp ? A.ktp : A.domisili;
+  const DOM = repeater(form.querySelector('#doms'), form.querySelector('#dom-add'), A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : [{ saat_ini: true }]), { max: 6,
+    html: (it) => `<div class="fgrid">${period(it, 'saat_ini', 'Tinggal di sini saat ini')}</div>${addrHtml('dom', 'Alamat domisili', it, { req: true })}`,
+    read: (r) => ({ mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), saat_ini: rc(r, 'saat_ini'), ...getAddr(r.querySelector('[data-addr]')) }),
+    after: (b, list) => { const rows = [...b.querySelectorAll('[data-row]')]; rows.forEach((r, i) => { wirePeriod(r, 'saat_ini'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]);
+      r.querySelector('[data-f=saat_ini]').addEventListener('change', (e) => { if (!e.target.checked) return; rows.forEach((o) => { const c = o.querySelector('[data-f=saat_ini]'); if (o !== r && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } }); }); }); } });
+  const ktp = form.querySelector('[data-addr=ktp]'); wireAddr(ktp); await setAddr(ktp, val('address.ktp', null));
 
   /* tampilkan/sembunyikan bagian bersyarat */
   const yn = (name, wrap) => { const sync = () => { form.querySelector(wrap).hidden = form.querySelector(`[name=${name}]:checked`)?.value !== 'ya'; }; form.querySelectorAll(`[name=${name}]`).forEach((r) => r.addEventListener('change', sync)); sync(); };
@@ -137,7 +140,7 @@ export default async function (el, { tab } = {}) {
     });
     b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value);
     b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get();
-    b.address = { same_as_ktp: same.checked, ktp: getAddr(ktp), domisili: same.checked ? getAddr(ktp) : getAddr(dom) };
+    b.address = { ktp: getAddr(ktp), domisili_list: DOM.get() };
     return b;
   }
   const refresh = async () => { if (!own) return; await refreshMe(); };

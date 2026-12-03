@@ -25,7 +25,7 @@ const login = async (username, password) => { const c = client(); const r = awai
 let admin;
 const ensureAdmin = async () => (admin ||= await login('admin', 'admin-pass-123'));
 const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', angkatan: 5, identity: { jenis_kelamin: 'Laki-Laki', whatsapp: '081234567890', tempat_lahir: 'Metro', tanggal_lahir: '1995-05-17', jurusan_sma: 'IPA', status_kawin: 'Belum Kawin' }, orgs_sma_ada: 'tidak', orgs_ada: 'tidak',
-  address: { same_as_ktp: false, domisili: { prov: { kode: '18' }, kab: { kode: '18.71' } } }, social: { email: 'a@example.com', instagram: '@alumni' }, interests: { hobi: ['Membaca'], motivasi: 'Semangat' }, ...over });
+  address: { domisili_list: [{ prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2020-01', saat_ini: true }] }, social: { email: 'a@example.com', instagram: '@alumni' }, interests: { hobi: ['Membaca'], motivasi: 'Semangat' }, ...over });
 
 test('login: admin awal berhasil, sandi salah ditolak', async () => {
   const c = client(); assert.equal((await c.post('/auth/login', { username: 'admin', password: 'salah' })).status, 401);
@@ -102,12 +102,24 @@ test('profil: draf boleh tidak lengkap; simpan penuh menolak isian wajib kosong'
   const me = (await al.get('/profile')).body; assert.ok(me.progress.pct < 100); assert.ok(me.progress.missing.includes('Pas foto') && me.progress.missing.includes('Foto seremoni (full body)') && me.progress.missing.includes('Angkatan') === false);
 });
 
+test('profil: domisili berupa daftar dengan periode, satu "saat ini"', async () => {
+  const al = await login('bimasakti', 'sandi-awal-1'); const put = (dl) => al.put('/profile', { draft: true, address: { domisili_list: dl } });
+  const lama = { prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2015-08', selesai: '2020-01' }, kini = { prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2020-02', saat_ini: true };
+  assert.equal((await put([lama, kini])).status, 200);
+  const g = (await al.get('/profile')).body; assert.equal(g.profile.address.domisili_list.length, 2); assert.equal(g.profile.address.domisili_list[0].mulai, '2015-08'); assert.equal(g.profile.address.domisili_list[1].selesai, '');
+  assert.equal((await put([{ ...kini }, { ...lama, saat_ini: true }])).status, 400, 'hanya satu saat ini');
+  assert.equal((await put([{ ...lama, selesai: '2010-01' }])).status, 400, 'selesai sebelum mulai');
+  assert.equal((await put([{ ...lama, mulai: '2015-08-01' }])).status, 400, 'format bulan-tahun');
+  assert.equal((await put([lama])).status, 200); assert.ok((await al.get('/profile')).body.progress.missing.some((x) => /saat ini/.test(x)), 'wajib ada domisili saat ini');
+  assert.equal((await put([kini])).status, 200);
+});
+
 test('profil: validasi format (WhatsApp, tanggal lahir, wilayah, Instagram)', async () => {
   const al = await login('bimasakti', 'sandi-awal-1'); const put = (over) => al.put('/profile', { draft: true, ...over });
   assert.equal((await put({ identity: { whatsapp: '12345' } })).status, 400);
   assert.equal((await put({ identity: { tanggal_lahir: '2999-01-01' } })).status, 400);
   assert.equal((await put({ identity: { tanggal_lahir: '1995-02-31' } })).status, 400);
-  assert.equal((await put({ address: { domisili: { prov: { kode: '18' }, kab: { kode: '32.01' } } } })).status, 400, 'kota harus anak dari provinsi');
+  assert.equal((await put({ address: { domisili_list: [{ prov: { kode: '18' }, kab: { kode: '32.01' }, saat_ini: true }] } })).status, 400, 'kota harus anak dari provinsi');
   assert.equal((await put({ social: { instagram: 'ada spasi!' } })).status, 400);
   const ok = await put({ identity: { whatsapp: '0812-3456-7890' }, social: { instagram: 'https://instagram.com/bima.s' } });
   assert.equal(ok.status, 200); assert.equal(ok.body.profile.identity.whatsapp, '+6281234567890'); assert.equal(ok.body.profile.social.instagram, 'bima.s');

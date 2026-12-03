@@ -3,7 +3,7 @@
 const express = require('express');
 const { q, q1, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
-const { normData } = require('./profile');
+const { normData, currentDom } = require('./profile');
 
 const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
 const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, p.data, p.photo, p.photo2,
@@ -17,7 +17,7 @@ const pendidikan = (l) => [...l].sort((a, b) => newest(a, b, 'saat_ini')).filter
 const pekerjaan = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((j) => j.jabatan || j.perusahaan).map((j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · ') + span(j.mulai, j.selesai, j.masih));
 const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => a.detail + (a.tahun ? ` (${a.tahun})` : ''));
 const organisasi = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((o) => o.nama).map((o) => [o.posisi, o.nama].filter(Boolean).join(' · ') + span(o.mulai, o.selesai, o.masih));
-const domisili = (d) => { const a = d.address.same_as_ktp ? d.address.ktp : d.address.domisili; return a && a.kab ? a.kab.nama : ''; };
+const domisili = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.nama : ''; };
 const terkini = (d) => pekerjaan(d.jobs)[0] || '';
 
 function card(r) {

@@ -58,7 +58,7 @@ async function seedDemo() {
     const place = (x) => ({ prov: x.prov, kab: x.kab, kec: null, kel: null });
     const data = { identity: { nama_panggilan: d.panggil, jenis_kelamin: d.g, agama: d.agama, tempat_lahir: d.lahir[0], tanggal_lahir: d.lahir[1], whatsapp: d.hp, jurusan_sma: d.sma, status_kawin: d.kawin, sembunyikan_wa: false, sembunyikan_tiktok: false },
       education: d.edu.map((e) => ({ fakultas: '', institusi_lain: '', universitas: e.institusi, saat_ini: false, selesai: '', ...e })), jobs: d.jobs, orgs_sma_ada: d.sma_org.length ? 'ya' : 'tidak', orgs_sma: d.sma_org, orgs_ada: d.orgs.length ? 'ya' : 'tidak', orgs: d.orgs, achievements: d.ach,
-      address: { ktp: null, same_as_ktp: false, domisili: { ...place(d.dom), kode_pos: '', alamat: '' } }, social: { email, linkedin: '', instagram: d.ig, tiktok: '' }, emergency: {},
+      address: { ktp: null, domisili_list: [{ ...place(d.dom), kode_pos: '', alamat: '', mulai: '2020-01', selesai: '', saat_ini: true }] }, social: { email, linkedin: '', instagram: d.ig, tiktok: '' }, emergency: {},
       interests: { hobi: d.hobi, hobi_lain: '', karir_impian: d.mimpi, motivasi: d.motivasi } };
     await run('INSERT INTO user_profiles(user_id,data,photo,photo2,updated_at) VALUES(?,?,?,?,?)', id, JSON.stringify(data), await putImg(await portrait(d)), await putImg(await ceremony(d)), nowStr());
     if (d.pengurus) await run('INSERT OR IGNORE INTO org_members(code,name,member_no,period,position,division,sort_no,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', 'DEMO-1', d.name, d.no, '2024-2027', d.pengurus, null, 1, 'Aktif', nowStr(), nowStr());
