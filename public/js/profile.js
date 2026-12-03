@@ -76,6 +76,8 @@ export default async function (el, { tab } = {}) {
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
   ${sec('Minat', `<label class="f">Hobi <span class="req">*</span></label><div class="chips" id="hobi">${O.hobi.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.hobi || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
     <div id="hobi-lain" style="margin-top:12px" ${(P.interests?.hobi || []).includes('Lainnya') ? '' : 'hidden'}>${f('Hobi Lainnya *', inp('interests.hobi_lain', val('interests.hobi_lain'), { max: 100 }))}</div>
+    <label class="f" style="margin-top:18px">Minat (bidang yang Anda kuasai atau antusias)</label><div class="chips" id="minat">${O.minat.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.minat || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
+    <div id="minat-lain" style="margin-top:12px" ${(P.interests?.minat || []).includes('Lainnya') ? '' : 'hidden'}>${f('Minat Lainnya', inp('interests.minat_lain', val('interests.minat_lain'), { max: 100 }))}</div>
     <div class="fgrid" style="margin-top:16px">${f('Karir Impian', inp('interests.karir_impian', val('interests.karir_impian'), { max: 100 }))}${f('Kalimat Motivasi *', inp('interests.motivasi', val('interests.motivasi'), { max: 200, ph: 'Tampil di kartu profil Anda' }))}</div>`)}
   ${sec('Privasi', `<p class="small muted" style="margin:0 0 10px">Email dan Instagram Anda selalu tampil di direktori alumni. Anda dapat menyembunyikan kontak berikut dari anggota lain:</p><div style="display:grid;gap:10px"><label class="chk"><input type="checkbox" name="identity.sembunyikan_wa" ${val('identity.sembunyikan_wa', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan nomor WhatsApp saya</label><label class="chk"><input type="checkbox" name="identity.sembunyikan_tiktok" ${val('identity.sembunyikan_tiktok', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan TikTok saya</label></div>`)}
   <div class="pf-save"><span class="small muted">${d.updated_at ? 'Terakhir disimpan ' + esc(d.updated_at.slice(8, 10) + '/' + d.updated_at.slice(5, 7) + '/' + d.updated_at.slice(0, 4) + ' ' + d.updated_at.slice(11, 16)) : 'Belum pernah disimpan'}</span><button class="btn ghost" id="pf-draft" type="button">Simpan Sementara</button><button class="btn" id="pf-save" type="submit">Simpan Profil</button></div></form>
@@ -103,8 +105,8 @@ export default async function (el, { tab } = {}) {
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => { wirePeriod(r, 'saat_ini'); const kat = r.querySelector('[data-f=kategori]'), ins = r.querySelector('[data-f=institusi]'), lw = r.querySelector('[data-lainw]');
       kat.addEventListener('change', () => { ins.innerHTML = instOpts(kat.value, ''); lw.hidden = true; }); ins.addEventListener('change', () => { lw.hidden = ins.value !== 'Lainnya'; }); }) });
   const JOBS = repeater(form.querySelector('#jobs'), form.querySelector('#job-add'), P.jobs || [], { max: 6,
-    html: (it) => `<div class="fgrid">${f('Jabatan', inp('', it.jabatan || '', { d: 'jabatan', max: 100 }))}${f('Perusahaan / Instansi', inp('', it.perusahaan || '', { d: 'perusahaan', max: 150 }))}${f('Tipe', sel('', O.tipe_kerja, it.tipe, 'Pilih…', 'tipe'))}${period(it, 'masih', 'Masih bekerja di sini')}</div>${addrHtml('job', 'Lokasi kerja', it, { depth: 2, detail: false })}`,
-    read: (r) => ({ jabatan: rv(r, 'jabatan'), perusahaan: rv(r, 'perusahaan'), tipe: rv(r, 'tipe'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih'), ...getAddr(r.querySelector('[data-addr]')) }),
+    html: (it) => `<div class="fgrid">${f('Kategori Pekerjaan', sel('', O.kategori_kerja, it.kategori, 'Pilih…', 'kategori'))}${f('Jabatan', inp('', it.jabatan || '', { d: 'jabatan', max: 100 }))}${f('Perusahaan / Instansi', inp('', it.perusahaan || '', { d: 'perusahaan', max: 150 }))}${f('Tipe', sel('', O.tipe_kerja, it.tipe, 'Pilih…', 'tipe'))}${period(it, 'masih', 'Masih bekerja di sini')}</div>${addrHtml('job', 'Lokasi kerja', it, { depth: 2, detail: false })}`,
+    read: (r) => ({ kategori: rv(r, 'kategori'), jabatan: rv(r, 'jabatan'), perusahaan: rv(r, 'perusahaan'), tipe: rv(r, 'tipe'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih'), ...getAddr(r.querySelector('[data-addr]')) }),
     after: (b, list) => b.querySelectorAll('[data-row]').forEach((r, i) => { wirePeriod(r, 'masih'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]); }) });
   const ORGS = repeater(form.querySelector('#orgs'), form.querySelector('#org-add'), P.orgs || [], { max: 6,
     html: (it) => `<div class="fgrid">${f('Nama Organisasi', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, 'masih', 'Masih aktif')}</div>`,
@@ -130,6 +132,7 @@ export default async function (el, { tab } = {}) {
   /* tampilkan/sembunyikan bagian bersyarat */
   const yn = (name, wrap) => { const sync = () => { form.querySelector(wrap).hidden = form.querySelector(`[name=${name}]:checked`)?.value !== 'ya'; }; form.querySelectorAll(`[name=${name}]`).forEach((r) => r.addEventListener('change', sync)); sync(); };
   yn('orgs_sma_ada', '#sma-w'); yn('orgs_ada', '#org-w');
+  const minat = form.querySelector('#minat'); minat.addEventListener('change', () => { form.querySelector('#minat-lain').hidden = !minat.querySelector('[value=Lainnya]').checked; });
   const hobi = form.querySelector('#hobi'); hobi.addEventListener('change', () => { form.querySelector('#hobi-lain').hidden = !hobi.querySelector('[value=Lainnya]').checked; });
 
   /* kumpulkan isian → payload */
@@ -138,7 +141,7 @@ export default async function (el, { tab } = {}) {
     form.querySelectorAll('[name]').forEach((x) => {
       if ((x.type === 'radio' && !x.checked) || x.disabled) return; const v = x.type === 'checkbox' ? x.checked : x.value.trim(); const path = x.name.split('.'); let o = b; path.slice(0, -1).forEach((k) => { o = o[k] = o[k] || {}; }); o[path.at(-1)] = v;
     });
-    b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value);
+    b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value); b.interests.minat = [...minat.querySelectorAll('input:checked')].map((x) => x.value);
     b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get();
     b.address = { ktp: getAddr(ktp), domisili_list: DOM.get() };
     return b;

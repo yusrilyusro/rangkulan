@@ -22,6 +22,21 @@ function dateOf(v) {
 function wa(v) { const d = String(txt(v)).replace(/\D/g, ''); if (!d) return ''; const n = d.startsWith('0') ? '62' + d.slice(1) : d; return /^628\d{7,12}$/.test(n) ? '+' + n : ''; }
 const handle = (v, host) => String(txt(v)).replace(new RegExp(`^https?://(www\\.)?${host}/@?`, 'i'), '').replace(/^@/, '').replace(/\/.*$/, '').trim();
 
+const ymOf = (v) => { v = txt(v); if (v instanceof Date) return v.toISOString().slice(0, 7); const m = /^(\d{1,2})\/(\d{4})$/.exec(String(v)); return m ? `${m[2]}-${m[1].padStart(2, '0')}` : /^\d{4}-\d{2}$/.test(String(v)) ? String(v) : ''; };
+const many = (v, list) => [...new Set(String(txt(v)).split(/[,;]/).map((x) => pick(x.trim(), list)).filter(Boolean))];
+const yn = (v) => { const s = String(txt(v)).toLowerCase(); return s === 'ya' ? 'ya' : s === 'tidak' ? 'tidak' : ''; };
+function education(r) {
+  const kategori = pick(r['PENDIDIKAN|Kategori (Ikatan Dinas/Perguruan Tinggi)'], REF.KATEGORI), inst = String(txt(r['PENDIDIKAN|Institusi'])); if (!kategori && !inst) return [];
+  const daftar = kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN; const hit = pick(inst, daftar);
+  const institusi = hit || (inst ? REF.LAINNYA : ''), lain = !hit && inst ? inst.slice(0, 120) : '';
+  return [{ kategori, jenjang: pick(r['PENDIDIKAN|Jenjang'], REF.JENJANG), institusi, institusi_lain: lain, universitas: lain || institusi, fakultas: '', jurusan: String(txt(r['PENDIDIKAN|Jurusan/Program Studi'])).slice(0, 100), mulai: ymOf(r['PENDIDIKAN|Mulai (MM/YYYY)']), selesai: ymOf(r['PENDIDIKAN|Selesai (MM/YYYY)']), saat_ini: false }];
+}
+function jobs(r) {
+  const o = { kategori: pick(r['PEKERJAAN|Kategori Pekerjaan'], OPT.kategori_kerja), jabatan: String(txt(r['PEKERJAAN|Jabatan'])).slice(0, 100), perusahaan: String(txt(r['PEKERJAAN|Perusahaan/Instansi'])).slice(0, 150), tipe: pick(r['PEKERJAAN|Tipe Pekerjaan'], OPT.tipe_kerja), mulai: '', selesai: '', masih: false, prov: null, kab: null };
+  return o.kategori || o.jabatan || o.perusahaan ? [o] : [];
+}
+function orgs(r, sec) { const ada = yn(r[sec + '|Aktif? (Ya/Tidak)'] ?? r[sec + '|Pernah Aktif? (Ya/Tidak)'] ?? r[sec + '|Aktif di Organisasi Lain? (Ya/Tidak)']); const nama = String(txt(r[sec + '|Nama Organisasi'])).slice(0, 150); return { ada: ada || (nama ? 'ya' : ''), list: ada === 'tidak' || !nama ? [] : [{ nama, posisi: String(txt(r[sec + '|Posisi'])).slice(0, 100), mulai: ymOf(r[sec + '|Mulai (MM/YYYY)']), selesai: ymOf(r[sec + '|Selesai (MM/YYYY)']), masih: false }] }; }
+
 /* baris Excel (sudah dipetakan per judul kolom) -> { email, email2, name, angkatan, data } */
 function toMaster(r) {
   const name = String(txt(r['Nama Lengkap (tanpa gelar)'])).replace(/\s+/g, ' ').trim(); if (!name) return null;
@@ -31,6 +46,8 @@ function toMaster(r) {
   const prov = findByName(txt(r['Domisili: Provinsi']), 2), kab = prov ? findByName(txt(r['Domisili: Kota/Kabupaten']), 5, prov.kode) : null;
   const identity = { gelar_depan: String(txt(r['Gelar Depan'])), gelar_belakang: String(txt(r['Gelar Belakang'])), nama_panggilan: String(txt(r['Nama Panggilan'])), jenis_kelamin: pick(r['Jenis Kelamin'], OPT.jenis_kelamin), agama: pick(r.Agama, OPT.agama), tempat_lahir: String(txt(r['Tempat Lahir'])), tanggal_lahir: dateOf(r['Tanggal Lahir (DD/MM/YYYY)']), whatsapp: wa(r['Nomor WhatsApp']), jurusan_sma: pick(r['Jurusan di SMA'], OPT.jurusan_sma), status_kawin: pick(r['Status Perkawinan'], OPT.status_kawin) };
   const data = { identity, social: { email: ok(email) || '', instagram: handle(r.Instagram, 'instagram\\.com'), linkedin: /^https?:\/\//.test(String(txt(r.LinkedIn))) ? String(txt(r.LinkedIn)) : '', tiktok: handle(r.TikTok, 'tiktok\\.com') } };
+  const sma = orgs(r, 'ORGANISASI SMA KEBANGSAAN'), lain = orgs(r, 'ORGANISASI LAIN');
+  Object.assign(data, { education: education(r), jobs: jobs(r), orgs_sma_ada: sma.ada, orgs_sma: sma.list, orgs_ada: lain.ada, orgs: lain.list, interests: { hobi: many(r['MINAT|Hobi (pisahkan dengan koma)'], OPT.hobi), hobi_lain: String(txt(r['MINAT|Hobi Lainnya'])).slice(0, 100), minat: many(r['MINAT|Minat (pisahkan dengan koma)'], OPT.minat), minat_lain: String(txt(r['MINAT|Minat Lainnya'])).slice(0, 100), karir_impian: String(txt(r['MINAT|Karir Impian'])).slice(0, 100), motivasi: String(txt(r['MINAT|Kalimat Motivasi'])).slice(0, 200) } });
   if (prov) data.address = { ktp: null, domisili_list: [{ prov, kab, kec: null, kel: null, kode_pos: '', alamat: String(txt(r['Domisili: Alamat Lengkap'])).slice(0, 300), mulai: '', selesai: '', saat_ini: true }] };
   return { email: ok(email), email2: ok(email2), name, angkatan: ang, data };
 }
@@ -44,7 +61,7 @@ function router({ ADMIN, audit, ip }) {
     if (!req.file) throw new HttpError(400, 'Pilih berkas Excel (.xlsx) terlebih dahulu');
     const wb = new ExcelJS.Workbook(); try { await wb.xlsx.load(req.file.buffer); } catch (_) { throw new HttpError(400, 'Berkas bukan Excel (.xlsx) yang valid'); }
     const ws = wb.getWorksheet('Data Alumni') || wb.worksheets.find((w) => w.name !== 'Petunjuk' && w.name !== 'Referensi'); if (!ws) throw new HttpError(400, 'Lembar "Data Alumni" tidak ditemukan');
-    const heads = []; ws.getRow(2).eachCell({ includeEmpty: false }, (c, i) => { const h = String(txt(c.value)).trim(); if (h && !(h in Object.fromEntries(heads.map((x) => [x[1], 1])))) heads.push([i, h]); });
+    const heads = []; const sec1 = ws.getRow(1); ws.getRow(2).eachCell({ includeEmpty: false }, (c, i) => { const h = String(txt(c.value)).trim(); if (!h) return; heads.push([i, `${String(txt(sec1.getCell(i).value)).trim()}|${h}`]); if (!heads.some((x) => x[1] === h)) heads.push([i, h]); });
     if (!heads.some((h) => h[1] === 'Nama Lengkap (tanpa gelar)')) throw new HttpError(400, 'Kolom "Nama Lengkap (tanpa gelar)" tidak ditemukan pada baris judul (baris 2)');
     const rows = []; const seen = new Set(); let skip = 0;
     for (let i = 3; i <= ws.rowCount; i++) {

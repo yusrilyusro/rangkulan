@@ -14,7 +14,8 @@ const year = (ym) => (ym ? ym.slice(0, 4) : '');
 const span = (mulai, selesai, saat) => (mulai ? ` (${year(mulai)} - ${saat ? 'sekarang' : year(selesai) || '…'})` : '');
 const newest = (a, b, flag) => (b[flag] ? 1 : 0) - (a[flag] ? 1 : 0) || String(b.selesai || '').localeCompare(String(a.selesai || '')) || String(b.mulai || '').localeCompare(String(a.mulai || ''));
 const pendidikan = (l) => [...l].sort((a, b) => newest(a, b, 'saat_ini')).filter((e) => e.jenjang || e.universitas).map((e) => [e.jenjang, e.jurusan, e.universitas].filter(Boolean).join(' ') + span(e.mulai, e.selesai, e.saat_ini));
-const pekerjaan = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((j) => j.jabatan || j.perusahaan).map((j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · ') + span(j.mulai, j.selesai, j.masih));
+const pekerjaan = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((j) => j.jabatan || j.perusahaan).map((j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · ') + (j.kategori ? ` (${j.kategori})` : '') + span(j.mulai, j.selesai, j.masih));
+const tags = (list, lain, extra) => (list || []).map((x) => (x === 'Lainnya' ? lain || '' : x)).filter(Boolean);
 const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => a.detail + (a.tahun ? ` (${a.tahun})` : ''));
 const organisasi = (l) => [...l].sort((a, b) => newest(a, b, 'masih')).filter((o) => o.nama).map((o) => [o.posisi, o.nama].filter(Boolean).join(' · ') + span(o.mulai, o.selesai, o.masih));
 const domisili = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.nama : ''; };
@@ -47,7 +48,8 @@ const sections = (people) => [
   { key: 'posisi', title: 'Posisi / Jabatan', items: tally(people, (d) => d.jobs.map((j) => j.jabatan)) },
   { key: 'univ', title: 'Kampus', items: tally(people, (d) => d.education.map((e) => e.universitas)) },
   { key: 'jurusan', title: 'Jurusan Kuliah', items: tally(people, (d) => d.education.map((e) => e.jurusan)) },
-  { key: 'minat', title: 'Minat', items: tally(people, (d) => d.interests.hobi) },
+  { key: 'hobi', title: 'Hobi', items: tally(people, (d) => tags(d.interests.hobi, d.interests.hobi_lain)) },
+  { key: 'minat', title: 'Minat', items: tally(people, (d) => tags(d.interests.minat, d.interests.minat_lain)) },
 ];
 
 module.exports = function alumniRouter() {
@@ -75,7 +77,7 @@ module.exports = function alumniRouter() {
     const byId = /^ID\d+$/i.test(req.params.no); const x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan');
     const d = normData(x.data); const so = d.social; const adm = req.user.role === 'admin', i = d.identity; const hWa = !adm && !!(i.sembunyikan_wa ?? i.sembunyikan_kontak), hTt = !adm && !!(i.sembunyikan_tiktok ?? i.sembunyikan_kontak);
     res.json({ ...card(x), gelar_depan: d.identity.gelar_depan || '', gelar_belakang: d.identity.gelar_belakang || '', profil_terisi: !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
-      jurusan_sma: d.identity.jurusan_sma || '', minat: d.interests.hobi, karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: hWa || hTt, wa_disembunyikan: hWa, tiktok_disembunyikan: hTt,
+      jurusan_sma: d.identity.jurusan_sma || '', hobi: tags(d.interests.hobi, d.interests.hobi_lain), minat: tags(d.interests.minat, d.interests.minat_lain), karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: hWa || hTt, wa_disembunyikan: hWa, tiktok_disembunyikan: hTt,
       kontak: { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
   });
 

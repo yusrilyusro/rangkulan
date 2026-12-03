@@ -23,6 +23,8 @@ const OPT = {
   ikatan_dinas: REF.IKATAN_DINAS,
   ptn: REF.PTN,
   angkatan: REF.ANGKATAN,
+  kategori_kerja: ['Karyawan Swasta', 'PNS', 'BUMN', 'Wiraswasta'],
+  minat: ['Teknologi Informasi', 'Data dan Analitik', 'Desain dan Kreatif', 'Komunikasi dan Media', 'Hukum', 'Kesehatan', 'Pendidikan dan Pengajaran', 'Transportasi dan Logistik', 'Teknik dan Konstruksi', 'Perencanaan dan Tata Kota', 'Pertanian dan Perikanan', 'Lingkungan', 'Energi dan Pertambangan', 'Bisnis dan Kewirausahaan', 'Keuangan dan Akuntansi', 'Pemasaran dan Penjualan', 'Pemerintahan dan Kebijakan Publik', 'Hubungan Internasional', 'Politik', 'Manajemen Proyek', 'Kepemimpinan dan Organisasi', 'Kegiatan Sosial dan Kemasyarakatan', 'Keagamaan', 'Olahraga dan Kebugaran', 'Seni dan Budaya', 'Pariwisata dan Perhotelan', 'Pertahanan dan Keamanan', 'Lainnya'],
   tipe_kerja: ['Penuh Waktu', 'Paruh Waktu', 'Lepas (Freelance)', 'Kontrak', 'Wirausaha', 'Magang'],
   hubungan: ['Ayah', 'Ibu', 'Suami/Istri', 'Saudara Kandung', 'Teman'],
   hobi: ['Membaca', 'Menulis', 'Memasak', 'Fotografi', 'Videografi', 'Desain Grafis', 'Musik', 'Menyanyi', 'Olahraga', 'Traveling', 'Berkebun', 'Menonton Film', 'Bermain Game', 'Berbicara di Depan Umum', 'Kegiatan Sosial', 'Kerajinan Tangan', 'Lainnya'],
@@ -119,8 +121,8 @@ function education(v) {
 function jobs(v) {
   return list(v, 6, 'riwayat pekerjaan').map((e, i) => {
     if (!e || typeof e !== 'object') return null; const n = i + 1; const c = chain(e, `pekerjaan #${n}`, 2);
-    const o = { jabatan: str(e.jabatan, 100), perusahaan: str(e.perusahaan, 150), tipe: optEnum(e.tipe, OPT.tipe_kerja, `Tipe pekerjaan #${n}`), ...period(e, n, 'pekerjaan', 'masih'), prov: c.prov, kab: c.kab };
-    return o.jabatan || o.perusahaan || o.tipe || o.mulai || o.prov ? o : null;
+    const o = { kategori: optEnum(e.kategori, OPT.kategori_kerja, `Kategori pekerjaan #${n}`), jabatan: str(e.jabatan, 100), perusahaan: str(e.perusahaan, 150), tipe: optEnum(e.tipe, OPT.tipe_kerja, `Tipe pekerjaan #${n}`), ...period(e, n, 'pekerjaan', 'masih'), prov: c.prov, kab: c.kab };
+    return o.kategori || o.jabatan || o.perusahaan || o.tipe || o.mulai || o.prov ? o : null;
   }).filter(Boolean);
 }
 function achievements(v) {
@@ -147,7 +149,7 @@ function normData(raw) {
     jobs: Array.isArray(d.jobs) ? d.jobs : [], orgs_ada: d.orgs_ada || (Array.isArray(d.orgs) && d.orgs.length ? 'ya' : ''), orgs: Array.isArray(d.orgs) ? d.orgs : [],
     orgs_sma_ada: d.orgs_sma_ada || (Array.isArray(d.orgs_sma) && d.orgs_sma.length ? 'ya' : ''), orgs_sma: Array.isArray(d.orgs_sma) ? d.orgs_sma : [],
     achievements: Array.isArray(d.achievements) ? d.achievements : [], address: d.address || {}, social: d.social || {}, emergency: d.emergency || {},
-    interests: { ...it, hobi: Array.isArray(it.hobi) ? it.hobi : [] } };
+    interests: { ...it, hobi: Array.isArray(it.hobi) ? it.hobi : [], minat: Array.isArray(it.minat) ? it.minat : [] } };
 }
 /* daftar pemeriksaan isian wajib: [label, terisi?]. Tidak wajib: pekerjaan, organisasi (bila "Tidak"), pencapaian, alamat asal, LinkedIn, TikTok, kontak darurat. */
 function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
@@ -176,6 +178,7 @@ function clean(b) {
   const orgsAda = optEnum(b.orgs_ada, ['ya', 'tidak'], 'Organisasi lain') || (Array.isArray(b.orgs) && b.orgs.length ? 'ya' : '');
   const full = str(b.full_name, 100); if (full && full.length < 2) throw bad('Nama lengkap terlalu pendek');
   const hobi = Array.isArray(it.hobi) ? [...new Set(it.hobi.map((x) => str(x, 60)))] : []; for (const h of hobi) if (!OPT.hobi.includes(h)) throw bad('Pilihan hobi tidak valid');
+  const minat = Array.isArray(it.minat) ? [...new Set(it.minat.map((x) => str(x, 60)))] : []; for (const m of minat) if (!OPT.minat.includes(m)) throw bad('Pilihan minat tidak valid');
   const email = str(so.email, 120); if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
   const ktp = address(ad.ktp, 'alamat asal');
   const dom = domisili(Array.isArray(ad.domisili_list) ? ad.domisili_list : ad.domisili && typeof ad.domisili === 'object' ? [{ ...ad.domisili, saat_ini: true }] : []);
@@ -187,7 +190,7 @@ function clean(b) {
     address: { ktp, domisili_list: dom },
     social: { email, linkedin: linkedin(so.linkedin), instagram: handle(so.instagram, 'Instagram', 'instagram.com', 30), tiktok: handle(so.tiktok, 'TikTok', 'tiktok.com', 24) },
     emergency: { nama: str(em.nama, 100), hubungan: optEnum(em.hubungan, OPT.hubungan, 'Hubungan kontak darurat'), whatsapp: phone(em.whatsapp, 'Nomor WhatsApp kontak darurat') },
-    interests: { hobi, hobi_lain: hobi.includes('Lainnya') ? str(it.hobi_lain, 100) : '', karir_impian: str(it.karir_impian, 100), motivasi: str(it.motivasi, 200) },
+    interests: { hobi, hobi_lain: hobi.includes('Lainnya') ? str(it.hobi_lain, 100) : '', minat, minat_lain: minat.includes('Lainnya') ? str(it.minat_lain, 100) : '', karir_impian: str(it.karir_impian, 100), motivasi: str(it.motivasi, 200) },
   } };
 }
 
