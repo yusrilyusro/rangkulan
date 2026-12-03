@@ -1,4 +1,4 @@
-import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, eyeify, avatar, can, loadRef, angOpts } from './core.js';
+import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, eyeify, avatar, can, loadRef, angOpts, REF } from './core.js';
 
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
@@ -12,35 +12,31 @@ const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id)
 const brand = () => state.settings.org_name || 'Ikasbangsa';
 const full = () => state.settings.org_full || 'Ikatan Alumni SMA Kebangsaan';
 
-/* ---------- halaman publik: landing, masuk, daftar ---------- */
+/* ---------- halaman publik: layar terbelah (panel merek + formulir masuk/daftar) ---------- */
+const RINGS = `<svg class="sp-rings" viewBox="0 0 360 360" aria-hidden="true"><g class="spin"><circle cx="130" cy="130" r="100" stroke="#C4B975"/><circle cx="230" cy="130" r="100" stroke="#8FA8DA"/><circle cx="130" cy="230" r="100" stroke="#FFFFFF" stroke-opacity=".7"/><circle cx="230" cy="230" r="100" stroke="#D71920"/><circle cx="180" cy="180" r="26" fill="#C4B975" stroke="none"/></g></svg>`;
+function split(form, L) {
+  return `<div class="split"><aside class="sp-l"><div class="sp-brand">${rkLogo(46)}<b>rangkulan</b></div>
+    <div class="sp-hero"><h1>Satu almamater.<br>Satu rangkulan.</h1><p>Rumah digital alumni SMA Kebangsaan: temukan sahabat seangkatan, kenali pengurus, dan tetap terikat dalam satu keluarga besar.</p>
+      <div class="sp-chips"><span class="c1">direktori</span><span class="c2">angkatan</span><span class="c3">pengurus</span><span class="c4">kebersamaan</span></div>
+      <div class="sp-stats"><div><b>${esc(L.stats.anggota ?? 0)}</b><span>alumni terdaftar</span></div><div><b>${esc(REF.ANGKATAN.length || 11)}</b><span>angkatan</span></div></div></div>
+    ${RINGS}<div class="sp-foot">${esc(L.org.full || 'Ikatan Alumni SMA Kebangsaan')} · <i>Adhigana Nusantara</i></div></aside>
+    <main class="sp-r"><div class="sp-form">${form}</div></main></div>`;
+}
 async function publicView(mode = 'landing', msg = '') {
-  document.title = `${mode === 'daftar' ? 'Daftar' : mode === 'masuk' ? 'Masuk' : 'Rangkulan'} – Ikasbangsa`; setFavicon('/favicon-32x32.png');
-  const want = mode === 'landing' ? '/' : '/login'; if (location.pathname !== want) history.pushState(null, '', want + (mode === 'daftar' ? '#/daftar' : ''));
-  const cfg = await fetch('/api/auth/config').then((r) => r.json()).catch(() => ({}));
-  if (mode === 'landing') {
-    const L = await fetch('/api/public/landing').then((r) => r.json()).catch(() => ({ org: {}, stats: {} }));
-    app.innerHTML = `<div class="land"><header class="land-top">${rkLogo(40)}<b>RANGKULAN</b><span class="sp"></span><button class="btn ghost" id="go-login">Masuk</button>${cfg.registration ? '<button class="btn" id="go-reg">Daftar</button>' : ''}</header>
-      <section class="land-hero"><div class="land-in"><div class="land-tag">${esc(L.org.school || 'SMA Kebangsaan')}</div><h1>${esc(L.org.full || 'Ikatan Alumni SMA Kebangsaan')}</h1>
-        <p>Rangkulan adalah rumah digital alumni: temukan teman seangkatan, perbarui profil, kenali pengurus, dan tetap terhubung dengan almamater.</p>
-        <div class="land-cta"><button class="btn" id="go-login2">Masuk ke Rangkulan</button>${cfg.registration ? '<button class="btn ghost" id="go-reg2">Daftar sebagai alumni</button>' : ''}</div>
-        <div class="land-stats"><div><b>${esc(L.stats.anggota ?? 0)}</b><span>alumni terdaftar</span></div><div><b>${esc(L.stats.angkatan ?? 0)}</b><span>angkatan</span></div></div></div></section>
-      <footer class="land-foot">${esc(L.org.full || '')} · ${esc(L.org.city || '')}</footer></div>`;
-    for (const id of ['go-login', 'go-login2']) document.getElementById(id).onclick = () => publicView('masuk');
-    for (const id of ['go-reg', 'go-reg2']) document.getElementById(id)?.addEventListener('click', () => publicView('daftar'));
-    return;
-  }
+  const want = mode === 'landing' ? '/' : '/login'; if (mode === 'landing') mode = 'masuk';
+  document.title = `${mode === 'daftar' ? 'Daftar' : 'Masuk'} – Rangkulan Ikasbangsa`; setFavicon('/favicon-32x32.png');
+  if (location.pathname !== want) history.pushState(null, '', want + (mode === 'daftar' ? '#/daftar' : ''));
+  const [cfg, L] = await Promise.all([fetch('/api/auth/config').then((r) => r.json()).catch(() => ({})), fetch('/api/public/landing').then((r) => r.json()).catch(() => ({ org: {}, stats: {} }))]);
   const sp = new URLSearchParams(location.search); if (sp.get('login_error')) { msg = sp.get('login_error'); history.replaceState(null, '', '/login'); }
   const G = cfg.google ? `<div class="or"><span>atau</span></div><a class="btn ghost gbtn" href="/api/auth/google">Masuk dengan Google</a>` : '';
-  const head = `<div class="brand">${rkLogo(110)}<div><b>RANGKULAN</b><span>${esc(full())}</span></div></div>`;
   if (mode === 'masuk') {
-    app.innerHTML = `<div class="login"><form class="card" id="lf" autocomplete="on">${head}<h2 style="font-size:18px;margin-bottom:4px">Masuk ke Rangkulan</h2><p class="muted small" style="margin:0 0 18px">Gunakan email, username, atau Nomor Anggota Anda.</p>
+    app.innerHTML = split(`<form id="lf" autocomplete="on"><h2>Masuk</h2><p class="muted sp-sub">Gunakan email, username, atau Nomor Anggota dan kata sandi Anda.</p>
       ${msg ? `<div class="alert err" role="alert">${esc(msg)}</div>` : ''}<div id="le" class="alert err" hidden></div>
-      ${field('Email, username, atau Nomor Anggota', '<input class="in" name="username" autocomplete="username" placeholder="mis. nama@email.com atau IKB-2015-0001" required autofocus>', { req: true })}<div style="height:12px"></div>
+      ${field('Email, username, atau Nomor Anggota', '<input class="in" name="username" autocomplete="username" placeholder="mis. nama@email.com" required autofocus>', { req: true })}<div style="height:12px"></div>
       ${field('Kata sandi', '<input class="in" type="password" name="password" autocomplete="current-password" required>', { req: true })}
-      <button class="btn" style="width:100%;justify-content:center;margin-top:20px">Masuk</button>${G}
-      <p class="small muted" style="text-align:center;margin:18px 0 0">${cfg.registration ? 'Belum terdaftar? <a href="#" id="to-reg">Daftar sebagai alumni</a> · ' : ''}<a href="#" id="to-home">Beranda</a></p></form></div>`;
+      <button class="btn sp-go">Masuk</button>${G}
+      <p class="small muted" style="margin:20px 0 0">${cfg.registration ? 'Belum terdaftar? <a href="#" id="to-reg">Daftar sebagai alumni</a><br>' : ''}Lupa kata sandi? Hubungi administrator Ikasbangsa.</p></form>`, L);
     eyeify(app); const f = document.getElementById('lf');
-    document.getElementById('to-home').onclick = (e) => { e.preventDefault(); publicView('landing'); };
     document.getElementById('to-reg')?.addEventListener('click', (e) => { e.preventDefault(); publicView('daftar'); });
     f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector('button:not(.pw-eye)'), async () => {
       try { await api('/auth/login', { method: 'POST', body: { username: f.username.value, password: f.password.value } }); await start(); }
@@ -49,20 +45,19 @@ async function publicView(mode = 'landing', msg = '') {
     return;
   }
   /* daftar mandiri → menunggu persetujuan admin */
-  const yr = new Date().getFullYear();
-  app.innerHTML = `<div class="login"><form class="card" id="rf" autocomplete="off" style="width:min(460px,100%)">${head}<h2 style="font-size:18px;margin-bottom:4px">Daftar sebagai alumni</h2>
-    <p class="muted small" style="margin:0 0 16px">Data Anda diperiksa administrator sebelum akun aktif. Nomor Anggota dibuat setelah disetujui.</p><div id="re" class="alert err" hidden></div>
+  app.innerHTML = split(`<form id="rf" autocomplete="off"><h2>Daftar sebagai alumni</h2>
+    <p class="muted sp-sub">Data Anda diperiksa verifikator sebelum akun aktif. Nomor Anggota diberikan oleh administrator.</p><div id="re" class="alert err" hidden></div>
     <div class="grid" style="gap:12px">${field('Nama lengkap', '<input class="in" name="name" maxlength="100" required autofocus>', { req: true })}
       ${field('Email', '<input class="in" type="email" name="email" maxlength="120" required autocomplete="email">', { req: true })}
       ${field('Angkatan', `<select class="in" name="angkatan" required>${angOpts('', 'Pilih angkatan…')}</select>`, { req: true })}
       ${field('Kata sandi', '<input class="in" type="password" name="password" minlength="8" autocomplete="new-password" required>', { req: true, hint: 'Minimal 8 karakter' })}</div>
-    <button class="btn" style="width:100%;justify-content:center;margin-top:20px">Kirim pendaftaran</button><p class="small muted" style="text-align:center;margin:18px 0 0">Sudah punya akun? <a href="#" id="to-login">Masuk</a></p></form></div>`;
+    <button class="btn sp-go">Kirim pendaftaran</button><p class="small muted" style="margin:20px 0 0">Sudah punya akun? <a href="#" id="to-login">Masuk</a></p></form>`, L);
   eyeify(app); const f = document.getElementById('rf');
   document.getElementById('to-login').onclick = (e) => { e.preventDefault(); publicView('masuk'); };
   f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector('button:not(.pw-eye)'), async () => {
     try {
       const r = await api('/auth/register', { method: 'POST', body: { name: f.name.value, email: f.email.value, angkatan: f.angkatan.value, password: f.password.value } });
-      app.innerHTML = `<div class="login"><div class="card" style="text-align:center">${head}<h2 style="font-size:18px">Pendaftaran terkirim</h2><p class="muted">${esc(r.message)}</p><button class="btn" id="back">Kembali ke halaman masuk</button></div></div>`;
+      document.querySelector('.sp-form').innerHTML = `<h2>Pendaftaran terkirim</h2><p class="muted">${esc(r.message)}</p><button class="btn sp-go" id="back">Kembali ke halaman masuk</button>`;
       document.getElementById('back').onclick = () => publicView('masuk');
     } catch (er) { const x = document.getElementById('re'); x.hidden = false; x.textContent = er.message; }
   }); };
