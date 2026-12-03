@@ -1,7 +1,7 @@
 'use strict';
 /* Direktori Alumni: 1 anggota = 1 kartu. Memuat daftar (cari, filter angkatan/status), detail, ringkasan statistik, dan ulang tahun anggota. */
 const express = require('express');
-const { q, q1, todayStr } = require('./db');
+const { q, cq, q1, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
 const { normData, currentDom } = require('./profile');
 
@@ -55,7 +55,7 @@ const sections = (people) => [
 module.exports = function alumniRouter() {
   const r = express.Router();
   r.get('/alumni', async (req, res) => {
-    let rows = (await q(SELECT + ' ORDER BY u.angkatan, u.member_no')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
+    let rows = (await cq(SELECT + ' ORDER BY u.angkatan, u.member_no')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
     const angkatan = [...new Set(rows.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const counts = Object.fromEntries(angkatan.map((a) => [a, rows.filter((x) => x.angkatan === a).length]));
     const total = rows.length, pengurus = rows.filter((x) => x.status === 'Pengurus').length;
@@ -67,7 +67,7 @@ module.exports = function alumniRouter() {
     res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, all: total, pengurus });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
-    let rows = await q(SELECT + ' ORDER BY u.member_no');
+    let rows = await cq(SELECT + ' ORDER BY u.member_no');
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
     const angkatan = [...new Set((await q("SELECT DISTINCT angkatan FROM users WHERE active=1 AND angkatan IS NOT NULL AND username<>'admin'")).map((x) => x.angkatan))].sort((a, b) => a - b);
     res.json({ total: rows.length, angkatan, sections: sections(rows.map((x) => (x.data && x.data !== '{}' ? normData(x.data) : null))) });
@@ -85,7 +85,7 @@ module.exports = function alumniRouter() {
   r.get('/ulang-tahun', async (req, res) => {
     const today = todayStr(); const mon = /^(0?[1-9]|1[0-2])$/.test(req.query.bulan || '') ? String(req.query.bulan).padStart(2, '0') : today.slice(5, 7);
     const out = [];
-    for (const x of await q(SELECT + ' ORDER BY u.name')) {
+    for (const x of await cq(SELECT + ' ORDER BY u.name')) {
       const tl = normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue;
       if (tl.slice(5, 7) !== mon) continue;
       out.push({ ...card(x), tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });

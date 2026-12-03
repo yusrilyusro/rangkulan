@@ -48,7 +48,11 @@ async function exec(sql, a = []) {
 }
 const q = async (sql, ...a) => (await exec(sql, a)).rows;
 const q1 = async (sql, ...a) => (await exec(sql, a)).rows[0];
-const run = async (sql, ...a) => { const r = await exec(sql, a); return { changes: r.affectedRows ?? r.rowCount ?? 0, lastInsertRowid: r.rows?.[0]?.id }; };
+/* cache hasil baca singkat (10 dtk) per instance; setiap penulisan mengosongkannya. Mengurangi bolak-balik ke database jarak jauh. */
+const CACHE = new Map();
+const cached = async (key, ttl, fn) => { const c = CACHE.get(key); if (c && Date.now() - c.t < ttl) return c.v; const v = await fn(); CACHE.set(key, { v, t: Date.now() }); return v; };
+const cq = async (sql, ...a) => [...(await cached(sql + JSON.stringify(a), 10000, () => q(sql, ...a)))];
+const run = async (sql, ...a) => { CACHE.clear(); const r = await exec(sql, a); return { changes: r.affectedRows ?? r.rowCount ?? 0, lastInsertRowid: r.rows?.[0]?.id }; };
 
 /* transaksi: semua penulisan diserialkan lewat advisory lock */
 async function tx(fn) {
@@ -103,12 +107,22 @@ const inits = [];
 const onInit = (fn) => inits.push(fn);
 let readyP;
 const ready = () => readyP || (readyP = (async () => {
+  const GUARD = `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_kewenangan_check' AND conrelid='users'::regclass) THEN
+      ALTER TABLE users ADD CONSTRAINT users_kewenangan_check CHECK (role IN ('admin','pengurus','alumni'));
+    END IF;
+  EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
+  if (!pglite) { // Postgres jauh: satu kali bolak-balik, dikunci agar dua instance tidak bentrok
+    const c = await base.connect();
+    try { await c.query('SELECT pg_advisory_lock(7316)'); await c.query(SCHEMA + ';\n' + GUARD); } finally { try { await c.query('SELECT pg_advisory_unlock(7316)'); } catch (_) {} c.release(); }
+  } else {
   for (const st of SCHEMA.split(';').map((x) => x.trim()).filter(Boolean)) await base.query(st);
   await base.query(`DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_kewenangan_check' AND conrelid='users'::regclass) THEN
       ALTER TABLE users ADD CONSTRAINT users_kewenangan_check CHECK (role IN ('admin','pengurus','alumni'));
     END IF;
   EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
+  }
   for (const f of inits) await f();
 })().catch((e) => { readyP = null; throw e; })); // gagal → coba lagi pada permintaan berikutnya (mis. dua instance start bersamaan)
 
@@ -135,8 +149,9 @@ const DEFAULT_SETTINGS = {
   profile_lock: '0',             // 1 = menu lain terkunci sampai profil 100% (kecuali admin)
 };
 async function getSettings() {
+  const rows = await cached('settings', 10000, () => q('SELECT key,value FROM settings'));
   const s = { ...DEFAULT_SETTINGS };
-  for (const r of await q('SELECT key,value FROM settings')) s[r.key] = r.value;
+  for (const r of rows) s[r.key] = r.value;
   return s;
 }
 async function setSetting(k, v) { await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v)); }
@@ -158,4 +173,4 @@ async function seed() {
 }
 onInit(seed);
 
-module.exports = { ready, onInit, q, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR, UPLOAD_DIR };
+module.exports = { ready, onInit, q, cq, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR, UPLOAD_DIR };

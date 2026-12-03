@@ -1,7 +1,6 @@
 'use strict';
 const path = require('path');
-const PDFDocument = require('pdfkit');
-const ExcelJS = require('exceljs');
+let _pdf, _xl; const PDFDocument = function (...a) { return new (_pdf ||= require('pdfkit'))(...a); }; const ExcelJS = { Workbook: function () { return new (_xl ||= require('exceljs')).Workbook(); } };
 const { nowStr, getSettings } = require('./db');
 
 const GREEN = '#132B52', GREEN2 = '#C4B975', GOLD = '#C4B975', TEXT = '#1B2438', MUTED = '#6B7280', BORDER = '#E3E7EE', BG = '#F6F7FA';

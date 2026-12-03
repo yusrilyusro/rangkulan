@@ -1,4 +1,5 @@
 {
+  "regions": ["sin1"],
   "functions": {
     "api/index.js": {
       "includeFiles": "{server/fonts/**,server/data/**,server/assets/**,public/**,node_modules/@electric-sql/pglite/dist/**}",

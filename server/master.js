@@ -1,7 +1,7 @@
 'use strict';
 /* Data master alumni (dari Excel): dipakai untuk mencocokkan email saat pendaftaran dan mengisi profil awal. */
 const fs = require('fs'); const path = require('path');
-const express = require('express'); const multer = require('multer'); const ExcelJS = require('exceljs');
+const express = require('express'); const multer = require('multer'); const ExcelJS = { Workbook: function () { return new (require('exceljs').Workbook)(); } };
 const { q, q1, run, tx, nowStr } = require('./db');
 const { HttpError } = require('./util');
 const REF = require('./ref'); const { OPT } = require('./profile');
