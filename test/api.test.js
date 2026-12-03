@@ -115,12 +115,12 @@ test('profil: validasi format (WhatsApp, tanggal lahir, wilayah, Instagram)', as
 
 test('profil tanpa foto tidak bisa 100%; direktori menyembunyikan kontak sesuai pilihan privasi', async () => {
   const cici = await login('ikb-0003', 'sandi-awal-1');
-  const r = await cici.put('/profile', { draft: true, ...COMPLETE({ identity: { ...COMPLETE().identity, sembunyikan_kontak: true } }) }); assert.equal(r.status, 200);
+  const r = await cici.put('/profile', { draft: true, ...COMPLETE({ identity: { ...COMPLETE().identity, sembunyikan_wa: true, sembunyikan_tiktok: true }, social: { email: 'a@example.com', instagram: '@alumni', tiktok: '@cici' } }) }); assert.equal(r.status, 200);
   const viewer = await login('ani@example.com', 'sandi-awal-1'); const a = await ensureAdmin();
-  const hidden = (await viewer.get('/alumni/IKB-0003')).body; assert.equal(hidden.kontak_disembunyikan, true); assert.deepEqual(hidden.kontak, {});
-  assert.equal((await a.get('/alumni/IKB-0003')).body.kontak.whatsapp, '+6281234567890', 'admin tetap melihat kontak');
-  await cici.put('/profile', { draft: true, ...COMPLETE() });
-  assert.equal((await viewer.get('/alumni/IKB-0003')).body.kontak.whatsapp, '+6281234567890');
+  const hidden = (await viewer.get('/alumni/IKB-0003')).body; assert.equal(hidden.kontak_disembunyikan, true); assert.equal(hidden.kontak.whatsapp, ''); assert.equal(hidden.kontak.tiktok, ''); assert.equal(hidden.kontak.email, 'a@example.com', 'email selalu tampil'); assert.equal(hidden.kontak.instagram, 'alumni', 'Instagram selalu tampil');
+  { const ak = (await a.get('/alumni/IKB-0003')).body.kontak; assert.equal(ak.whatsapp, '+6281234567890', 'admin tetap melihat WhatsApp'); assert.equal(ak.tiktok, 'cici'); }
+  await cici.put('/profile', { draft: true, ...COMPLETE({ social: { email: 'a@example.com', instagram: '@alumni', tiktok: '@cici' } }) });
+  { const k = (await viewer.get('/alumni/IKB-0003')).body.kontak; assert.equal(k.whatsapp, '+6281234567890'); assert.equal(k.tiktok, 'cici'); }
 });
 
 test('direktori: cari, filter angkatan, nomor tidak valid → 404', async () => {

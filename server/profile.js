@@ -167,7 +167,7 @@ function clean(b) {
   const ktp = address(ad.ktp, 'alamat asal'); const same = !!ad.same_as_ktp;
   const dom = same ? (ktp ? { ...ktp } : null) : address(ad.domisili, 'domisili');
   return { full_name: full, email, angkatan: ang, data: {
-    identity: { nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), status_kawin: optEnum(id.status_kawin, OPT.status_kawin, 'Status perkawinan'), sembunyikan_kontak: !!id.sembunyikan_kontak },
+    identity: { nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), status_kawin: optEnum(id.status_kawin, OPT.status_kawin, 'Status perkawinan'), sembunyikan_wa: !!id.sembunyikan_wa, sembunyikan_tiktok: !!id.sembunyikan_tiktok },
     education: education(b.education), jobs: jobs(b.jobs),
     orgs_sma_ada: smaAda, orgs_sma: smaAda === 'tidak' ? [] : orgs(b.orgs_sma, 'organisasi SMA Kebangsaan', 'organisasi SMA Kebangsaan'),
     orgs_ada: orgsAda, orgs: orgsAda === 'tidak' ? [] : orgs(b.orgs), achievements: achievements(b.achievements),

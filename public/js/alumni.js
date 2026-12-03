@@ -14,7 +14,7 @@ async function detail(no) {
       ${d.motivasi ? `<blockquote class="quote">“${esc(d.motivasi)}”</blockquote>` : ''}
       ${d.profil_terisi ? `${list('Pekerjaan', d.pekerjaan)}${list('Pendidikan', d.pendidikan)}${list('Organisasi SMA Kebangsaan', d.organisasi_sma)}${list('Organisasi Lain', d.organisasi)}${list('Pencapaian dan penghargaan', d.pencapaian)}${d.minat.length ? `<div class="dsec"><h4>Minat</h4><div class="chips ro">${d.minat.map((x) => `<span class="chip-r">${esc(x)}</span>`).join('')}</div></div>` : ''}${d.karir_impian ? `<div class="dsec"><h4>Karir impian</h4><p style="margin:0">${esc(d.karir_impian)}</p></div>` : ''}`
         : '<p class="muted">Alumni ini belum melengkapi profilnya.</p>'}
-      <div class="dsec"><h4>Kontak</h4>${d.kontak_disembunyikan ? '<p class="muted small" style="margin:0">Alumni ini menyembunyikan kontaknya.</p>' : contact ? `<div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${contact}</div>` : '<p class="muted small" style="margin:0">Belum ada kontak yang dibagikan.</p>'}</div>`;
+      <div class="dsec"><h4>Kontak</h4>${contact ? `<div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${contact}</div>` : '<p class="muted small" style="margin:0">Belum ada kontak yang dibagikan.</p>'}${d.kontak_disembunyikan ? `<p class="muted small" style="margin:8px 0 0">${[d.wa_disembunyikan && 'WhatsApp', d.tiktok_disembunyikan && 'TikTok'].filter(Boolean).join(' dan ')} disembunyikan oleh alumni ini.</p>` : ''}</div>`;
   } catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 }
 

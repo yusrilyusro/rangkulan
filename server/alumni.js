@@ -72,10 +72,10 @@ module.exports = function alumniRouter() {
   r.get('/alumni/:no', async (req, res) => {
     if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Anggota tidak ditemukan');
     const byId = /^ID\d+$/i.test(req.params.no); const x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan');
-    const d = normData(x.data); const so = d.social; const sembunyi = d.identity.sembunyikan_kontak && req.user.role !== 'admin';
+    const d = normData(x.data); const so = d.social; const adm = req.user.role === 'admin', i = d.identity; const hWa = !adm && !!(i.sembunyikan_wa ?? i.sembunyikan_kontak), hTt = !adm && !!(i.sembunyikan_tiktok ?? i.sembunyikan_kontak);
     res.json({ ...card(x), profil_terisi: !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
-      jurusan_sma: d.identity.jurusan_sma || '', minat: d.interests.hobi, karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: !!sembunyi,
-      kontak: sembunyi ? {} : { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: so.tiktok || '', whatsapp: d.identity.whatsapp || '' } });
+      jurusan_sma: d.identity.jurusan_sma || '', minat: d.interests.hobi, karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: hWa || hTt, wa_disembunyikan: hWa, tiktok_disembunyikan: hTt,
+      kontak: { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
   });
 
   /* Ulang tahun: hanya bulan-tanggal yang dibuka (tahun lahir tidak ditampilkan). ?bulan=1..12 (bawaan: bulan ini) */

@@ -56,7 +56,7 @@ async function seedDemo() {
     const email = `${d.username}@contoh.id`;
     const id = (await run('INSERT INTO users(username,email,name,member_no,angkatan,password_hash,role,active,approval,must_change_password,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', d.username, email, d.name, d.no, d.angkatan, hash, 'alumni', 1, 'Disetujui', 0, nowStr())).lastInsertRowid;
     const place = (x) => ({ prov: x.prov, kab: x.kab, kec: null, kel: null });
-    const data = { identity: { nama_panggilan: d.panggil, jenis_kelamin: d.g, agama: d.agama, tempat_lahir: d.lahir[0], tanggal_lahir: d.lahir[1], whatsapp: d.hp, jurusan_sma: d.sma, status_kawin: d.kawin, sembunyikan_kontak: false },
+    const data = { identity: { nama_panggilan: d.panggil, jenis_kelamin: d.g, agama: d.agama, tempat_lahir: d.lahir[0], tanggal_lahir: d.lahir[1], whatsapp: d.hp, jurusan_sma: d.sma, status_kawin: d.kawin, sembunyikan_wa: false, sembunyikan_tiktok: false },
       education: d.edu.map((e) => ({ fakultas: '', institusi_lain: '', universitas: e.institusi, saat_ini: false, selesai: '', ...e })), jobs: d.jobs, orgs_sma_ada: d.sma_org.length ? 'ya' : 'tidak', orgs_sma: d.sma_org, orgs_ada: d.orgs.length ? 'ya' : 'tidak', orgs: d.orgs, achievements: d.ach,
       address: { ktp: null, same_as_ktp: false, domisili: { ...place(d.dom), kode_pos: '', alamat: '' } }, social: { email, linkedin: '', instagram: d.ig, tiktok: '' }, emergency: {},
       interests: { hobi: d.hobi, hobi_lain: '', karir_impian: d.mimpi, motivasi: d.motivasi } };
