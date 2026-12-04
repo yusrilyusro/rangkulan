@@ -101,7 +101,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Identitas', `<div class="fgrid">${f('Nama Lengkap *', inp('full_name', d.account.name, { max: 100 }), '', 'Tulis nama saja, tanpa gelar.')}${f('Nama Panggilan *', inp('identity.nama_panggilan', val('identity.nama_panggilan'), { max: 50 }))}
     ${f('Gelar Depan', inp('identity.gelar_depan', val('identity.gelar_depan'), { max: 30, ph: 'mis. Dr., Ir., drg.' }))}${f('Gelar Belakang', inp('identity.gelar_belakang', val('identity.gelar_belakang'), { max: 50, ph: 'mis. S.Kom., M.T.' }))}
     ${f('Nomor Anggota', `<input class="in" value="${esc(d.account.member_no || '')}" placeholder="Belum diberikan" disabled>`, '', 'Diberikan oleh administrator.')}${f('Angkatan *', `<select class="in" name="angkatan">${angOpts(d.account.angkatan, 'Pilih angkatan…')}</select>`)}
-    ${f('Jenis Kelamin *', radios('identity.jenis_kelamin', O.jenis_kelamin.map((x) => [x, x]), val('identity.jenis_kelamin')))}${f('Agama *', sel('identity.agama', O.agama, val('identity.agama'), 'Pilih agama…'))}
+    ${f('Jenis Kelamin *', radios('identity.jenis_kelamin', O.jenis_kelamin.map((x) => [x, x]), val('identity.jenis_kelamin')))}${f('Agama *', sel('identity.agama', O.agama, val('identity.agama'), 'Pilih agama…'))}${f('Golongan Darah *', radios('identity.golongan_darah', O.golongan_darah.map((x) => [x, x]), val('identity.golongan_darah')))}
     ${f('Tempat Lahir *', inp('identity.tempat_lahir', val('identity.tempat_lahir'), { ph: 'Kota/kabupaten tempat lahir' }))}${f('Tanggal Lahir *', `<input class="in" type="date" name="identity.tanggal_lahir" value="${esc(val('identity.tanggal_lahir'))}" min="1930-01-01" max="${today()}">`, '', 'Hanya tanggal dan bulan yang tampil untuk anggota lain.')}
     ${f('Nomor WhatsApp *', inp('identity.whatsapp', val('identity.whatsapp'), { type: 'tel', ph: '0812xxxxxxxx', max: 20 }))}${f('Jurusan di SMA *', sel('identity.jurusan_sma', O.jurusan_sma, val('identity.jurusan_sma'), 'Pilih jurusan…'))}${f('Status Perkawinan *', sel('identity.status_kawin', O.status_kawin, val('identity.status_kawin'), 'Pilih status…'))}</div>`)}
   ${sec('Pendidikan Lanjut', `<label class="f">Apakah menempuh atau pernah menempuh pendidikan lanjut setelah SMA (Ikatan Dinas atau Perguruan Tinggi)? <span class="req">*</span></label>${radios('edu_ada', YN, P.edu_ada || (P.education?.length ? 'ya' : ''))}<div id="edu-w" hidden style="margin-top:14px"><div id="edus"></div><button type="button" class="btn ghost sm" id="edu-add" style="margin-top:12px">${icon('plus')} Tambah pendidikan lanjut</button></div>`)}
@@ -109,6 +109,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Riwayat Organisasi SMA Kebangsaan', `<label class="f">Apakah pernah aktif di organisasi di SMA Kebangsaan? <span class="req">*</span></label>${radios('orgs_sma_ada', YN, P.orgs_sma_ada || '')}<div id="sma-w" hidden style="margin-top:14px"><div id="orgs-sma"></div><button type="button" class="btn ghost sm" id="sma-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5); bila ditambahkan, detail dan tahun wajib diisi.</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
+  ${sec('Kontribusi Sosial', `<label class="f">Apakah pernah melakukan kontribusi sosial? <span class="req">*</span></label>${radios('kontribusi_ada', YN, P.kontribusi_ada || (P.kontribusi?.length ? 'ya' : ''))}<div id="kon-w" hidden style="margin-top:14px"><div id="kon"></div><button type="button" class="btn ghost sm" id="kon-add" style="margin-top:12px">${icon('plus')} Tambah kontribusi sosial</button></div>`)}
   ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<h4 style="margin:20px 0 4px">Alamat Domisili</h4><p class="small muted" style="margin:0 0 10px">Isi minimal satu dan tandai satu sebagai "saat ini". Tambahkan alamat sebelumnya bila perlu.</p><div id="doms"></div><button type="button" class="btn ghost sm" id="dom-add" style="margin-top:12px">${icon('plus')} Tambah alamat</button>`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak *', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan *', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp *', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
@@ -137,20 +138,20 @@ export default async function (el, { tab } = {}) {
   el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { const k = b.dataset.del; if (!(await confirmBox({ title: 'Hapus foto', message: 'Hapus foto ini?', confirmText: 'Hapus', danger: true }))) return; await api(purl(k).slice(4), { method: 'DELETE' }); PH[k] = null; if (own && k === 'photo') state.photo = null; drawPhoto(); }; });
 
   /* daftar berulang */
-  const EDU = repeater(form.querySelector('#edus'), form.querySelector('#edu-add'), P.education || [], { max: 6,
+  const EDU = repeater(form.querySelector('#edus'), form.querySelector('#edu-add'), P.education || [], { max: 5,
     html: (it) => `<div class="fgrid">${f('Kategori *', sel('', O.kategori, it.kategori, 'Pilih…', 'kategori'))}${f('Jenjang *', sel('', O.jenjang, it.jenjang, 'Pilih…', 'jenjang'))}${f('Institusi *', `<select class="in" data-f="institusi">${instOpts(it.kategori, it.institusi)}</select>`)}<div data-lainw ${it.institusi === 'Lainnya' ? '' : 'hidden'}>${f('Nama Institusi *', inp('', it.institusi_lain || '', { d: 'institusi_lain', max: 120 }))}</div>${f('Fakultas *', inp('', it.fakultas || '', { d: 'fakultas', max: 100 }))}${f('Jurusan / Program Studi *', inp('', it.jurusan || '', { d: 'jurusan', max: 100 }))}${period(it, 'saat_ini', 'Masih menempuh pendidikan')}</div>`,
     read: (r) => ({ kategori: rv(r, 'kategori'), jenjang: rv(r, 'jenjang'), institusi: rv(r, 'institusi'), institusi_lain: rv(r, 'institusi_lain'), fakultas: rv(r, 'fakultas'), jurusan: rv(r, 'jurusan'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), saat_ini: rc(r, 'saat_ini') }),
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => { wirePeriod(r, 'saat_ini'); const kat = r.querySelector('[data-f=kategori]'), ins = r.querySelector('[data-f=institusi]'), lw = r.querySelector('[data-lainw]');
       kat.addEventListener('change', () => { ins.innerHTML = instOpts(kat.value, ''); lw.hidden = true; }); ins.addEventListener('change', () => { lw.hidden = ins.value !== 'Lainnya'; }); }) });
-  const JOBS = repeater(form.querySelector('#jobs'), form.querySelector('#job-add'), P.jobs || [], { max: 6,
+  const JOBS = repeater(form.querySelector('#jobs'), form.querySelector('#job-add'), P.jobs || [], { max: 5,
     html: (it) => `<div class="fgrid">${f('Kategori Pekerjaan *', sel('', O.kategori_kerja, it.kategori, 'Pilih…', 'kategori'))}${f('Jabatan *', inp('', it.jabatan || '', { d: 'jabatan', max: 100 }))}${f('Perusahaan / Instansi *', inp('', it.perusahaan || '', { d: 'perusahaan', max: 150 }))}${f('Tipe *', sel('', O.tipe_kerja, it.tipe, 'Pilih…', 'tipe'))}${period(it, 'masih', 'Masih bekerja di sini')}</div>${addrHtml('job', 'Lokasi kerja', it, { depth: 2, detail: false })}`,
     read: (r) => ({ kategori: rv(r, 'kategori'), jabatan: rv(r, 'jabatan'), perusahaan: rv(r, 'perusahaan'), tipe: rv(r, 'tipe'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih'), ...getAddr(r.querySelector('[data-addr]')) }),
     after: (b, list) => b.querySelectorAll('[data-row]').forEach((r, i) => { wirePeriod(r, 'masih'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]); }) });
-  const ORGS = repeater(form.querySelector('#orgs'), form.querySelector('#org-add'), P.orgs || [], { max: 6,
+  const ORGS = repeater(form.querySelector('#orgs'), form.querySelector('#org-add'), P.orgs || [], { max: 5,
     html: (it) => `<div class="fgrid">${f('Nama Organisasi *', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi *', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, 'masih', 'Masih aktif')}</div>`,
     read: (r) => ({ nama: rv(r, 'nama'), posisi: rv(r, 'posisi'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih') }),
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'masih')) });
-  const SMA = repeater(form.querySelector('#orgs-sma'), form.querySelector('#sma-add'), P.orgs_sma || [], { max: 6,
+  const SMA = repeater(form.querySelector('#orgs-sma'), form.querySelector('#sma-add'), P.orgs_sma || [], { max: 5,
     html: (it) => `<div class="fgrid">${f('Nama Organisasi *', inp('', it.nama || '', { d: 'nama', max: 150 }))}${f('Posisi *', inp('', it.posisi || '', { d: 'posisi', max: 100 }))}${period(it, null)}</div>`,
     read: (r) => ({ nama: rv(r, 'nama'), posisi: rv(r, 'posisi'), mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), masih: rc(r, 'masih') }),
     after: (b) => b.querySelectorAll('[data-row]').forEach((r) => wirePeriod(r, 'masih')) });
@@ -158,9 +159,13 @@ export default async function (el, { tab } = {}) {
     html: (it) => `<div class="fgrid">${f('Detail pencapaian / penghargaan *', inp('', it.detail || '', { d: 'detail', max: 200 }), 'full')}${f('Tahun *', inp('', it.tahun || '', { d: 'tahun', max: 4, mode: 'numeric', ph: 'mis. 2020' }))}</div>`,
     read: (r) => ({ detail: rv(r, 'detail'), tahun: rv(r, 'tahun') }) });
 
+  const KON = repeater(form.querySelector('#kon'), form.querySelector('#kon-add'), P.kontribusi || [], { max: 5,
+    html: (it) => `<div class="fgrid">${f('Deskripsi singkat *', inp('', it.deskripsi || '', { d: 'deskripsi', max: 150 }), 'full')}${f('Keterangan *', `<textarea class="in" data-f="keterangan" maxlength="500">${esc(it.keterangan || '')}</textarea>`, 'full')}${f('Tahun *', inp('', it.tahun || '', { d: 'tahun', max: 4, mode: 'numeric', ph: 'mis. 2020' }))}</div>`,
+    read: (r) => ({ deskripsi: rv(r, 'deskripsi'), keterangan: rv(r, 'keterangan'), tahun: rv(r, 'tahun') }) });
+
   /* alamat: daftar domisili (minimal satu "saat ini") dan alamat asal (opsional) */
   const A = P.address || {}, legacy = A.same_as_ktp ? A.ktp : A.domisili;
-  const DOM = repeater(form.querySelector('#doms'), form.querySelector('#dom-add'), A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : [{ saat_ini: true }]), { max: 6,
+  const DOM = repeater(form.querySelector('#doms'), form.querySelector('#dom-add'), A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : [{ saat_ini: true }]), { max: 5,
     html: (it) => `<div class="fgrid">${period(it, 'saat_ini', 'Tinggal di sini saat ini')}</div>${addrHtml('dom', 'Alamat domisili', it, { req: true, all: true })}`,
     read: (r) => ({ mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), saat_ini: rc(r, 'saat_ini'), ...getAddr(r.querySelector('[data-addr]')) }),
     after: (b, list) => { const rows = [...b.querySelectorAll('[data-row]')]; rows.forEach((r, i) => { wirePeriod(r, 'saat_ini'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]);
@@ -169,7 +174,7 @@ export default async function (el, { tab } = {}) {
 
   /* tampilkan/sembunyikan bagian bersyarat */
   const yn = (name, wrap) => { const sync = () => { form.querySelector(wrap).hidden = form.querySelector(`[name=${name}]:checked`)?.value !== 'ya'; }; form.querySelectorAll(`[name=${name}]`).forEach((r) => r.addEventListener('change', sync)); sync(); };
-  yn('edu_ada', '#edu-w'); yn('jobs_ada', '#job-w'); yn('orgs_sma_ada', '#sma-w'); yn('orgs_ada', '#org-w');
+  yn('edu_ada', '#edu-w'); yn('jobs_ada', '#job-w'); yn('kontribusi_ada', '#kon-w'); yn('orgs_sma_ada', '#sma-w'); yn('orgs_ada', '#org-w');
   const minat = form.querySelector('#minat'); minat.addEventListener('change', () => { form.querySelector('#minat-lain').hidden = !minat.querySelector('[value=Lainnya]').checked; });
   const hobi = form.querySelector('#hobi'); hobi.addEventListener('change', () => { form.querySelector('#hobi-lain').hidden = !hobi.querySelector('[value=Lainnya]').checked; });
 
@@ -180,7 +185,7 @@ export default async function (el, { tab } = {}) {
       if ((x.type === 'radio' && !x.checked) || x.disabled) return; const v = x.type === 'checkbox' ? x.checked : x.value.trim(); const path = x.name.split('.'); let o = b; path.slice(0, -1).forEach((k) => { o = o[k] = o[k] || {}; }); o[path.at(-1)] = v;
     });
     b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value); b.interests.minat = [...minat.querySelectorAll('input:checked')].map((x) => x.value);
-    b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get();
+    b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get(); b.kontribusi = KON.get();
     b.address = { ktp: getAddr(ktp), domisili_list: DOM.get() };
     return b;
   }
