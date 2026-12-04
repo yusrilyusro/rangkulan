@@ -134,13 +134,21 @@ export function pekerjaan(box) {
 }
 
 export function ringkasan(box) {
+  const P = { hobi: 0, minat: 0 };
   mkSection(box, '', async function load(a) {
     const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
     const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
-    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic) => { const mx = Math.max(1, ...items.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
+    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic, all = items) => { const mx = Math.max(1, ...all.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
     box.innerHTML = `<div style="margin-bottom:12px"><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div>
       <section class="card" style="margin-bottom:16px"><h3>Jenis Kelamin</h3><div class="gb-l"><span>Laki-Laki · <b>${L}</b></span><span><b>${P}</b> · Perempuan</span></div><div class="gb"><div class="gb-a" style="width:${(L / T) * 100}%">${L ? pl + '%' : ''}</div><div class="gb-b" style="width:${(P / T) * 100}%">${P ? 100 - pl + '%' : ''}</div></div></section>
-      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Hobi</h3>${list(S('hobi'), (l) => HM[l] || HM.Lainnya)}</section></div>
-      <section class="card" style="margin-top:16px"><h3>Minat</h3>${list(S('minat'), (l) => HM[l] || HM.Lainnya)}</section>`;
+      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Hobi</h3><div data-pb="hobi"></div></section></div>
+      <section class="card" style="margin-top:16px"><h3>Minat</h3><div data-pb="minat"></div></section>`;
+    /* hobi dan minat: 5 baris per halaman */
+    const draw = (k) => {
+      const items = S(k), pages = Math.max(1, Math.ceil(items.length / 5)); P[k] = Math.min(P[k], pages - 1); const el = box.querySelector(`[data-pb="${k}"]`);
+      el.innerHTML = list(items.slice(P[k] * 5, P[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${P[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${P[k] + 1}/${pages}</span><button data-d="1" ${P[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
+      el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { P[k] += +b.dataset.d; draw(k); } };
+    };
+    draw('hobi'); draw('minat');
   })('');
 }
