@@ -146,6 +146,7 @@ function normData(raw) {
   let d = {}; try { d = raw ? JSON.parse(raw) : {}; } catch (_) { d = {}; }
   const it = d.interests || {};
   return { identity: d.identity || {}, education: Array.isArray(d.education) ? d.education : [],
+    edu_ada: d.edu_ada || (Array.isArray(d.education) && d.education.length ? 'ya' : ''), jobs_ada: d.jobs_ada || (Array.isArray(d.jobs) && d.jobs.length ? 'ya' : ''),
     jobs: Array.isArray(d.jobs) ? d.jobs : [], orgs_ada: d.orgs_ada || (Array.isArray(d.orgs) && d.orgs.length ? 'ya' : ''), orgs: Array.isArray(d.orgs) ? d.orgs : [],
     orgs_sma_ada: d.orgs_sma_ada || (Array.isArray(d.orgs_sma) && d.orgs_sma.length ? 'ya' : ''), orgs_sma: Array.isArray(d.orgs_sma) ? d.orgs_sma : [],
     achievements: Array.isArray(d.achievements) ? d.achievements : [], address: d.address || {}, social: d.social || {}, emergency: d.emergency || {},
@@ -156,17 +157,23 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   const c = []; const need = (ok, l) => c.push([l, !!(Array.isArray(ok) ? ok.length : ok)]);
   const i = d.identity;
   need(hasPhoto, 'Pas foto'); need(hasPhoto2, 'Foto seremoni (full body)');
-  need(name, 'Nama lengkap'); need(angkatan, 'Angkatan'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.status_kawin, 'Status perkawinan'); need(i.whatsapp, 'Nomor WhatsApp'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.jurusan_sma, 'Jurusan di SMA');
-  d.education.forEach((e, k) => { const x = (l) => `Pendidikan lanjut ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
-  const kt = d.address?.ktp || {}; need(kt.prov, 'Alamat asal/KTP: Provinsi'); need(kt.kab, 'Alamat asal/KTP: Kota/Kabupaten'); need(kt.kec, 'Alamat asal/KTP: Kecamatan'); need(kt.kel, 'Alamat asal/KTP: Kelurahan'); need(kt.alamat, 'Alamat asal/KTP: Alamat lengkap');
+  need(name, 'Nama lengkap'); need(angkatan, 'Angkatan'); need(i.nama_panggilan, 'Nama panggilan'); need(i.agama, 'Agama'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.status_kawin, 'Status perkawinan'); need(i.whatsapp, 'Nomor WhatsApp'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.jurusan_sma, 'Jurusan di SMA');
+  need(d.edu_ada, 'Pendidikan lanjut: pilih Ya atau Tidak');
+  if (d.edu_ada === 'ya') need(d.education.length, 'Pendidikan lanjut: isi minimal satu');
+  if (d.edu_ada === 'ya') d.education.forEach((e, k) => { const x = (l) => `Pendidikan lanjut ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.fakultas, x('Fakultas')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
+  need(d.jobs_ada, 'Pekerjaan: pilih Ya atau Tidak');
+  if (d.jobs_ada === 'ya') { need(d.jobs.length, 'Pekerjaan: isi minimal satu'); d.jobs.forEach((j, k) => { const x = (l) => `Pekerjaan ${k + 1}: ${l}`; need(j.kategori, x('Kategori pekerjaan')); need(j.jabatan, x('Jabatan')); need(j.perusahaan, x('Perusahaan/instansi')); need(j.tipe, x('Tipe')); need(j.mulai, x('Bulan mulai')); if (!j.masih) need(j.selesai, x('Bulan selesai')); }); }
+  d.achievements.forEach((a, k) => { const x = (l) => `Pencapaian ${k + 1}: ${l}`; need(a.detail, x('Detail')); need(a.tahun, x('Tahun')); });
+  const kt = d.address?.ktp || {}; need(kt.kode_pos, 'Alamat asal/KTP: Kode pos'); need(kt.prov, 'Alamat asal/KTP: Provinsi'); need(kt.kab, 'Alamat asal/KTP: Kota/Kabupaten'); need(kt.kec, 'Alamat asal/KTP: Kecamatan'); need(kt.kel, 'Alamat asal/KTP: Kelurahan'); need(kt.alamat, 'Alamat asal/KTP: Alamat lengkap');
   const doms = domList(d.address); need(doms.length, 'Domisili: isi minimal satu alamat'); need(doms.some((x) => x.saat_ini), 'Domisili: tandai satu alamat sebagai "saat ini"');
-  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); });
+  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); need(x.kec, y('Kecamatan')); need(x.kel, y('Kelurahan')); need(x.kode_pos, y('Kode pos')); need(x.alamat, y('Alamat lengkap')); need(x.mulai, y('Bulan mulai')); if (!x.saat_ini) need(x.selesai, y('Bulan selesai')); });
+  need(d.emergency.nama, 'Kontak darurat: Nama'); need(d.emergency.hubungan, 'Kontak darurat: Hubungan'); need(d.emergency.whatsapp, 'Kontak darurat: Nomor WhatsApp');
   need(d.social.email, 'Email'); need(d.social.instagram, 'Instagram');
-  need(d.interests.hobi, 'Hobi'); if (d.interests.hobi.includes('Lainnya')) need(d.interests.hobi_lain, 'Hobi lainnya'); need(d.interests.motivasi, 'Kalimat motivasi');
+  need(d.interests.hobi, 'Hobi'); if (d.interests.hobi.includes('Lainnya')) need(d.interests.hobi_lain, 'Hobi lainnya'); need(d.interests.minat, 'Minat'); if (d.interests.minat.includes('Lainnya')) need(d.interests.minat_lain, 'Minat lainnya'); need(d.interests.karir_impian, 'Karir impian'); need(d.interests.motivasi, 'Kalimat motivasi');
   need(d.orgs_sma_ada, 'Riwayat organisasi SMA Kebangsaan: pilih Ya atau Tidak');
-  if (d.orgs_sma_ada === 'ya') { need(d.orgs_sma.length, 'Riwayat organisasi SMA Kebangsaan: isi minimal satu'); d.orgs_sma.forEach((o, k) => { const x = (l) => `Organisasi SMA Kebangsaan ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); need(o.mulai, x('Bulan mulai')); }); }
+  if (d.orgs_sma_ada === 'ya') { need(d.orgs_sma.length, 'Riwayat organisasi SMA Kebangsaan: isi minimal satu'); d.orgs_sma.forEach((o, k) => { const x = (l) => `Organisasi SMA Kebangsaan ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); need(o.mulai, x('Bulan mulai')); need(o.selesai, x('Bulan selesai')); }); }
   need(d.orgs_ada, 'Organisasi lain: pilih Ya atau Tidak');
-  if (d.orgs_ada === 'ya') { need(d.orgs.length, 'Organisasi lain: isi minimal satu'); d.orgs.forEach((o, k) => { const x = (l) => `Organisasi lain ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); need(o.mulai, x('Bulan mulai')); }); }
+  if (d.orgs_ada === 'ya') { need(d.orgs.length, 'Organisasi lain: isi minimal satu'); d.orgs.forEach((o, k) => { const x = (l) => `Organisasi lain ${k + 1}: ${l}`; need(o.nama, x('Nama organisasi')); need(o.posisi, x('Posisi')); need(o.mulai, x('Bulan mulai')); if (!o.masih) need(o.selesai, x('Bulan selesai')); }); }
   return c;
 }
 const missing = (...a) => checks(...a).filter(([, ok]) => !ok).map(([l]) => l);
@@ -176,6 +183,8 @@ function clean(b) {
   const id = b.identity || {}, ad = b.address || {}, so = b.social || {}, em = b.emergency || {}, it = b.interests || {};
   const smaAda = optEnum(b.orgs_sma_ada, ['ya', 'tidak'], 'Organisasi SMA Kebangsaan') || (Array.isArray(b.orgs_sma) && b.orgs_sma.length ? 'ya' : '');
   const ang = b.angkatan === undefined || b.angkatan === '' || b.angkatan === null ? null : Number(b.angkatan); if (ang !== null && (!Number.isInteger(ang) || ang < 1 || ang > REF.ANGKATAN.length)) throw bad('Angkatan tidak valid');
+  const eduAda = optEnum(b.edu_ada, ['ya', 'tidak'], 'Pendidikan lanjut') || (Array.isArray(b.education) && b.education.length ? 'ya' : '');
+  const jobsAda = optEnum(b.jobs_ada, ['ya', 'tidak'], 'Pekerjaan') || (Array.isArray(b.jobs) && b.jobs.length ? 'ya' : '');
   const orgsAda = optEnum(b.orgs_ada, ['ya', 'tidak'], 'Organisasi lain') || (Array.isArray(b.orgs) && b.orgs.length ? 'ya' : '');
   const full = str(b.full_name, 100); if (full && full.length < 2) throw bad('Nama lengkap terlalu pendek');
   const hobi = Array.isArray(it.hobi) ? [...new Set(it.hobi.map((x) => str(x, 60)))] : []; for (const h of hobi) if (!OPT.hobi.includes(h)) throw bad('Pilihan hobi tidak valid');
@@ -185,7 +194,7 @@ function clean(b) {
   const dom = domisili(Array.isArray(ad.domisili_list) ? ad.domisili_list : ad.domisili && typeof ad.domisili === 'object' ? [{ ...ad.domisili, saat_ini: true }] : []);
   return { full_name: full, email, angkatan: ang, data: {
     identity: { gelar_depan: str(id.gelar_depan, 30), gelar_belakang: str(id.gelar_belakang, 50), nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), status_kawin: optEnum(id.status_kawin, OPT.status_kawin, 'Status perkawinan'), sembunyikan_wa: !!id.sembunyikan_wa, sembunyikan_tiktok: !!id.sembunyikan_tiktok },
-    education: education(b.education), jobs: jobs(b.jobs),
+    edu_ada: eduAda, education: eduAda === 'tidak' ? [] : education(b.education), jobs_ada: jobsAda, jobs: jobsAda === 'tidak' ? [] : jobs(b.jobs),
     orgs_sma_ada: smaAda, orgs_sma: smaAda === 'tidak' ? [] : orgs(b.orgs_sma, 'organisasi SMA Kebangsaan', 'organisasi SMA Kebangsaan'),
     orgs_ada: orgsAda, orgs: orgsAda === 'tidak' ? [] : orgs(b.orgs), achievements: achievements(b.achievements),
     address: { ktp, domisili_list: dom },
