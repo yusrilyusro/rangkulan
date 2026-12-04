@@ -3,6 +3,8 @@
 const express = require('express');
 const { q, q1, run, audit, nowStr, todayStr } = require('./db');
 const { HttpError } = require('./util');
+const { normData } = require('./profile');
+const JENIS = ['reuni', 'rapat', 'olahraga'];
 
 module.exports = function berandaRouter({ ADMIN } = {}) {
   const r = express.Router();
@@ -47,9 +49,9 @@ module.exports = function berandaRouter({ ADMIN } = {}) {
     const m = /^\d{4}-\d{2}$/.test(req.query.bulan || '') ? req.query.bulan : null;
     res.json({ rows: await (m ? q("SELECT * FROM kegiatan WHERE substr(tanggal,1,7)=? ORDER BY tanggal,jam", m) : q('SELECT * FROM kegiatan ORDER BY tanggal DESC, jam LIMIT 200')) });
   });
-  const kb = (b) => { const tanggal = String(b.tanggal || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) throw new HttpError(400, 'Tanggal tidak valid'); const jam = String(b.jam || '').trim(); if (jam && !/^\d{2}:\d{2}$/.test(jam)) throw new HttpError(400, 'Jam tidak valid'); return { judul: txt(b.judul, 120, 'Judul', true), tanggal, jam, tempat: txt(b.tempat, 120, 'Tempat'), keterangan: txt(b.keterangan, 1000, 'Keterangan') }; };
-  r.post('/kegiatan', ADMIN, async (req, res) => { const d = kb(req.body || {}); const x = await q1('INSERT INTO kegiatan(judul,tanggal,jam,tempat,keterangan) VALUES(?,?,?,?,?)', d.judul, d.tanggal, d.jam, d.tempat, d.keterangan); await audit(req.user, 'BUAT', 'kegiatan', d.judul, null, req.ip); res.status(201).json({ id: x?.id }); });
-  r.put('/kegiatan/:id', ADMIN, async (req, res) => { const d = kb(req.body || {}); await run('UPDATE kegiatan SET judul=?,tanggal=?,jam=?,tempat=?,keterangan=? WHERE id=?', d.judul, d.tanggal, d.jam, d.tempat, d.keterangan, Number(req.params.id)); await audit(req.user, 'UBAH', 'kegiatan', d.judul, null, req.ip); res.json({ ok: true }); });
+  const kb = (b) => { const tanggal = String(b.tanggal || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) throw new HttpError(400, 'Tanggal tidak valid'); const jam = String(b.jam || '').trim(); if (jam && !/^\d{2}:\d{2}$/.test(jam)) throw new HttpError(400, 'Jam tidak valid'); const jenis = JENIS.includes(b.jenis) ? b.jenis : 'reuni'; return { jenis, judul: txt(b.judul, 120, 'Judul', true), tanggal, jam, tempat: txt(b.tempat, 120, 'Tempat'), keterangan: txt(b.keterangan, 1000, 'Keterangan') }; };
+  r.post('/kegiatan', ADMIN, async (req, res) => { const d = kb(req.body || {}); const x = await q1('INSERT INTO kegiatan(judul,tanggal,jam,tempat,keterangan,jenis) VALUES(?,?,?,?,?,?)', d.judul, d.tanggal, d.jam, d.tempat, d.keterangan, d.jenis); await audit(req.user, 'BUAT', 'kegiatan', d.judul, null, req.ip); res.status(201).json({ id: x?.id }); });
+  r.put('/kegiatan/:id', ADMIN, async (req, res) => { const d = kb(req.body || {}); await run('UPDATE kegiatan SET judul=?,tanggal=?,jam=?,tempat=?,keterangan=?,jenis=? WHERE id=?', d.judul, d.tanggal, d.jam, d.tempat, d.keterangan, d.jenis, Number(req.params.id)); await audit(req.user, 'UBAH', 'kegiatan', d.judul, null, req.ip); res.json({ ok: true }); });
   r.delete('/kegiatan/:id', ADMIN, async (req, res) => { await run('DELETE FROM kegiatan WHERE id=?', Number(req.params.id)); await audit(req.user, 'HAPUS', 'kegiatan', req.params.id, null, req.ip); res.json({ ok: true }); });
 
   /* Rayakan: satu ucapan per orang per ulang tahun per tahun; hanya jumlahnya yang terlihat */
@@ -57,6 +59,8 @@ module.exports = function berandaRouter({ ADMIN } = {}) {
     const id = Number(req.body?.id); if (!id) throw new HttpError(400, 'Anggota tidak valid');
     if (id === req.user.id) throw new HttpError(400, 'Anda tidak dapat merayakan ulang tahun sendiri');
     if (!(await q1('SELECT 1 x FROM users WHERE id=? AND active=1', id))) throw new HttpError(404, 'Anggota tidak ditemukan');
+    const pf = await q1('SELECT data FROM user_profiles WHERE user_id=?', id); const tl = pf ? normData(pf.data).identity.tanggal_lahir : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '') || tl.slice(5) !== todayStr().slice(5)) throw new HttpError(400, 'Ucapan hanya dapat diberikan pada hari ulang tahunnya');
     await run('INSERT OR IGNORE INTO perayaan(user_id,tahun,dari_id) VALUES(?,?,?)', id, Number(todayStr().slice(0, 4)), req.user.id);
     res.json({ jumlah: Number((await q1('SELECT COUNT(*) c FROM perayaan WHERE user_id=? AND tahun=?', id, Number(todayStr().slice(0, 4)))).c) });
   });

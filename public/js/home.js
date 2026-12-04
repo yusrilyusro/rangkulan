@@ -2,8 +2,13 @@ import { state, api, esc, icon, avatar, angLabel, modal, toast, busy, confirmBox
 
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-const CAKE = '<svg class="cal-i cake" viewBox="0 0 24 24" aria-label="Ulang tahun"><path d="M12 3c.9 1 .9 1.8 0 2.6-.9-.8-.9-1.6 0-2.6z" fill="#E8A33D"/><rect x="11.2" y="5.4" width="1.6" height="3" fill="#8A6D3B"/><rect x="5" y="9" width="14" height="4" rx="1.5" fill="#D71920"/><path d="M5 13h14v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19z" fill="#F4C7C3"/><path d="M5 15.2c1.5 1.2 2.5 1.2 3.5 0s2-1.2 3.5 0 2.5 1.2 3.5 0 2-1.2 3.5 0" stroke="#D71920" stroke-width="1.2" fill="none"/></svg>';
-const STAR = '<svg class="cal-i star" viewBox="0 0 24 24" aria-label="Kegiatan Ikasbangsa"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>';
+const CAKE = '<svg class="cal-i cake" viewBox="0 0 24 24" aria-label="Ulang tahun"><path d="M12 3c.9 1 .9 1.8 0 2.6-.9-.8-.9-1.6 0-2.6z" fill="#F5A623"/><rect x="11.2" y="5.4" width="1.6" height="3" fill="#B06A8A"/><rect x="5" y="9" width="14" height="4" rx="1.5" fill="#EC6FA7"/><path d="M5 13h14v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19z" fill="#FBD0E3"/><path d="M5 15.2c1.5 1.2 2.5 1.2 3.5 0s2-1.2 3.5 0 2.5 1.2 3.5 0 2-1.2 3.5 0" stroke="#EC6FA7" stroke-width="1.2" fill="none"/></svg>';
+const KI = {
+  reuni: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Reuni Akbar"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>',
+  rapat: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Rapat dan diskusi"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4.5V4.5L7 9H4a1 1 0 0 0-1 1z" fill="#2F6FD0"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" stroke="#2F6FD0" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
+  olahraga: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Kegiatan olahraga"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#2E9E5B" stroke-width="1.6"/><path d="M12 7.5l3.8 2.8-1.5 4.4h-4.6l-1.5-4.4z" fill="#2E9E5B"/><path d="M12 7.5V2.8M15.8 10.3l4.5-1.4M14.3 14.7l2.8 3.8M9.7 14.7l-2.8 3.8M8.2 10.3L3.7 8.9" stroke="#2E9E5B" stroke-width="1.4"/></svg>',
+};
+const KN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 const pad = (n) => String(n).padStart(2, '0');
 
 const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -47,26 +52,28 @@ async function kalender(box) {
     const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate(); let cells = '';
     for (let i = 0; i < first; i++) cells += '<div class="cal-c off"></div>';
     for (let d = 1; d <= days; d++) { const key = `${y}-${pad(m)}-${pad(d)}`;
-      cells += `<button class="cal-c ${key === todayKey ? 'today' : ''} ${d === sel ? 'sel' : ''}" data-d="${d}" aria-label="${d} ${BLN[m - 1]}"><span class="cal-n">${d}</span><span class="cal-ic">${ulBy[d] ? CAKE : ''}${kgBy[d] ? STAR : ''}</span></button>`; }
+      cells += `<button class="cal-c ${key === todayKey ? 'today' : ''} ${d === sel ? 'sel' : ''}" data-d="${d}" aria-label="${d} ${BLN[m - 1]}"><span class="cal-n">${d}</span><span class="cal-ic">${ulBy[d] ? CAKE : ''}${[...new Set((kgBy[d] || []).map((k) => k.jenis || 'reuni'))].map((k) => KI[k] || KI.reuni).join('')}</span></button>`; }
     box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('calendar')} Kalender</h3></div>
       <div class="cal-nav"><button class="cal-b" id="cp" aria-label="Bulan sebelumnya">‹</button><b>${BLN[m - 1]} ${y}</b><span><button class="cal-b txt" id="ct">Hari ini</button><button class="cal-b" id="cn" aria-label="Bulan berikutnya">›</button></span></div>
       <div class="cal-g">${HARI.map((h) => `<div class="cal-h">${h}</div>`).join('')}${cells}</div>
-      <div class="cal-lg small muted"><span>${CAKE} Ulang tahun</span><span>${STAR} Kegiatan Ikasbangsa</span></div><div id="cal-dt"></div></div>`;
+      <div class="cal-lg small muted"><span>${CAKE} Ulang tahun</span>${Object.keys(KI).map((k) => `<span>${KI[k]} ${KN[k]}</span>`).join('')}</div><div id="cal-dt"></div></div>`;
     box.querySelector('#cp').onclick = () => { m--; if (m < 1) { m = 12; y--; } sel = 1; draw(); };
     box.querySelector('#cn').onclick = () => { m++; if (m > 12) { m = 1; y++; } sel = 1; draw(); };
     box.querySelector('#ct').onclick = () => { y = now.getFullYear(); m = now.getMonth() + 1; sel = now.getDate(); draw(); };
     box.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { sel = Number(b.dataset.d); box.querySelectorAll('.cal-c.sel').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); hari(); }; });
     const hari = () => { const lahir = ulBy[sel] || [], giat = kgBy[sel] || [];
-      const body = `${giat.map((k) => `<div class="cal-r">${STAR}<div><b>${esc(k.judul)}</b><div class="small muted">${esc([k.jam, k.tempat].filter(Boolean).join(' · ') || 'Waktu dan tempat menyusul')}</div>${k.keterangan ? `<div class="small">${esc(k.keterangan)}</div>` : ''}</div></div>`).join('')}
-        ${lahir.map((r) => `<div class="cal-r">${avatar(r.photo, r.name, 'sm')}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="small muted">${esc(angLabel(r.angkatan))} · berulang tahun${r.perayaan ? ` · <span data-n="${r.id}">${r.perayaan}</span> alumni merayakan` : ` <span data-n="${r.id}"></span>`}</div></div>${r.diri ? '<span class="badge b-gray">Anda</span>' : `<button class="btn sm" data-ry="${r.id}" ${r.sudah ? 'disabled' : ''}>${r.sudah ? 'Dirayakan' : 'Rayakan'}</button>`}</div>`).join('')}`;
-      const dt = box.querySelector('#cal-dt'); dt.innerHTML = `<h4 class="cal-t">${HR[new Date(y, m - 1, sel).getDay()]}, ${sel} ${BLN[m - 1]} ${y}</h4>${body.trim() ? body : '<p class="muted small" style="margin:8px 0 0">Tidak ada ulang tahun atau kegiatan pada tanggal ini.</p>'}`; dt.style.position = 'relative';
-      dt.querySelectorAll('[data-ry]').forEach((b) => { b.onclick = () => busy(b, async () => { try { const r = await api('/rayakan', { method: 'POST', body: { id: Number(b.dataset.ry) } }); const o = lahir.find((x) => String(x.id) === b.dataset.ry); o.sudah = true; o.perayaan = r.jumlah; b.textContent = 'Dirayakan'; b.disabled = true; const n = dt.querySelector(`[data-n="${b.dataset.ry}"]`); if (n) { n.textContent = r.jumlah; n.parentElement.innerHTML = `${esc(angLabel(o.angkatan))} · berulang tahun · <span>${r.jumlah}</span> alumni merayakan`; } confetti(dt); } catch (er) { toast(er.message, 'error'); } }); }); };
+      const hariH = `${pad(m)}-${pad(sel)}` === todayKey.slice(5);
+      const like = (r) => { const aksi = hariH && !r.diri; const c = `<span class="ry-c" data-n="${r.id}">${r.perayaan || 0}</span>`; return aksi ? `<button class="ry ${r.sudah ? 'on' : ''}" data-ry="${r.id}" ${r.sudah ? 'disabled' : ''} aria-label="Rayakan">${CAKE}${c}<span class="ry-t">${r.sudah ? 'Dirayakan' : 'Rayakan'}</span></button>` : `<span class="ry static" title="Alumni yang merayakan">${CAKE}${c}</span>`; };
+      const body = `${giat.map((k) => `<div class="cal-r">${KI[k.jenis] || KI.reuni}<div><b>${esc(k.judul)}</b><div class="small muted">${esc([KN[k.jenis] || KN.reuni, k.jam, k.tempat].filter(Boolean).join(' · '))}</div>${k.keterangan ? `<div class="small">${esc(k.keterangan)}</div>` : ''}</div></div>`).join('')}
+        ${lahir.map((r) => `<div class="cal-r">${avatar(r.photo, r.name, 'sm')}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="small muted">${esc(angLabel(r.angkatan))} · berulang tahun${r.diri ? ' (Anda)' : ''}</div></div>${like(r)}</div>`).join('')}`;
+      const dt = box.querySelector('#cal-dt'); dt.innerHTML = body.trim() ? `<h4 class="cal-t">${HR[new Date(y, m - 1, sel).getDay()]}, ${sel} ${BLN[m - 1]} ${y}</h4>${body}` : '';
+      dt.querySelectorAll('[data-ry]').forEach((b) => { b.onclick = () => busy(b, async () => { try { const r = await api('/rayakan', { method: 'POST', body: { id: Number(b.dataset.ry) } }); const o = lahir.find((x) => String(x.id) === b.dataset.ry); o.sudah = true; o.perayaan = r.jumlah; b.classList.add('on'); b.disabled = true; b.querySelector('.ry-c').textContent = r.jumlah; b.querySelector('.ry-t').textContent = 'Dirayakan'; confetti(box.firstElementChild); } catch (er) { toast(er.message, 'error'); } }); }); };
     hari();
   };
   draw();
 }
 function confetti(host) {
-  const c = document.createElement('div'); c.className = 'confetti'; const col = ['#D71920', '#E8B923', '#8FA8DA', '#C4B975', '#fff'];
-  for (let i = 0; i < 36; i++) { const s = document.createElement('i'); s.style.cssText = `left:${Math.random() * 100}%;background:${col[i % 5]};animation-delay:${Math.random() * 0.3}s;animation-duration:${1.2 + Math.random()}s`; c.append(s); }
-  host.append(c); setTimeout(() => c.remove(), 2600);
+  const c = document.createElement('div'); c.className = 'confetti'; c.style.setProperty('--h', host.offsetHeight + 40 + 'px'); const col = ['#D71920', '#E8B923', '#8FA8DA', '#C4B975', '#fff'];
+  for (let i = 0; i < 36; i++) { const s = document.createElement('i'); s.style.cssText = `left:${Math.random() * 100}%;background:${col[i % 5]};animation-delay:${Math.random() * 0.4}s;animation-duration:${1.6 + Math.random()}s`; c.append(s); }
+  host.append(c); setTimeout(() => c.remove(), 3400);
 }

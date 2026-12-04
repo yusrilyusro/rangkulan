@@ -342,6 +342,8 @@ test('homepage: otorisasi penulis pengumuman, kegiatan, dan Rayakan (satu kali, 
   assert.equal((await a.post('/kegiatan', { judul: 'Halal bihalal', tanggal: '2026-12-20', jam: '09:00' })).status, 201);
   assert.equal((await q2.c.get('/kegiatan?bulan=2026-12')).body.rows.length, 1);
   assert.equal((await q2.c.post('/rayakan', { id: q2.u.id })).status, 400, 'tidak boleh diri sendiri');
+  assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).status, 400, 'bukan hari H');
+  const hi = new Date().toISOString().slice(0, 10); await p.c.put('/profile', { draft: true, identity: { tanggal_lahir: '1995' + hi.slice(4) } });
   assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).body.jumlah, 1);
   assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).body.jumlah, 1, 'tidak dobel');
 });
