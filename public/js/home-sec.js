@@ -134,7 +134,7 @@ export function pekerjaan(box) {
 }
 
 export function ringkasan(box) {
-  const P = { hobi: 0, minat: 0 };
+  const PG = { hobi: 0, minat: 0 };
   mkSection(box, '', async function load(a) {
     const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
     const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
@@ -145,9 +145,9 @@ export function ringkasan(box) {
       <section class="card" style="margin-top:16px"><h3>Minat</h3><div data-pb="minat"></div></section>`;
     /* hobi dan minat: 5 baris per halaman */
     const draw = (k) => {
-      const items = S(k), pages = Math.max(1, Math.ceil(items.length / 5)); P[k] = Math.min(P[k], pages - 1); const el = box.querySelector(`[data-pb="${k}"]`);
-      el.innerHTML = list(items.slice(P[k] * 5, P[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${P[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${P[k] + 1}/${pages}</span><button data-d="1" ${P[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
-      el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { P[k] += +b.dataset.d; draw(k); } };
+      const items = S(k), pages = Math.max(1, Math.ceil(items.length / 5)); PG[k] = Math.min(PG[k], pages - 1); const el = box.querySelector(`[data-pb="${k}"]`);
+      el.innerHTML = list(items.slice(PG[k] * 5, PG[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${PG[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${PG[k] + 1}/${pages}</span><button data-d="1" ${PG[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
+      el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { PG[k] += +b.dataset.d; draw(k); } };
     };
     draw('hobi'); draw('minat');
   })('');
