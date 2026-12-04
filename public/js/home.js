@@ -6,11 +6,12 @@ const CAKE = '<svg class="cal-i cake" viewBox="0 0 24 24" aria-label="Ulang tahu
 const STAR = '<svg class="cal-i star" viewBox="0 0 24 24" aria-label="Kegiatan Ikasbangsa"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>';
 const pad = (n) => String(n).padStart(2, '0');
 
+const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 export default async function (el) {
-  const p = state.progress || { pct: 0, complete: false }; const adm = state.user.role === 'admin';
-  el.innerHTML = `<div class="pagehead"><div><h2>Selamat Datang, ${esc(state.user.name)}!</h2><p>Saling asah, asih, dan asuh dalam satu rangkulan</p></div></div>
+  const p = state.progress || { pct: 0, complete: false }; const n = new Date();
+  el.innerHTML = `<div class="hm-hero"><div class="hm-d">${HR[n.getDay()]}, ${n.getDate()} ${BLN[n.getMonth()]} ${n.getFullYear()}</div><h2>Selamat Datang, ${esc(state.user.name)}!</h2><p>Saling asah, asih, dan asuh dalam satu rangkulan</p></div>
     ${p.complete ? '' : `<div class="card hm-prog"><div><b>Lengkapi profil Anda</b><div class="small muted">Profil Anda ${p.pct}% lengkap. Profil yang lengkap membantu teman seangkatan menemukan Anda.</div><div class="pf-bar" style="margin-top:8px"><i style="width:${p.pct}%"></i></div></div><a class="btn" href="#/profile">${icon('edit')} Lengkapi sekarang</a></div>`}
-    <section id="an" style="margin-bottom:24px"></section><section id="kal"></section>`;
+    <section id="an" style="margin-bottom:20px"></section><section id="kal"></section>`;
   pengumuman(el.querySelector('#an'));
   kalender(el.querySelector('#kal'));
 }
@@ -21,7 +22,7 @@ async function pengumuman(box) {
   const load = async () => {
     let d; try { d = await api('/pengumuman'); } catch (e) { box.innerHTML = ''; return; }
     const rows = all ? d.rows : d.rows.slice(0, 3);
-    box.innerHTML = `<div class="card"><div class="an-h"><h3 style="margin:0">Pengumuman</h3>${d.boleh ? `<button class="btn" id="an-add">${icon('plus')} Tambah pengumuman</button>` : ''}</div>
+    box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('megaphone')} Pengumuman</h3>${d.boleh ? `<button class="btn" id="an-add">${icon('plus')} Tambah pengumuman</button>` : ''}</div>
       ${rows.length ? rows.map((x) => `<article class="an-i ${x.sematkan ? 'pin' : ''}"><div class="an-t"><b>${esc(x.judul)}</b>${x.sematkan ? '<span class="badge b-gold">Disematkan</span>' : ''}</div>
         <div class="small muted">${esc(x.author_name || '')} · ${esc(fmtDate(x.created_at))}</div><p class="an-b">${esc(x.isi)}</p>
         ${x.milikku ? `<div class="an-a"><button class="btn ghost sm" data-ed="${x.id}">Ubah</button><button class="btn ghost sm" data-dl="${x.id}">Hapus</button></div>` : ''}</article>`).join('') : '<p class="muted" style="margin:12px 0 0">Belum ada pengumuman.</p>'}
@@ -38,28 +39,29 @@ async function pengumuman(box) {
 
 /* ---------- kalender ---------- */
 async function kalender(box) {
-  const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1; const todayKey = `${y}-${pad(m)}-${pad(now.getDate())}`;
+  const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1; const todayKey = `${y}-${pad(m)}-${pad(now.getDate())}`; let sel = now.getDate();
   const draw = async () => {
     box.innerHTML = '<div class="card"><div class="skeleton">Memuat kalender…</div></div>';
     let ul, kg; try { [ul, kg] = await Promise.all([api('/ulang-tahun?bulan=' + m), api(`/kegiatan?bulan=${y}-${pad(m)}`)]); } catch (e) { box.innerHTML = ''; return; }
     const ulBy = {}, kgBy = {}; ul.rows.forEach((r) => { (ulBy[Number(r.tanggal)] ||= []).push(r); }); kg.rows.forEach((r) => { (kgBy[Number(r.tanggal.slice(8))] ||= []).push(r); });
     const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate(); let cells = '';
     for (let i = 0; i < first; i++) cells += '<div class="cal-c off"></div>';
-    for (let d = 1; d <= days; d++) { const has = ulBy[d] || kgBy[d]; const key = `${y}-${pad(m)}-${pad(d)}`;
-      cells += `<button class="cal-c ${key === todayKey ? 'today' : ''} ${has ? 'has' : ''}" data-d="${d}" aria-label="${d} ${BLN[m - 1]}"><span class="cal-n">${d}</span><span class="cal-ic">${ulBy[d] ? CAKE : ''}${kgBy[d] ? STAR : ''}</span></button>`; }
-    box.innerHTML = `<div class="card"><div class="an-h"><h3 style="margin:0">Kalender</h3><div class="cal-nav"><button class="btn ghost sm" id="cp" aria-label="Bulan sebelumnya">‹</button><b>${BLN[m - 1]} ${y}</b><button class="btn ghost sm" id="cn" aria-label="Bulan berikutnya">›</button></div></div>
+    for (let d = 1; d <= days; d++) { const key = `${y}-${pad(m)}-${pad(d)}`;
+      cells += `<button class="cal-c ${key === todayKey ? 'today' : ''} ${d === sel ? 'sel' : ''}" data-d="${d}" aria-label="${d} ${BLN[m - 1]}"><span class="cal-n">${d}</span><span class="cal-ic">${ulBy[d] ? CAKE : ''}${kgBy[d] ? STAR : ''}</span></button>`; }
+    box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('calendar')} Kalender</h3></div>
+      <div class="cal-nav"><button class="cal-b" id="cp" aria-label="Bulan sebelumnya">‹</button><b>${BLN[m - 1]} ${y}</b><span><button class="cal-b txt" id="ct">Hari ini</button><button class="cal-b" id="cn" aria-label="Bulan berikutnya">›</button></span></div>
       <div class="cal-g">${HARI.map((h) => `<div class="cal-h">${h}</div>`).join('')}${cells}</div>
-      <div class="cal-lg small muted">${CAKE} Ulang tahun alumni ${STAR} Kegiatan Ikasbangsa</div></div>`;
-    box.querySelector('#cp').onclick = () => { m--; if (m < 1) { m = 12; y--; } draw(); };
-    box.querySelector('#cn').onclick = () => { m++; if (m > 12) { m = 1; y++; } draw(); };
-    box.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => hari(Number(b.dataset.d), ulBy[b.dataset.d] || [], kgBy[b.dataset.d] || []); });
-  };
-  const hari = (d, lahir, giat) => {
-    if (!lahir.length && !giat.length) return;
-    const body = `${giat.length ? `<h4 class="cal-t">Kegiatan Ikasbangsa</h4>${giat.map((k) => `<div class="cal-r">${STAR}<div><b>${esc(k.judul)}</b><div class="small muted">${esc([k.jam, k.tempat].filter(Boolean).join(' · ') || 'Waktu dan tempat menyusul')}</div>${k.keterangan ? `<div class="small">${esc(k.keterangan)}</div>` : ''}</div></div>`).join('')}` : ''}
-      ${lahir.length ? `<h4 class="cal-t">Ulang tahun</h4>${lahir.map((r) => `<div class="cal-r">${avatar(r.photo, r.name, 'sm')}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="small muted">${esc(angLabel(r.angkatan))}${r.perayaan ? ` · <span data-n="${r.id}">${r.perayaan}</span> alumni merayakan` : ` · <span data-n="${r.id}"></span>`}</div></div>${r.diri ? '<span class="badge b-gray">Anda</span>' : `<button class="btn sm" data-ry="${r.id}" ${r.sudah ? 'disabled' : ''}>${r.sudah ? 'Dirayakan' : 'Rayakan'}</button>`}</div>`).join('')}` : ''}`;
-    const mo = modal(`${d} ${BLN[m - 1]} ${y}`, body);
-    mo.el.querySelectorAll('[data-ry]').forEach((b) => { b.onclick = () => busy(b, async () => { try { const r = await api('/rayakan', { method: 'POST', body: { id: Number(b.dataset.ry) } }); const n = mo.el.querySelector(`[data-n="${b.dataset.ry}"]`); if (n) n.parentElement.innerHTML = `${esc(angLabel(lahir.find((x) => String(x.id) === b.dataset.ry).angkatan))} · <span>${r.jumlah}</span> alumni merayakan`; b.textContent = 'Dirayakan'; b.disabled = true; confetti(mo.el); } catch (er) { toast(er.message, 'error'); } }); });
+      <div class="cal-lg small muted"><span>${CAKE} Ulang tahun</span><span>${STAR} Kegiatan Ikasbangsa</span></div><div id="cal-dt"></div></div>`;
+    box.querySelector('#cp').onclick = () => { m--; if (m < 1) { m = 12; y--; } sel = 1; draw(); };
+    box.querySelector('#cn').onclick = () => { m++; if (m > 12) { m = 1; y++; } sel = 1; draw(); };
+    box.querySelector('#ct').onclick = () => { y = now.getFullYear(); m = now.getMonth() + 1; sel = now.getDate(); draw(); };
+    box.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { sel = Number(b.dataset.d); box.querySelectorAll('.cal-c.sel').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); hari(); }; });
+    const hari = () => { const lahir = ulBy[sel] || [], giat = kgBy[sel] || [];
+      const body = `${giat.map((k) => `<div class="cal-r">${STAR}<div><b>${esc(k.judul)}</b><div class="small muted">${esc([k.jam, k.tempat].filter(Boolean).join(' · ') || 'Waktu dan tempat menyusul')}</div>${k.keterangan ? `<div class="small">${esc(k.keterangan)}</div>` : ''}</div></div>`).join('')}
+        ${lahir.map((r) => `<div class="cal-r">${avatar(r.photo, r.name, 'sm')}<div style="flex:1;min-width:0"><b>${esc(r.name)}</b><div class="small muted">${esc(angLabel(r.angkatan))} · berulang tahun${r.perayaan ? ` · <span data-n="${r.id}">${r.perayaan}</span> alumni merayakan` : ` <span data-n="${r.id}"></span>`}</div></div>${r.diri ? '<span class="badge b-gray">Anda</span>' : `<button class="btn sm" data-ry="${r.id}" ${r.sudah ? 'disabled' : ''}>${r.sudah ? 'Dirayakan' : 'Rayakan'}</button>`}</div>`).join('')}`;
+      const dt = box.querySelector('#cal-dt'); dt.innerHTML = `<h4 class="cal-t">${HR[new Date(y, m - 1, sel).getDay()]}, ${sel} ${BLN[m - 1]} ${y}</h4>${body.trim() ? body : '<p class="muted small" style="margin:8px 0 0">Tidak ada ulang tahun atau kegiatan pada tanggal ini.</p>'}`; dt.style.position = 'relative';
+      dt.querySelectorAll('[data-ry]').forEach((b) => { b.onclick = () => busy(b, async () => { try { const r = await api('/rayakan', { method: 'POST', body: { id: Number(b.dataset.ry) } }); const o = lahir.find((x) => String(x.id) === b.dataset.ry); o.sudah = true; o.perayaan = r.jumlah; b.textContent = 'Dirayakan'; b.disabled = true; const n = dt.querySelector(`[data-n="${b.dataset.ry}"]`); if (n) { n.textContent = r.jumlah; n.parentElement.innerHTML = `${esc(angLabel(o.angkatan))} · berulang tahun · <span>${r.jumlah}</span> alumni merayakan`; } confetti(dt); } catch (er) { toast(er.message, 'error'); } }); }); };
+    hari();
   };
   draw();
 }

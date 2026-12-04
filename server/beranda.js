@@ -13,6 +13,10 @@ module.exports = function berandaRouter({ ADMIN } = {}) {
 
   /* pengumuman */
   r.get('/pengumuman', async (req, res) => {
+    if (!(await q1("SELECT 1 x FROM counters WHERE name='seed_pengumuman'"))) {
+      await run("INSERT OR IGNORE INTO counters(name,val) VALUES('seed_pengumuman',1)");
+      if (!(await q1('SELECT 1 x FROM pengumuman LIMIT 1'))) await run('INSERT INTO pengumuman(judul,isi,sematkan,author_name,created_at) VALUES(?,?,?,?,?)', 'Reuni Akbar Coming Soon', 'Reuni Akbar Ikasbangsa segera hadir! Pantau terus Homepage ini untuk tanggal, tempat, dan cara pendaftarannya. Siapkan diri untuk berkumpul kembali dalam satu rangkulan.', 1, 'Admin Ikasbangsa', nowStr());
+    }
     const rows = await q('SELECT id,judul,isi,sematkan,author_id,author_name,created_at FROM pengumuman ORDER BY sematkan DESC, id DESC LIMIT 30');
     const b = await boleh(req.user);
     res.json({ boleh: b, rows: rows.map((x) => ({ ...x, sematkan: !!x.sematkan, milikku: isAdmin(req.user) || x.author_id === req.user.id })) });
