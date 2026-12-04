@@ -46,11 +46,29 @@ const sections = (people) => [
   { key: 'gender', title: 'Jenis Kelamin', items: tally(people, (d) => [d.identity.jenis_kelamin]) },
   { key: 'agama', title: 'Agama', items: tally(people, (d) => [d.identity.agama]) },
   { key: 'kawin', title: 'Status Perkawinan', items: tally(people, (d) => [d.identity.status_kawin]) },
-  { key: 'provinsi', title: 'Provinsi Domisili', items: tally(people, (d) => [provinsi(d)]) },
-  { key: 'kota', title: 'Kota Domisili', items: tally(people, (d) => [domisili(d)]) },
-  { key: 'perusahaan', title: 'Perusahaan / Instansi', items: tally(people, (d) => d.jobs.map((j) => j.perusahaan)) },
-  { key: 'jurusan', title: 'Jurusan Kuliah', items: tally(people, (d) => d.education.map((e) => e.jurusan)) },
 ];
+
+/* Kampus / pekerjaan: agregat untuk semua anggota; daftar nama hanya lewat endpoint detail (STIN dan BIN: khusus admin) */
+const RAHASIA = /intelijen negara|\b(BIN|STIN)\b/i;
+const JJ = { Diploma: 'Diploma', Sarjana: 'Sarjana atau Setara', Master: 'Magister', Doktor: 'Doktor', Profesi: 'Profesi' };
+const KATEGORI_KERJA = ['Wirausaha', 'Karyawan Swasta', 'ASN', 'BUMN', 'TNI/POLRI', 'Profesi'];
+const RUMPUN = [
+  ['Transportasi dan Logistik', /transportasi|pelayaran|perkeretaapian|logistik|lalu lintas|penerbangan|kebandarudaraan|kepelabuhanan/],
+  ['Kesehatan', /kedokteran|keperawatan|farmasi|kesehatan|gizi|kebidanan|kebidanan|biomedis|veteriner/],
+  ['Ekonomi dan Bisnis', /ekonomi|manajemen|akuntansi|bisnis|keuangan|perbankan|pajak|bea|kepabeanan|perdagangan|perpajakan|kewirausahaan/],
+  ['Hukum dan Pemerintahan', /hukum|pemerintahan|politik|administrasi|kebijakan|imigrasi|pemasyarakatan|intelijen|keamanan|pertahanan|kepolisian|hubungan internasional|diplomasi/],
+  ['Pertanian dan Lingkungan', /pertanian|agribisnis|agroteknologi|agronomi|kehutanan|perikanan|peternakan|lingkungan|kelautan|pangan|perkebunan|tanah/],
+  ['Pendidikan', /pendidikan|keguruan|pgsd|guru|pedagogi/],
+  ['Teknik dan Teknologi', /teknik|teknologi|informatika|komputer|sistem informasi|elektro|mesin|sipil|industri|arsitektur|geodesi|geomatika|siber|sandi|telekomunikasi|tambang|perminyakan|mekatronika|rekayasa|perencanaan wilayah|data/],
+  ['Sains dan Matematika', /matematika|fisika|kimia|biologi|statistik|meteorologi|klimatologi|geofisika|astronomi|aktuaria|sains/],
+  ['Sosial dan Humaniora', /sosial|sosiologi|psikologi|komunikasi|sastra|bahasa|sejarah|filsafat|antropologi|jurnalistik|humas|agama|teologi|syariah|hubungan masyarakat/],
+  ['Seni dan Desain', /seni|desain|musik|film|dkv|kriya/],
+];
+const rumpun = (j) => { const t = String(j || '').toLowerCase(); for (const [n, re] of RUMPUN) if (re.test(t)) return n; return 'Lainnya'; };
+const angRows = (all, a) => (/^\d{1,2}$/.test(a || '') ? all.filter((x) => String(x.angkatan) === a) : all);
+const yy = (v) => (v ? String(v).slice(0, 4) : '');
+const span = (e, flag) => `${yy(e.mulai) || '-'} - ${e[flag] ? 'Sekarang' : yy(e.selesai) || '-'}`;
+const byCount = (a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id');
 
 module.exports = function alumniRouter() {
   const r = express.Router();
@@ -81,6 +99,40 @@ module.exports = function alumniRouter() {
       for (const nm of new Set((d.education || []).map((e) => String(e.universitas || '').trim()).filter(Boolean))) { const e = kmp.get(nm.toLowerCase()) || { nama: nm, n: 0 }; e.n++; kmp.set(nm.toLowerCase(), e); }
     }
     res.json({ total: rows.length, titik: [...pts.values()], kampus: [...kmp.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), angkatan, counts: Object.fromEntries(angkatan.map((g) => [g, all.filter((x) => x.angkatan === g).length])) });
+  });
+  r.get('/kampus-data', async (req, res) => {
+    const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const jj = JJ[req.query.jenjang];
+    const km = new Map(), rp = new Map();
+    for (const x of rows) {
+      const ed = (normData(x.data).education || []).filter((e) => !jj || e.jenjang === jj);
+      for (const nm of new Set(ed.map((e) => norm(e.universitas)).filter(Boolean))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; km.set(k, e); }
+      for (const g of new Set(ed.map((e) => (e.jurusan ? rumpun(e.jurusan) : '')).filter(Boolean))) rp.set(g, (rp.get(g) || 0) + 1);
+    }
+    res.json({ kampus: [...km.values()].sort(byCount), rumpun: [...rp].map(([nama, n]) => ({ nama, n })).sort(byCount) });
+  });
+  r.get('/kampus-detail', async (req, res) => {
+    const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama kampus wajib diisi');
+    if (RAHASIA.test(nama) && req.user.role !== 'admin') throw new HttpError(403, 'Daftar nama untuk kampus ini tidak dapat dilihat');
+    const jj = JJ[req.query.jenjang]; const out = [];
+    for (const x of angRows(await cq(SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+      for (const e of normData(x.data).education || []) if (norm(e.universitas).toLowerCase() === nama.toLowerCase() && (!jj || e.jenjang === jj)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jenjang: e.jenjang || '', jurusan: e.jurusan || '', y: span(e, 'saat_ini') });
+    }
+    res.json({ nama, rows: out });
+  });
+  r.get('/pekerjaan-data', async (req, res) => {
+    const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
+    const m = new Map();
+    for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
+    res.json({ instansi: [...m.values()].sort(byCount), kategori: KATEGORI_KERJA });
+  });
+  r.get('/pekerjaan-detail', async (req, res) => {
+    const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama instansi wajib diisi');
+    if (RAHASIA.test(nama) && req.user.role !== 'admin') throw new HttpError(403, 'Daftar nama untuk instansi ini tidak dapat dilihat');
+    const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const out = [];
+    for (const x of angRows(await cq(SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+      for (const j of normData(x.data).jobs || []) if (norm(j.perusahaan).toLowerCase() === nama.toLowerCase() && (!kat || j.kategori === kat)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jabatan: j.jabatan || '', y: span(j, 'masih') });
+    }
+    res.json({ nama, rows: out });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await cq(SELECT + ' ORDER BY u.member_no');

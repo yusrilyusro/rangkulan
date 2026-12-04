@@ -1,0 +1,87 @@
+import { state, api, esc, modal, qs, angLabel } from './core.js';
+
+const mono = (n) => { const m = n.match(/\(([^)]{2,12})\)\s*$/); if (m) return m[1]; return n.split(/\s+/).filter((w) => /^[A-Z]/.test(w) && !/^(Dan|Of)$/.test(w)).map((w) => w[0]).join('').slice(0, 4) || n.slice(0, 2).toUpperCase(); };
+const slug = (n) => n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const svg = (p) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const IC = {
+  'Teknik dan Teknologi': '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  'Sains dan Matematika': '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
+  Kesehatan: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+  'Ekonomi dan Bisnis': '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+  'Hukum dan Pemerintahan': '<path d="M12 3v18M5 21h14M5 7h14"/><path d="m5 7-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
+  'Pertanian dan Lingkungan': '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 5 6c0 4 2 6 7 6zM12 14c0-3 2-5 7-5 0 4-2 5-7 5z"/>',
+  Pendidikan: '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/>',
+  'Sosial dan Humaniora': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4.5 1.8 4.5 5"/>',
+  'Seni dan Desain': '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.3.2-2.5 1.7-2.5H18a3 3 0 0 0 3-3C21 7 17 3 12 3z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',
+  'Transportasi dan Logistik': '<path d="M3 17h18M5 17V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9M5 12h14"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/>',
+  Lainnya: '<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>',
+};
+const AGAMA = {
+  Islam: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  'Kristen Protestan': '<path d="M12 3v18M7 8h10"/>',
+  Katolik: '<path d="M12 2v20M6 8h12"/><circle cx="12" cy="8" r="2"/>',
+  Hindu: '<path d="M12 20c-4 0-8-2-9-6 3 0 5 1 6 2 0-4 1-8 3-11 2 3 3 7 3 11 1-1 3-2 6-2-1 4-5 6-9 6z"/>',
+  Buddha: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M12 14v6M4 12h6M14 12h6M6.3 6.3l4.3 4.3M13.4 13.4l4.3 4.3M17.7 6.3l-4.3 4.3M10.6 13.4l-4.3 4.3"/>',
+  Konghucu: '<circle cx="12" cy="12" r="9"/><path d="M12 3a4.5 4.5 0 0 1 0 9 4.5 4.5 0 0 0 0 9"/><circle cx="12" cy="7.5" r="1"/><circle cx="12" cy="16.5" r="1"/>',
+};
+const HEART = '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>';
+const KAWIN = (l) => (/cerai/i.test(l) ? HEART + '<path d="m12 7.5-2 4 3 2-1.5 4"/>' : /belum/i.test(l) && !/diisi/i.test(l) ? '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>' : /kawin|nikah/i.test(l) ? HEART : '<path d="M6 12h12"/>');
+
+/* tata letak treemap (squarified), koordinat 0..W x 0..H */
+function squarify(items, W, H) {
+  const tot = items.reduce((s, i) => s + i.n, 0) || 1, out = []; let x = 0, y = 0, w = W, h = H; let rest = items.map((i) => ({ ...i, a: (i.n / tot) * W * H }));
+  const worst = (row, s) => { const sum = row.reduce((t, i) => t + i.a, 0), mx = Math.max(...row.map((i) => i.a)), mn = Math.min(...row.map((i) => i.a)); return Math.max((s * s * mx) / (sum * sum), (sum * sum) / (s * s * mn)); };
+  while (rest.length) {
+    const s = Math.min(w, h); const row = [rest[0]]; let i = 1; while (i < rest.length && worst([...row, rest[i]], s) <= worst(row, s)) row.push(rest[i++]);
+    rest = rest.slice(row.length); const sum = row.reduce((t, r) => t + r.a, 0);
+    if (w >= h) { const rw = sum / h; let cy = y; for (const r of row) { const rh = r.a / rw; out.push({ ...r, x, y: cy, w: rw, h: rh }); cy += rh; } x += rw; w -= rw; }
+    else { const rh = sum / w; let cx = x; for (const r of row) { const rw = r.a / rh; out.push({ ...r, x: cx, y, w: rw, h: rh }); cx += rw; } y += rh; h -= rh; }
+  }
+  return out;
+}
+
+const cards = (items) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${i}" ${lock ? 'title="Daftar nama tidak ditampilkan"' : ''}><span class="kl"><span>${esc(mono(k.nama))}</span><img src="/logos/${slug(k.nama)}.png" alt=""></span><span class="kn">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
+const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); i.complete ? ok() : i.addEventListener('load', ok); });
+const listModal = async (title, url, line) => {
+  const m = modal(title, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
+  try { const d = await api(url); m.body.innerHTML = d.rows.length ? `<div class="dl">${d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${line(r)}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; m.body.onclick = (e) => { if (e.target.closest('a')) m.close(); }; }
+  catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
+};
+const mkSection = (box, head, render) => { let a = ''; const run = () => render(a); box.parentElement.addEventListener('angkatan', (e) => { a = e.detail; run(); }); return run; };
+const J = ['Semua', 'Diploma', 'Sarjana', 'Master', 'Doktor', 'Profesi'];
+
+export function kampus(box) {
+  let f = '';
+  mkSection(box, '', async function load(a) {
+    const d = await api('/kampus-data?' + qs({ angkatan: a, jenjang: f }));
+    const mx = Math.max(1, ...d.rumpun.map((r) => r.n)); const tm = squarify(d.rumpun, 100, 50);
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Kampus dan Sekolah Dinas</h3><div class="muted" style="font-size:12px">Pendidikan Lanjut</div></div><div class="sp"></div><div><label class="f">Jenjang</label><select class="in" id="kj">${J.map((j) => `<option value="${j === 'Semua' ? '' : j}" ${(j === 'Semua' ? '' : j) === f ? 'selected' : ''}>${j}</option>`).join('')}</select></div></div>
+      ${d.kampus.length ? cards(d.kampus) : '<p class="muted small">Belum ada data pendidikan lanjut.</p>'}
+      <h3 style="margin:22px 0 10px;font-size:14px">Rumpun Jurusan</h3>
+      ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div class="tm-b ${t > 0.55 ? 'dk' : ''}" style="left:${r.x}%;top:${(r.y / 50) * 100}%;width:${r.w}%;height:${(r.h / 50) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
+    logos(box); box.querySelector('#kj').onchange = (e) => { f = e.target.value; load(a); };
+    box.querySelector('.kgrid')?.addEventListener('click', (e) => { const c = e.target.closest('.kc.click'); if (!c) return; const k = d.kampus[+c.dataset.i]; listModal(k.nama, '/kampus-detail?' + qs({ nama: k.nama, angkatan: a, jenjang: f }), (r) => esc([r.jenjang, r.jurusan].filter(Boolean).join(' ') || 'Pendidikan lanjut')); });
+  })('');
+}
+
+export function pekerjaan(box) {
+  let f = '';
+  mkSection(box, '', async function load(a) {
+    const d = await api('/pekerjaan-data?' + qs({ angkatan: a, kategori: f }));
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Pekerjaan dan Karya</h3><div class="muted" style="font-size:12px">Instansi tempat alumni berkarya</div></div><div class="sp"></div><div><label class="f">Kategori pekerjaan</label><select class="in" id="pk"><option value="">Semua</option>${d.kategori.map((k) => `<option ${k === f ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div></div>
+      ${d.instansi.length ? cards(d.instansi) : '<p class="muted small">Belum ada data pekerjaan.</p>'}`;
+    logos(box); box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
+    box.querySelector('.kgrid')?.addEventListener('click', (e) => { const c = e.target.closest('.kc.click'); if (!c) return; const k = d.instansi[+c.dataset.i]; listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')); });
+  })('');
+}
+
+export function ringkasan(box) {
+  mkSection(box, '', async function load(a) {
+    const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
+    const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
+    const list = (items, ic) => { const mx = Math.max(1, ...items.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
+    box.innerHTML = `<div style="margin-bottom:12px"><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div>
+      <section class="card" style="margin-bottom:16px"><h3>Jenis Kelamin</h3><div class="gb-l"><span>Laki-Laki · <b>${L}</b></span><span><b>${P}</b> · Perempuan</span></div><div class="gb"><div class="gb-a" style="width:${(L / T) * 100}%">${L ? pl + '%' : ''}</div><div class="gb-b" style="width:${(P / T) * 100}%">${P ? 100 - pl + '%' : ''}</div></div></section>
+      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Status Perkawinan</h3>${list(S('kawin'), KAWIN)}</section></div>`;
+  })('');
+}
