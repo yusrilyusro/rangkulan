@@ -3,15 +3,16 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['rumpun', 'Rumpun Jurusan'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
+const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
 export default async function (el, { tab } = {}) {
   let cur = TABS.some((t) => t[0] === tab) ? tab : 'pengguna';
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), rumpun, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
@@ -95,6 +96,27 @@ export default async function (el, { tab } = {}) {
         m.el.querySelector('#ires').innerHTML = `<div class="alert ${r.skipped.length ? 'warn' : 'info'}" style="margin-top:12px"><b>${r.created}</b> dibuat, <b>${r.skipped.length}</b> dilewati.${r.skipped.length ? `<ul style="margin:6px 0 0;padding-left:18px">${r.skipped.slice(0, 15).map((s) => `<li>Baris ${s.baris}${s.name ? ` (${esc(s.name)})` : ''}: ${esc(s.alasan)}</li>`).join('')}</ul>` : ''}</div>`; }
       catch (er) { x.hidden = false; x.textContent = er.message; }
     });
+  }
+
+  async function pengumuman() {
+    const d = await api('/pengumuman-penulis');
+    pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Penulis Pengumuman</h3><p class="small muted" style="margin:4px 0 0">Anggota yang ditunjuk dapat membuat pengumuman (mis. lowongan kerja) di Homepage. Admin selalu berhak. Pembuat hanya dapat mengubah atau menghapus pengumumannya sendiri.</p></div><button class="btn" id="pw-add">${icon('plus')} Tambah penulis</button></div>
+      ${d.rows.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Anggota</th><th>Angkatan</th><th></th></tr></thead><tbody>${d.rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.member_no || r.username)}</div></td><td>${esc(angLabel(r.angkatan))}</td><td style="text-align:right"><button class="btn ghost sm" data-pdel="${r.id}">Cabut</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0 0">Belum ada penulis selain admin.</p>'}</div>`;
+    pane.querySelector('#pw-add').onclick = () => { const m = modal('Tambah penulis pengumuman', `<div class="alert err" id="pe" hidden></div>${field('Cari anggota', '<input class="in" id="pq" placeholder="Ketik nama atau nomor anggota…" autocomplete="off">', { req: true })}<div style="height:10px"></div>${field('Pilih anggota', '<select class="in" id="pu"><option value="">Ketik untuk mencari…</option></select>', { req: true })}`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="ps">Simpan</button>' });
+      let t; const qi = m.el.querySelector('#pq'); qi.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const x = await api('/users?' + new URLSearchParams({ q: qi.value, approval: 'Disetujui', limit: 20 })); m.el.querySelector('#pu').innerHTML = '<option value="">Pilih anggota…</option>' + x.rows.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(angLabel(u.angkatan))}</option>`).join(''); }, 250); };
+      m.el.querySelector('#ps').onclick = (e) => busy(e.currentTarget, async () => { const id = m.el.querySelector('#pu').value; try { if (!id) throw new Error('Pilih anggota'); await api('/pengumuman-penulis/' + id, { method: 'PUT' }); m.close(); toast('Penulis ditambahkan'); pengumuman(); } catch (er) { const z = m.el.querySelector('#pe'); z.hidden = false; z.textContent = er.message; } }); };
+    pane.querySelectorAll('[data-pdel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Cabut hak', message: 'Cabut hak membuat pengumuman?', confirmText: 'Cabut', danger: true }))) return; await api('/pengumuman-penulis/' + b.dataset.pdel, { method: 'DELETE' }); toast('Hak dicabut'); pengumuman(); }; });
+  }
+
+  async function kegiatan() {
+    const d = await api('/kegiatan');
+    pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Kegiatan Ikasbangsa</h3><p class="small muted" style="margin:4px 0 0">Tampil sebagai bintang emas di kalender Homepage, dan nanti di halaman Agenda.</p></div><button class="btn" id="kg-add">${icon('plus')} Tambah kegiatan</button></div>
+      ${d.rows.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Kegiatan</th><th>Tanggal</th><th>Tempat</th><th></th></tr></thead><tbody>${d.rows.map((r) => `<tr><td><b>${esc(r.judul)}</b><div class="small muted">${esc(JN[r.jenis] || JN.reuni)}</div></td><td>${esc(r.tanggal.slice(8, 10) + '/' + r.tanggal.slice(5, 7) + '/' + r.tanggal.slice(0, 4))}${r.jam ? ' ' + esc(r.jam) : ''}</td><td>${esc(r.tempat || '–')}</td><td style="text-align:right;white-space:nowrap"><button class="btn ghost sm" data-ked="${r.id}">Ubah</button> <button class="btn ghost sm" data-kdl="${r.id}">Hapus</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0 0">Belum ada kegiatan.</p>'}</div>`;
+    const form = (r) => { const m = modal(r ? 'Ubah kegiatan' : 'Tambah kegiatan', `<div class="alert err" id="ke" hidden></div>${field('Jenis', `<select class="in" id="kjn">${Object.entries(JN).map(([k, l]) => `<option value="${k}" ${(r?.jenis || 'reuni') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}<div style="height:12px"></div>${field('Judul', `<input class="in" id="kj" maxlength="120" value="${esc(r?.judul || '')}">`, { req: true })}<div class="grid g2" style="margin-top:12px">${field('Tanggal', `<input class="in" type="date" id="kt" value="${esc(r?.tanggal || '')}">`, { req: true })}${field('Jam', `<input class="in" type="time" id="kjm" value="${esc(r?.jam || '')}">`)}</div><div style="height:12px"></div>${field('Tempat', `<input class="in" id="kp" maxlength="120" value="${esc(r?.tempat || '')}">`)}<div style="height:12px"></div>${field('Keterangan', `<textarea class="in" id="kk" rows="3" maxlength="1000">${esc(r?.keterangan || '')}</textarea>`)}`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="kok">Simpan</button>' });
+      m.el.querySelector('#kok').onclick = (e) => busy(e.currentTarget, async () => { const v = (i) => m.el.querySelector(i).value; try { await api(r ? '/kegiatan/' + r.id : '/kegiatan', { method: r ? 'PUT' : 'POST', body: { jenis: v('#kjn'), judul: v('#kj'), tanggal: v('#kt'), jam: v('#kjm'), tempat: v('#kp'), keterangan: v('#kk') } }); m.close(); toast('Kegiatan disimpan'); kegiatan(); } catch (er) { const z = m.el.querySelector('#ke'); z.hidden = false; z.textContent = er.message; } }); };
+    pane.querySelector('#kg-add').onclick = () => form(null);
+    pane.querySelectorAll('[data-ked]').forEach((b) => { b.onclick = () => form(d.rows.find((x) => String(x.id) === b.dataset.ked)); });
+    pane.querySelectorAll('[data-kdl]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Hapus kegiatan', message: 'Hapus kegiatan ini?', confirmText: 'Hapus', danger: true }))) return; await api('/kegiatan/' + b.dataset.kdl, { method: 'DELETE' }); toast('Kegiatan dihapus'); kegiatan(); }; });
   }
 
   async function rumpun() {
