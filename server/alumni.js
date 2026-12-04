@@ -80,24 +80,28 @@ const SEKTOR = [
   ['Pemerintahan', /kementerian|kemenko|pemerintah|pemkab|pemkot|pemprov|\bdinas\b|\bbadan\b|\bbin\b|intelijen|polri|polda|polres|polsek|kepolisian|\btni\b|tentara|angkatan|kodam|kodim|korem|mahkamah|kejaksaan|kejati|kejari|\bdpr|\bdprd|sekretariat|\bkpk\b|\bojk\b|bank indonesia|bappenas|bea cukai|imigrasi|pemasyarakatan|kecamatan|kelurahan|kantor wilayah|kanwil|lembaga negara|komisi|\bkpu\b|bawaslu|ombudsman|\bbkn\b|\bbnn\b|\bbnpt\b|bakamla|basarnas|pengadilan|satpol/i],
   ['Perbankan dan Jasa Keuangan', /\bbank\b|\bbri\b|\bbni\b|\bbca\b|mandiri|btn|syariah indonesia|asuransi|insurance|leasing|pembiayaan|sekuritas|finance|finansial|fintech|koperasi|modal ventura|pegadaian|\bpnm\b|akuntan|audit|kantor jasa/i],
   ['Telekomunikasi dan IT', /telkom|telekomunikasi|indosat|xl axiata|smartfren|tri indonesia|teknologi|technology|software|digital|\bit\b|siber|data center|gojek|tokopedia|traveloka|bukalapak|google|microsoft|startup|sistem informasi/i],
+  ['Industri Hijau dan Keberlanjutan', /energi terbarukan|renewable|surya|solar|tenaga angin|bioenergi|biomassa|hijau|\bgreen\b|lingkungan hidup|daur ulang|recycl|limbah|\bwaste\b|sustainab|keberlanjutan|karbon|carbon|konservasi|ramah lingkungan/i],
   ['Energi dan Pertambangan', /pertamina|\bpln\b|energi|energy|minyak|\bmigas\b|tambang|mining|batubara|geothermal|panas bumi|listrik|\bpgn\b|medco|adaro|freeport|antam|timah|bukit asam|\bpetro/i],
   ['Kesehatan', /rumah sakit|\brs\b|\brsud\b|\brsup\b|puskesmas|klinik|kesehatan|farmasi|pharma|apotek|kimia farma|kalbe|\bbpjs/i],
   ['Pendidikan', /universitas|institut|politeknik|sekolah|\bsma\b|\bsmk\b|\bsmp\b|\bsd\b|madrasah|pesantren|akademi|\bstan\b|\bstis\b|kampus|bimbel|bimbingan belajar|ruangguru|lembaga pendidikan|yayasan pendidikan/i],
   ['Transportasi dan Logistik', /garuda|lion air|citilink|angkasa pura|kereta api|\bkai\b|pelni|pelindo|jne|\bj&t\b|pos indonesia|logistik|logistics|transportasi|maskapai|airlines|pelayaran|shipping|damri|grab|bandara|pelabuhan|ekspedisi/i],
+  ['Makanan dan Minuman', /restoran|restaurant|\bcafe\b|kafe|kuliner|makanan|minuman|\bfood\b|beverage|bakery|\broti\b|katering|catering|\bkopi\b|coffee|warung|bakso|\bmie\b|indofood|mayora|garudafood|ultrajaya|kapal api|sido muncul|nestle|danone|\baqua\b|\bteh\b/i],
   ['Retail dan FMCG', /retail|alfamart|indomaret|unilever|indofood|mayora|wings|nestle|danone|mart\b|supermarket|swalayan|toko|fmcg|consumer|ritel|distributor|sinar mas agro|garudafood|ultrajaya|sido muncul|gudang garam|djarum|sampoerna|kapal api/i],
   ['Manufaktur dan Industri', /manufaktur|manufacturing|pabrik|industri|industries|astra|toyota|honda|yamaha|krakatau|semen|pupuk|\bpt pal\b|\bpindad\b|dirgantara|barata|inka|textile|tekstil|baja|steel|otomotif|automotive|plastik/i],
   ['Konstruksi dan Properti', /konstruksi|construction|wijaya|waskita|hutama|adhi|pembangunan perumahan|properti|property|real estate|developer|arsitek|kontraktor|bumi serpong|ciputra|summarecon/i],
   ['Media dan Kreatif', /media|televisi|\btv\b|radio|koran|surat kabar|kompas|detik|tempo|antara|film|studio|produksi|production|agensi|agency|advertising|periklanan|penerbit|jurnalis|creative|kreatif|rumah produksi/i],
-  ['Pertanian dan Perikanan', /pertanian|perkebunan|perikanan|kehutanan|peternakan|agro|agri|sawit|petani|nelayan|aquaculture|tambak|\bptpn\b|perhutani|\bbulog\b|pangan|kelautan/i],
+  ['Hiburan dan Akomodasi', /hotel|hospitality|resort|penginapan|\bvilla\b|wisata|pariwisata|\btour\b|hiburan|entertainment|cinema|bioskop|\bxxi\b|rekreasi|theme park|ancol|karaoke|perhotelan/i],
+  ['Pertanian, Perkebunan, dan Perikanan', /pertanian|perkebunan|perikanan|kehutanan|peternakan|agro|agri|sawit|petani|nelayan|aquaculture|tambak|\bptpn\b|perhutani|\bbulog\b|pangan|kelautan/i],
 ];
 const SEK_BUILTIN = [...SEKTOR.map((r) => r[0]), 'Lainnya'];
+const REN = { 'Pertanian dan Perikanan': 'Pertanian, Perkebunan, dan Perikanan' }; const ren = (n) => REN[n] || n;
 const sektorAuto = (n) => { const t = String(n || ''); for (const [k, re] of SEKTOR) if (re.test(t)) return k; return 'Lainnya'; };
 async function sektorCfg() {
-  const cus = await q('SELECT nama, ikon FROM sektor_kustom ORDER BY nama'); const names = [...SEK_BUILTIN, ...cus.map((c) => c.nama)];
+  const cus = (await q('SELECT nama, ikon FROM sektor_kustom ORDER BY nama')).map((c) => ({ nama: c.nama, ikon: ren(c.ikon) })); const names = [...SEK_BUILTIN, ...cus.map((c) => c.nama)];
   const ikon = Object.fromEntries([...SEK_BUILTIN.map((n) => [n, n]), ...cus.map((c) => [c.nama, c.ikon])]);
-  const ov = new Map((await q('SELECT instansi, sektor FROM sektor_peta')).filter((o) => names.includes(o.sektor)).map((o) => [o.instansi, o.sektor]));
+  const ov = new Map((await q('SELECT instansi, sektor FROM sektor_peta')).map((o) => ({ instansi: o.instansi, sektor: ren(o.sektor) })).filter((o) => names.includes(o.sektor)).map((o) => [o.instansi, o.sektor]));
   /* prioritas: pemindahan admin per instansi, lalu isian sektor di profil, lalu tebakan dari nama instansi */
-  const prof = (v) => { const t = String(v || '').replace(/ & /g, ' dan ').replace(/^Manufaktur$/, 'Manufaktur dan Industri'); return names.includes(t) && t !== 'Lainnya' ? t : ''; };
+  const prof = (v) => { let t = String(v || '').replace(/ & /g, ' dan ').replace(/^Manufaktur$/, 'Manufaktur dan Industri'); t = ren(t); return names.includes(t) && t !== 'Lainnya' ? t : ''; };
   return { names, ikon, cus, ov, of: (n) => ov.get(jkey(n)) || sektorAuto(n), ofJob: (j) => ov.get(jkey(j.perusahaan)) || prof(j.sektor) || sektorAuto(j.perusahaan) };
 }
 const angRows = (all, a) => (/^\d{1,2}$/.test(a || '') ? all.filter((x) => String(x.angkatan) === a) : all);

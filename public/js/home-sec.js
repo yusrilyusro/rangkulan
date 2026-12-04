@@ -27,7 +27,10 @@ export const ICS = {
   'Manufaktur dan Industri': '<path d="M3 21V11l6 4v-4l6 4V5h4v16z"/>',
   'Konstruksi dan Properti': '<path d="M4 21V9l8-6 8 6v12z"/><path d="M10 21v-6h4v6"/>',
   'Media dan Kreatif': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
-  'Pertanian dan Perikanan': IC['Pertanian dan Lingkungan'], Lainnya: IC.Lainnya,
+  'Pertanian, Perkebunan, dan Perikanan': IC['Pertanian dan Lingkungan'],
+  'Makanan dan Minuman': '<path d="M6 3v7a2 2 0 0 0 2 2v9M10 3v7a2 2 0 0 1-2 2M8 3v5M17 21V3c-2 1-3.5 3.5-3.5 7 0 2 1 3 3.5 3"/>',
+  'Hiburan dan Akomodasi': '<path d="M3 20V8M3 14h18v6M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>',
+  'Industri Hijau dan Keberlanjutan': '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19c2-5 5-8 9-10"/>', Lainnya: IC.Lainnya,
 };
 const COIN = ICS['Perbankan dan Jasa Keuangan'], MEGA = '<path d="M3 10v4h4l8 5V5l-8 5z"/><path d="M18 9a4 4 0 0 1 0 6"/>', BALL = '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>', PLANE = '<path d="M22 3 2 11l7 3 3 7z"/><path d="m9 14 13-11"/>', SHIELD = '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>';
 /* ikon hobi dan minat (kunci = pilihan di profil) */

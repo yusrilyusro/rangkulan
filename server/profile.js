@@ -16,7 +16,7 @@ const REF = require('./ref');
 const OPT = {
   jenis_kelamin: ['Laki-Laki', 'Perempuan'],
   golongan_darah: ['A', 'B', 'AB', 'O'],
-  sektor_industri: ['Pemerintahan', 'Perbankan dan Jasa Keuangan', 'Telekomunikasi dan IT', 'Energi dan Pertambangan', 'Kesehatan', 'Pendidikan', 'Transportasi dan Logistik', 'Retail dan FMCG', 'Manufaktur dan Industri', 'Konstruksi dan Properti', 'Media dan Kreatif', 'Pertanian dan Perikanan', 'Lainnya'],
+  sektor_industri: ['Pemerintahan', 'Perbankan dan Jasa Keuangan', 'Telekomunikasi dan IT', 'Energi dan Pertambangan', 'Kesehatan', 'Pendidikan', 'Transportasi dan Logistik', 'Retail dan FMCG', 'Manufaktur dan Industri', 'Konstruksi dan Properti', 'Media dan Kreatif', 'Pertanian, Perkebunan, dan Perikanan', 'Makanan dan Minuman', 'Hiburan dan Akomodasi', 'Industri Hijau dan Keberlanjutan', 'Lainnya'],
   agama: ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'],
   jurusan_sma: ['IPA', 'IPS'],
   status_kawin: REF.STATUS_KAWIN,
@@ -82,7 +82,7 @@ function domisili(v) {
 
 /* ---------- validator isian ---------- */
 /* nilai lama ("&", Manufaktur, Lainnya / Belum diisi) disesuaikan ke daftar baru; BUMN bukan sektor sehingga dikosongkan agar dipilih ulang */
-const sektorBaru = (v) => { const t = String(v || '').replace(/ & /g, ' dan ').replace(/^Manufaktur$/, 'Manufaktur dan Industri').replace(/^Lainnya \/ Belum diisi$/, 'Lainnya'); return OPT.sektor_industri.includes(t) ? t : ''; };
+const sektorBaru = (v) => { const t = String(v || '').replace(/ & /g, ' dan ').replace(/^Manufaktur$/, 'Manufaktur dan Industri').replace(/^Pertanian dan Perikanan$/, 'Pertanian, Perkebunan, dan Perikanan').replace(/^Lainnya \/ Belum diisi$/, 'Lainnya'); return OPT.sektor_industri.includes(t) ? t : ''; };
 const optEnum = (v, list, label) => { const s = str(v, 120); if (!s) return ''; if (!list.includes(s)) throw bad(`${label} tidak valid`); return s; };
 function phone(v, label) {
   const raw = str(v, 30); if (!raw) return ''; let d = raw.replace(/[\s\-().]/g, '');
