@@ -40,13 +40,24 @@ function squarify(items, W, H) {
   return out;
 }
 
-const cards = (items) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${i}" ${lock ? 'title="Daftar nama tidak ditampilkan"' : ''}><span class="kl"><span>${esc(mono(k.nama))}</span><img src="/logos/${slug(k.nama)}.png" alt=""></span><span class="kn">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
+const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="/logos/${slug(k.nama)}.png" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
 const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); i.complete ? ok() : i.addEventListener('load', ok); });
 const listModal = async (title, url, line) => {
   const m = modal(title, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
   try { const d = await api(url); m.body.innerHTML = d.rows.length ? `<div class="dl">${d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${line(r)}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; m.body.onclick = (e) => { if (e.target.closest('a')) m.close(); }; }
   catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 };
+/* kartu berhalaman: 5 baris per halaman (jumlah kolom mengikuti lebar) */
+function pager(el, items, onPick) {
+  let pg = 0, lw = 0; el.innerHTML = '<div class="kg"></div><div class="kpg"></div>'; const g = el.firstChild, p = el.lastChild;
+  const draw = () => {
+    const cols = Math.max(1, Math.floor(((el.clientWidth || 600) + 10) / 260)), size = cols * 5, pages = Math.max(1, Math.ceil(items.length / size)); pg = Math.min(pg, pages - 1);
+    g.innerHTML = cards(items.slice(pg * size, pg * size + size), pg * size); logos(g);
+    p.innerHTML = pages > 1 ? `<button data-d="-1" ${pg <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${pg + 1}/${pages}</span><button data-d="1" ${pg >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button>` : '';
+  };
+  el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { pg += +b.dataset.d; draw(); return; } const c = e.target.closest('.kc.click'); if (c) onPick(items[+c.dataset.i]); };
+  const ro = new ResizeObserver(() => { if (!el.isConnected) { ro.disconnect(); return; } if (Math.abs(el.clientWidth - lw) > 1) { lw = el.clientWidth; draw(); } }); ro.observe(el); draw();
+}
 const mkSection = (box, head, render) => { let a = ''; const run = () => render(a); box.parentElement.addEventListener('angkatan', (e) => { a = e.detail; run(); }); return run; };
 const J = ['Semua', 'Diploma', 'Sarjana', 'Master', 'Doktor', 'Profesi'];
 
@@ -54,13 +65,13 @@ export function kampus(box) {
   let f = '';
   mkSection(box, '', async function load(a) {
     const d = await api('/kampus-data?' + qs({ angkatan: a, jenjang: f }));
-    const mx = Math.max(1, ...d.rumpun.map((r) => r.n)); const tm = squarify(d.rumpun, 100, 50);
+    const mx = Math.max(1, ...d.rumpun.map((r) => r.n)); const tm = squarify(d.rumpun, 100, 25);
     box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Kampus dan Sekolah Dinas</h3><div class="muted" style="font-size:12px">Pendidikan Lanjut</div></div><div class="sp"></div><div><label class="f">Jenjang</label><select class="in" id="kj">${J.map((j) => `<option value="${j === 'Semua' ? '' : j}" ${(j === 'Semua' ? '' : j) === f ? 'selected' : ''}>${j}</option>`).join('')}</select></div></div>
-      ${d.kampus.length ? cards(d.kampus) : '<p class="muted small">Belum ada data pendidikan lanjut.</p>'}
+      ${d.kampus.length ? '<div class="kwrap"></div>' : '<p class="muted small">Belum ada data pendidikan lanjut.</p>'}
       <h3 style="margin:22px 0 10px;font-size:14px">Rumpun Jurusan</h3>
-      ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div class="tm-b ${t > 0.55 ? 'dk' : ''}" style="left:${r.x}%;top:${(r.y / 50) * 100}%;width:${r.w}%;height:${(r.h / 50) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
-    logos(box); box.querySelector('#kj').onchange = (e) => { f = e.target.value; load(a); };
-    box.querySelector('.kgrid')?.addEventListener('click', (e) => { const c = e.target.closest('.kc.click'); if (!c) return; const k = d.kampus[+c.dataset.i]; listModal(k.nama, '/kampus-detail?' + qs({ nama: k.nama, angkatan: a, jenjang: f }), (r) => esc([r.jenjang, r.jurusan].filter(Boolean).join(' ') || 'Pendidikan lanjut')); });
+      ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
+    box.querySelector('#kj').onchange = (e) => { f = e.target.value; load(a); };
+    if (d.kampus.length) pager(box.querySelector('.kwrap'), d.kampus, (k) => listModal(k.nama, '/kampus-detail?' + qs({ nama: k.nama, angkatan: a, jenjang: f }), (r) => esc([r.jenjang, r.jurusan].filter(Boolean).join(' ') || 'Pendidikan lanjut')));
   })('');
 }
 
@@ -69,9 +80,9 @@ export function pekerjaan(box) {
   mkSection(box, '', async function load(a) {
     const d = await api('/pekerjaan-data?' + qs({ angkatan: a, kategori: f }));
     box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Pekerjaan dan Karya</h3><div class="muted" style="font-size:12px">Instansi tempat alumni berkarya</div></div><div class="sp"></div><div><label class="f">Kategori pekerjaan</label><select class="in" id="pk"><option value="">Semua</option>${d.kategori.map((k) => `<option ${k === f ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div></div>
-      ${d.instansi.length ? cards(d.instansi) : '<p class="muted small">Belum ada data pekerjaan.</p>'}`;
-    logos(box); box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
-    box.querySelector('.kgrid')?.addEventListener('click', (e) => { const c = e.target.closest('.kc.click'); if (!c) return; const k = d.instansi[+c.dataset.i]; listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')); });
+      ${d.instansi.length ? '<div class="kwrap"></div>' : '<p class="muted small">Belum ada data pekerjaan.</p>'}`;
+    box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
+    if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')));
   })('');
 }
 
