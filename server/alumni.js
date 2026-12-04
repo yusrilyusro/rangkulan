@@ -96,7 +96,9 @@ async function sektorCfg() {
   const cus = await q('SELECT nama, ikon FROM sektor_kustom ORDER BY nama'); const names = [...SEK_BUILTIN, ...cus.map((c) => c.nama)];
   const ikon = Object.fromEntries([...SEK_BUILTIN.map((n) => [n, n]), ...cus.map((c) => [c.nama, c.ikon])]);
   const ov = new Map((await q('SELECT instansi, sektor FROM sektor_peta')).filter((o) => names.includes(o.sektor)).map((o) => [o.instansi, o.sektor]));
-  return { names, ikon, cus, ov, of: (n) => ov.get(jkey(n)) || sektorAuto(n) };
+  /* prioritas: pemindahan admin per instansi, lalu isian sektor di profil, lalu tebakan dari nama instansi */
+  const prof = (v) => { const t = String(v || '').replace(/ & /g, ' dan ').replace(/^Manufaktur$/, 'Manufaktur dan Industri'); return names.includes(t) && t !== 'Lainnya' ? t : ''; };
+  return { names, ikon, cus, ov, of: (n) => ov.get(jkey(n)) || sektorAuto(n), ofJob: (j) => ov.get(jkey(j.perusahaan)) || prof(j.sektor) || sektorAuto(j.perusahaan) };
 }
 const angRows = (all, a) => (/^\d{1,2}$/.test(a || '') ? all.filter((x) => String(x.angkatan) === a) : all);
 const yy = (v) => (v ? String(v).slice(0, 4) : '');
@@ -157,7 +159,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const m = new Map();
     for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
     const sc = await sektorCfg(), sk = new Map();
-    for (const x of rows) for (const g of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean).map(sc.of))) sk.set(g, (sk.get(g) || 0) + 1);
+    for (const x of rows) for (const g of new Set((normData(x.data).jobs || []).filter((j) => norm(j.perusahaan) && (!kat || j.kategori === kat)).map(sc.ofJob))) sk.set(g, (sk.get(g) || 0) + 1);
     res.json({ instansi: [...m.values()].sort(byCount), kategori: KATEGORI_KERJA, sektor: [...sk].map(([nama, n]) => ({ nama, n, ikon: sc.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
   r.get('/pekerjaan-detail', async (req, res) => {
@@ -204,7 +206,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const nama = norm(req.query.nama); const sc = await sektorCfg(); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const m = new Map();
     for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
       const seen = new Set();
-      for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.of(p) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0 }; o.n++; m.set(jkey(p), o); }
+      for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.ofJob(j) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0 }; o.n++; m.set(jkey(p), o); }
     }
     res.json({ nama, rows: [...m.values()].sort((a, b) => b.n - a.n || a.instansi.localeCompare(b.instansi, 'id')) });
   });
