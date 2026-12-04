@@ -16,6 +16,7 @@ const REF = require('./ref');
 const OPT = {
   jenis_kelamin: ['Laki-Laki', 'Perempuan'],
   golongan_darah: ['A', 'B', 'AB', 'O'],
+  sektor_industri: ['Pemerintahan', 'Perbankan & Jasa Keuangan', 'Retail & FMCG', 'Telekomunikasi & IT', 'Energi & Pertambangan', 'Kesehatan', 'Pendidikan', 'Manufaktur', 'Media & Kreatif', 'Transportasi & Logistik', 'BUMN', 'Lainnya / Belum diisi'],
   agama: ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'],
   jurusan_sma: ['IPA', 'IPS'],
   status_kawin: REF.STATUS_KAWIN,
@@ -122,7 +123,7 @@ function education(v) {
 function jobs(v) {
   return list(v, 5, 'riwayat pekerjaan').map((e, i) => {
     if (!e || typeof e !== 'object') return null; const n = i + 1; const c = chain(e, `pekerjaan #${n}`, 2);
-    const o = { kategori: optEnum(e.kategori, OPT.kategori_kerja, `Kategori pekerjaan #${n}`), jabatan: str(e.jabatan, 100), perusahaan: str(e.perusahaan, 150), bagian: str(e.bagian, 150), tipe: optEnum(e.tipe, OPT.tipe_kerja, `Tipe pekerjaan #${n}`), ...period(e, n, 'pekerjaan', 'masih'), prov: c.prov, kab: c.kab };
+    const o = { kategori: optEnum(e.kategori, OPT.kategori_kerja, `Kategori pekerjaan #${n}`), jabatan: str(e.jabatan, 100), perusahaan: str(e.perusahaan, 150), bagian: str(e.bagian, 150), sektor: optEnum(e.sektor, OPT.sektor_industri, `Sektor industri pekerjaan #${n}`), tipe: optEnum(e.tipe, OPT.tipe_kerja, `Tipe pekerjaan #${n}`), ...period(e, n, 'pekerjaan', 'masih'), prov: c.prov, kab: c.kab };
     return o.kategori || o.jabatan || o.perusahaan || o.tipe || o.mulai || o.prov ? o : null;
   }).filter(Boolean);
 }
@@ -171,7 +172,7 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   if (d.edu_ada === 'ya') need(d.education.length, 'Pendidikan lanjut: isi minimal satu');
   if (d.edu_ada === 'ya') d.education.forEach((e, k) => { const x = (l) => `Pendidikan lanjut ${k + 1}: ${l}`; need(e.kategori, x('Kategori')); need(e.jenjang, x('Jenjang')); need(e.institusi, x('Institusi')); if (e.institusi === REF.LAINNYA) need(e.institusi_lain, x('Nama institusi')); need(e.fakultas, x('Fakultas')); need(e.jurusan, x('Jurusan')); need(e.mulai, x('Bulan mulai')); if (!e.saat_ini) need(e.selesai, x('Bulan selesai')); });
   need(d.jobs_ada, 'Pekerjaan: pilih Ya atau Tidak');
-  if (d.jobs_ada === 'ya') { need(d.jobs.length, 'Pekerjaan: isi minimal satu'); d.jobs.forEach((j, k) => { const x = (l) => `Pekerjaan ${k + 1}: ${l}`; need(j.kategori, x('Kategori pekerjaan')); need(j.jabatan, x('Jabatan')); need(j.perusahaan, x('Perusahaan/instansi')); need(j.bagian, x('Bagian')); need(j.tipe, x('Tipe')); need(j.mulai, x('Bulan mulai')); if (!j.masih) need(j.selesai, x('Bulan selesai')); }); }
+  if (d.jobs_ada === 'ya') { need(d.jobs.length, 'Pekerjaan: isi minimal satu'); d.jobs.forEach((j, k) => { const x = (l) => `Pekerjaan ${k + 1}: ${l}`; need(j.kategori, x('Kategori pekerjaan')); need(j.jabatan, x('Jabatan')); need(j.perusahaan, x('Perusahaan/instansi')); need(j.bagian, x('Bagian')); need(j.sektor, x('Sektor industri')); need(j.tipe, x('Tipe')); need(j.mulai, x('Bulan mulai')); if (!j.masih) need(j.selesai, x('Bulan selesai')); }); }
   need(d.kontribusi_ada, 'Kontribusi sosial: pilih Ya atau Tidak');
   if (d.kontribusi_ada === 'ya') { need(d.kontribusi.length, 'Kontribusi sosial: isi minimal satu'); d.kontribusi.forEach((o, k) => { const x = (l) => `Kontribusi sosial ${k + 1}: ${l}`; need(o.deskripsi, x('Deskripsi singkat')); need(o.keterangan, x('Keterangan')); need(o.tahun, x('Tahun')); }); }
   d.achievements.forEach((a, k) => { const x = (l) => `Pencapaian ${k + 1}: ${l}`; need(a.detail, x('Detail')); need(a.tahun, x('Tahun')); });
