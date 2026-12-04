@@ -149,12 +149,19 @@ api.post('/auth/cek-email', async (req, res) => {
   const u = await q1('SELECT * FROM users WHERE lower(email)=?', email);
   if (u) {
     if (u.approval === 'Menunggu') return res.json({ status: 'menunggu', message: 'Pendaftaran dengan email ini sedang menunggu verifikasi. Anda akan menerima email setelah disetujui.' });
-    if (u.approval === 'Disetujui' && u.active) { const t = await issueToken('reset', email, { user_id: u.id }); const [sub, html] = mail.tpl.reset(u.name, `${appUrl(req)}/aktivasi?token=${t}`); await mail.send(email, sub, html); }
+    if (u.approval === 'Disetujui' && u.active) return res.json({ status: 'sudah_ada', message: 'Email ini sudah terdaftar. Silakan masuk dengan kata sandi Anda.' });
     return res.json({ status: 'kirim', message: 'Jika email ini terdaftar, tautan telah dikirim. Periksa kotak masuk (dan folder spam) Anda.' });
   }
   const m = await master.findMaster(email);
   if (m && !m.user_id) { const t = await issueToken('aktivasi', email, { master_id: m.id }); const [sub, html] = mail.tpl.aktivasi(m.name, `${appUrl(req)}/aktivasi?token=${t}`); await mail.send(email, sub, html); return res.json({ status: 'kirim', message: 'Jika email ini terdaftar, tautan telah dikirim. Periksa kotak masuk (dan folder spam) Anda.' }); }
   res.json({ status: 'daftar' });
+});
+api.post('/auth/lupa', async (req, res) => {
+  const key = 'lupa|' + ip(req); if (throttle(key, 10, 15 * 60e3)) throw new HttpError(429, 'Terlalu banyak permintaan. Coba lagi dalam 15 menit.'); strike(key, 15 * 60e3);
+  const email = str(req.body.email, 120).toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
+  const u = await q1('SELECT * FROM users WHERE lower(email)=?', email);
+  if (u && u.approval === 'Disetujui' && u.active) { const t = await issueToken('reset', email, { user_id: u.id }); const [sub, html] = mail.tpl.reset(u.name, `${appUrl(req)}/aktivasi?token=${t}`); await mail.send(email, sub, html); }
+  res.json({ status: 'kirim', message: 'Jika email ini terdaftar, tautan atur ulang kata sandi telah dikirim. Periksa kotak masuk (dan folder spam) Anda.' });
 });
 api.get('/auth/aktivasi', async (req, res) => {
   const raw = String(req.query.token || ''); const t = await q1('SELECT * FROM email_tokens WHERE token_hash=?', sha(raw));

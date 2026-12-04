@@ -59,6 +59,14 @@ async function publicView(mode = 'landing', msg = '') {
       try {
         const r = await api('/auth/cek-email', { method: 'POST', body: { email: cf.email.value } });
         if (r.status === 'daftar') { publicView.email = cf.email.value.trim().toLowerCase(); return publicView('daftar'); }
+        if (r.status === 'sudah_ada') {
+          const em = cf.email.value.trim().toLowerCase();
+          document.querySelector('.sp-form').innerHTML = `<h2>Anda sudah punya akun</h2><p class="muted">${esc(r.message)}</p><button class="btn sp-go" id="go-login">Masuk</button><p class="small muted" style="margin:20px 0 0">Lupa kata sandi? <a href="#" id="go-lupa">Kirim tautan atur ulang ke email ini</a></p>`;
+          document.getElementById('go-login').onclick = () => publicView('masuk');
+          document.getElementById('go-lupa').onclick = async (ev) => { ev.preventDefault(); try { const x = await api('/auth/lupa', { method: 'POST', body: { email: em } });
+            document.querySelector('.sp-form').innerHTML = `<h2>Periksa email Anda</h2><p class="muted">${esc(x.message)}</p><button class="btn sp-go" id="back">Kembali ke halaman masuk</button>`; document.getElementById('back').onclick = () => publicView('masuk'); } catch (er2) { alert(er2.message); } };
+          return;
+        }
         document.querySelector('.sp-form').innerHTML = `<h2>${r.status === 'kirim' ? 'Periksa email Anda' : 'Menunggu verifikasi'}</h2><p class="muted">${esc(r.message)}</p><button class="btn sp-go" id="back">Kembali ke halaman masuk</button>`;
         document.getElementById('back').onclick = () => publicView('masuk');
       } catch (er) { const x = document.getElementById('ce'); x.hidden = false; x.textContent = er.message; }

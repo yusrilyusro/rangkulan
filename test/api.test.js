@@ -285,7 +285,7 @@ test('cek email: data master → aktivasi tanpa verifikasi, reset sandi, pendaft
   assert.equal((await c.post('/auth/aktivasi', { token: t, password: 'sandi-baru-123' })).status, 400, 'tautan sekali pakai');
   assert.equal((await client().post('/auth/login', { username: 'sari.master@contoh.id', password: 'sandi-baru-123' })).status, 200);
   // akun sudah ada → tautan atur ulang sandi
-  outbox.length = 0; assert.equal((await client().post('/auth/cek-email', { email: 'sari.master@contoh.id' })).body.status, 'kirim'); const rt = token(outbox[0]); assert.match(outbox[0].subject, /kata sandi/i);
+  outbox.length = 0; assert.equal((await client().post('/auth/cek-email', { email: 'sari.master@contoh.id' })).body.status, 'sudah_ada'); assert.equal(outbox.length, 0, 'cek-email tidak kirim email'); assert.equal((await client().post('/auth/lupa', { email: 'sari.master@contoh.id' })).body.status, 'kirim'); const rt = token(outbox[0]); assert.match(outbox[0].subject, /kata sandi/i);
   assert.equal((await client().post('/auth/aktivasi', { token: rt, password: 'sandi-reset-456' })).status, 200);
   assert.equal((await client().post('/auth/login', { username: 'sari.master@contoh.id', password: 'sandi-reset-456' })).status, 200);
   // email belum ada → form daftar; pendaftaran baru butuh verifikasi, lalu email setuju
