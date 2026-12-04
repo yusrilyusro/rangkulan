@@ -16,7 +16,7 @@ const full = () => state.settings.org_full || 'Ikatan Alumni SMA Kebangsaan';
 
 /* ---------- halaman publik: layar terbelah (panel merek + formulir masuk/daftar) ---------- */
 const RINGS = `<svg class="sp-rings" viewBox="0 0 360 360" aria-hidden="true"><g class="spin"><circle cx="130" cy="130" r="100" stroke="#C4B975"/><circle cx="230" cy="130" r="100" stroke="#8FA8DA"/><circle cx="130" cy="230" r="100" stroke="#FFFFFF" stroke-opacity=".7"/><circle cx="230" cy="230" r="100" stroke="#D71920"/><circle cx="180" cy="180" r="26" fill="#C4B975" stroke="none"/></g></svg>`;
-const ROT = ['tujuan', 'harmoni', 'jejaring', 'keluarga', 'rangkulan', 'genggaman']; let rotI = 0;
+const ROT = ['tujuan', 'jejaring', 'harmoni', 'keluarga', 'rangkulan', 'genggaman']; let rotI = 0;
 setInterval(() => { const e = document.querySelector('.sp-rot'); if (!e) return; e.classList.add('off');
   setTimeout(() => { rotI = (rotI + 1) % ROT.length; e.textContent = ROT[rotI]; e.classList.remove('off'); }, 350); }, 2600);
 function split(form, L) {
