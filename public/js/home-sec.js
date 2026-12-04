@@ -2,8 +2,8 @@ import { state, api, esc, modal, qs, angLabel } from './core.js';
 
 const mono = (n) => { const m = n.match(/\(([^)]{2,12})\)\s*$/); if (m) return m[1]; return n.split(/\s+/).filter((w) => /^[A-Z]/.test(w) && !/^(Dan|Of)$/.test(w)).map((w) => w[0]).join('').slice(0, 4) || n.slice(0, 2).toUpperCase(); };
 const slug = (n) => n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const svg = (p) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-const IC = {
+export const svg = (p) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+export const IC = {
   'Teknik dan Teknologi': '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
   'Sains dan Matematika': '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
   Kesehatan: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
@@ -69,7 +69,12 @@ export function kampus(box) {
     box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Kampus dan Sekolah Dinas</h3><div class="muted" style="font-size:12px">Pendidikan Lanjut</div></div><div class="sp"></div><div><label class="f">Jenjang</label><select class="in" id="kj">${J.map((j) => `<option value="${j === 'Semua' ? '' : j}" ${(j === 'Semua' ? '' : j) === f ? 'selected' : ''}>${j}</option>`).join('')}</select></div></div>
       ${d.kampus.length ? '<div class="kwrap"></div>' : '<p class="muted small">Belum ada data pendidikan lanjut.</p>'}
       <h3 style="margin:22px 0 10px;font-size:14px">Rumpun Jurusan</h3>
-      ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
+      ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div data-nm="${esc(r.nama)}" role="button" tabindex="0" class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.ikon || r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
+    box.querySelector('.tm')?.addEventListener('click', async (e) => {
+      const b = e.target.closest('.tm-b'); if (!b) return; const nm = b.dataset.nm; const m = modal('Rumpun ' + nm, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
+      try { const x = await api('/rumpun-detail?' + qs({ nama: nm, angkatan: a, jenjang: f })); m.body.innerHTML = x.rows.length ? `<p class="small muted" style="margin-top:0">${x.rows.length} jurusan</p><div class="dl">${x.rows.map((r) => `<div class="dl-r"><span>${esc(r.jurusan)}</span><span class="dl-y">${r.n} alumni</span></div>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; }
+      catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
+    });
     box.querySelector('#kj').onchange = (e) => { f = e.target.value; load(a); };
     if (d.kampus.length) pager(box.querySelector('.kwrap'), d.kampus, (k) => listModal(k.nama, '/kampus-detail?' + qs({ nama: k.nama, angkatan: a, jenjang: f }), (r) => esc([r.jenjang, r.jurusan].filter(Boolean).join(' ') || 'Pendidikan lanjut')));
   })('');

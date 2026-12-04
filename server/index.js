@@ -219,7 +219,7 @@ api.post('/auth/password', async (req, res) => {
 });
 
 api.use(require('./profile')());
-api.use(require('./alumni')());
+api.use(require('./alumni')({ ADMIN }));
 api.use(require('./struktur')({ ADMIN }));
 
 /* ---------- berkas unggahan (foto profil): wajib login ---------- */

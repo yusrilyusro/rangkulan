@@ -1,7 +1,7 @@
 'use strict';
 /* Direktori Alumni: 1 anggota = 1 kartu. Memuat daftar (cari, filter angkatan/status), detail, ringkasan statistik, dan ulang tahun anggota. */
 const express = require('express');
-const { q, cq, q1, todayStr } = require('./db');
+const { q, cq, q1, run, audit, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
 const { normData, currentDom } = require('./profile');
 const KAB = require('./data/kab.json');
@@ -64,13 +64,22 @@ const RUMPUN = [
   ['Sosial dan Humaniora', /sosial|sosiologi|psikologi|komunikasi|sastra|bahasa|sejarah|filsafat|antropologi|jurnalistik|humas|agama|teologi|syariah|hubungan masyarakat/],
   ['Seni dan Desain', /seni|desain|musik|film|dkv|kriya/],
 ];
-const rumpun = (j) => { const t = String(j || '').toLowerCase(); for (const [n, re] of RUMPUN) if (re.test(t)) return n; return 'Lainnya'; };
+const rumpunAuto = (j) => { const t = String(j || '').toLowerCase(); for (const [n, re] of RUMPUN) if (re.test(t)) return n; return 'Lainnya'; };
+/* rumpun: kata kunci bawaan + rumpun buatan admin + pemindahan per jurusan (tabel rumpun_peta) */
+const BUILTIN = [...RUMPUN.map((r) => r[0]), 'Lainnya'];
+const jkey = (j) => norm(j).toLowerCase();
+async function rumpunCfg() {
+  const cus = await q('SELECT nama, ikon FROM rumpun_kustom ORDER BY nama'); const names = [...BUILTIN, ...cus.map((c) => c.nama)];
+  const ikon = Object.fromEntries([...BUILTIN.map((n) => [n, n]), ...cus.map((c) => [c.nama, c.ikon])]);
+  const ov = new Map((await q('SELECT jurusan, rumpun FROM rumpun_peta')).filter((o) => names.includes(o.rumpun)).map((o) => [o.jurusan, o.rumpun]));
+  return { names, ikon, cus, ov, of: (j) => ov.get(jkey(j)) || rumpunAuto(j) };
+}
 const angRows = (all, a) => (/^\d{1,2}$/.test(a || '') ? all.filter((x) => String(x.angkatan) === a) : all);
 const yy = (v) => (v ? String(v).slice(0, 4) : '');
 const span = (e, flag) => `${yy(e.mulai) || '-'} - ${e[flag] ? 'Sekarang' : yy(e.selesai) || '-'}`;
 const byCount = (a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id');
 
-module.exports = function alumniRouter() {
+module.exports = function alumniRouter({ ADMIN } = {}) {
   const r = express.Router();
   r.get('/alumni', async (req, res) => {
     let rows = (await cq(SELECT + ' ORDER BY LOWER(u.name), u.id')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
@@ -102,13 +111,13 @@ module.exports = function alumniRouter() {
   });
   r.get('/kampus-data', async (req, res) => {
     const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const jj = JJ[req.query.jenjang];
-    const km = new Map(), rp = new Map();
+    const km = new Map(), rp = new Map(); const cfg = await rumpunCfg();
     for (const x of rows) {
       const ed = (normData(x.data).education || []).filter((e) => !jj || e.jenjang === jj);
       for (const nm of new Set(ed.map((e) => norm(e.universitas)).filter(Boolean))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; km.set(k, e); }
-      for (const g of new Set(ed.map((e) => (e.jurusan ? rumpun(e.jurusan) : '')).filter(Boolean))) rp.set(g, (rp.get(g) || 0) + 1);
+      for (const g of new Set(ed.map((e) => (e.jurusan ? cfg.of(e.jurusan) : '')).filter(Boolean))) rp.set(g, (rp.get(g) || 0) + 1);
     }
-    res.json({ kampus: [...km.values()].sort(byCount), rumpun: [...rp].map(([nama, n]) => ({ nama, n })).sort(byCount) });
+    res.json({ kampus: [...km.values()].sort(byCount), rumpun: [...rp].map(([nama, n]) => ({ nama, n, ikon: cfg.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
   r.get('/kampus-detail', async (req, res) => {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama kampus wajib diisi');
@@ -133,6 +142,37 @@ module.exports = function alumniRouter() {
       for (const j of normData(x.data).jobs || []) if (norm(j.perusahaan).toLowerCase() === nama.toLowerCase() && (!kat || j.kategori === kat)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jabatan: j.jabatan || '', y: span(j, 'masih') });
     }
     res.json({ nama, rows: out });
+  });
+  r.get('/rumpun-detail', async (req, res) => {
+    const nama = norm(req.query.nama); const cfg = await rumpunCfg(); const jj = JJ[req.query.jenjang]; const m = new Map();
+    for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
+      const seen = new Set();
+      for (const e of normData(x.data).education || []) { const j = norm(e.jurusan); if (!j || (jj && e.jenjang !== jj) || cfg.of(j) !== nama || seen.has(jkey(j))) continue; seen.add(jkey(j)); const k = jkey(j); const o = m.get(k) || { jurusan: j, n: 0 }; o.n++; m.set(k, o); }
+    }
+    res.json({ nama, rows: [...m.values()].sort((a, b) => b.n - a.n || a.jurusan.localeCompare(b.jurusan, 'id')) });
+  });
+  /* admin: kelola rumpun jurusan */
+  r.get('/rumpun-admin', ADMIN, async (req, res) => {
+    const cfg = await rumpunCfg(); const m = new Map();
+    for (const x of await q(SELECT + ' ORDER BY u.id')) { const seen = new Set(); for (const e of normData(x.data).education || []) { const j = norm(e.jurusan); if (!j || seen.has(jkey(j))) continue; seen.add(jkey(j)); const o = m.get(jkey(j)) || { jurusan: j, n: 0 }; o.n++; m.set(jkey(j), o); } }
+    res.json({ rumpun: cfg.names.map((n) => ({ nama: n, ikon: cfg.ikon[n], kustom: cfg.cus.some((c) => c.nama === n) })), jurusan: [...m.values()].map((o) => ({ ...o, rumpun: cfg.of(o.jurusan), dipindah: cfg.ov.has(jkey(o.jurusan)) })).sort((a, b) => a.jurusan.localeCompare(b.jurusan, 'id')) });
+  });
+  r.post('/rumpun', ADMIN, async (req, res) => {
+    const nama = norm(req.body?.nama).slice(0, 40), ikon = String(req.body?.ikon || '');
+    if (nama.length < 2) throw new HttpError(400, 'Nama rumpun minimal 2 karakter'); if (!BUILTIN.includes(ikon)) throw new HttpError(400, 'Pilih ikon yang tersedia');
+    const cfg = await rumpunCfg(); if (cfg.names.some((n) => n.toLowerCase() === nama.toLowerCase())) throw new HttpError(409, 'Nama rumpun sudah ada');
+    await run('INSERT INTO rumpun_kustom(nama,ikon) VALUES(?,?)', nama, ikon); await audit(req.user, 'TAMBAH', 'rumpun', nama, { ikon }, req.ip); res.json({ ok: true });
+  });
+  r.delete('/rumpun', ADMIN, async (req, res) => {
+    const nama = norm(req.query.nama); const cfg = await rumpunCfg(); if (!cfg.cus.some((c) => c.nama === nama)) throw new HttpError(404, 'Hanya rumpun buatan admin yang dapat dihapus');
+    await run('DELETE FROM rumpun_peta WHERE rumpun=?', nama); await run('DELETE FROM rumpun_kustom WHERE nama=?', nama); await audit(req.user, 'HAPUS', 'rumpun', nama, {}, req.ip); res.json({ ok: true });
+  });
+  r.put('/rumpun-jurusan', ADMIN, async (req, res) => {
+    const j = norm(req.body?.jurusan), tujuan = norm(req.body?.rumpun); if (!j) throw new HttpError(400, 'Jurusan wajib diisi');
+    const cfg = await rumpunCfg();
+    if (!tujuan || tujuan === rumpunAuto(j)) await run('DELETE FROM rumpun_peta WHERE jurusan=?', jkey(j));
+    else { if (!cfg.names.includes(tujuan)) throw new HttpError(400, 'Rumpun tidak dikenal'); await run('INSERT INTO rumpun_peta(jurusan,rumpun) VALUES(?,?) ON CONFLICT(jurusan) DO UPDATE SET rumpun=excluded.rumpun', jkey(j), tujuan); }
+    await audit(req.user, 'UBAH', 'rumpun', j, { rumpun: tujuan || '(otomatis)' }, req.ip); res.json({ ok: true });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await cq(SELECT + ' ORDER BY u.member_no');
