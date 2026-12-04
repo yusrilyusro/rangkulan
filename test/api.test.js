@@ -347,3 +347,15 @@ test('homepage: otorisasi penulis pengumuman, kegiatan, dan Rayakan (satu kali, 
   assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).body.jumlah, 1);
   assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).body.jumlah, 1, 'tidak dobel');
 });
+
+test('sektor industri + ringkasan hobi/minat: admin kelola sektor', async () => {
+  const a = await ensureAdmin();
+  const d = await a.get('/pekerjaan-data'); assert.equal(d.status, 200); assert.ok(Array.isArray(d.body.sektor));
+  const s = await a.get('/alumni-ringkasan'); assert.deepEqual(s.body.sections.map((x) => x.key), ['gender', 'agama', 'hobi', 'minat']);
+  assert.equal((await a.post('/sektor', { nama: 'Pertahanan Siber', ikon: 'Lainnya' })).status, 200);
+  assert.equal((await a.post('/sektor', { nama: 'Pertahanan Siber', ikon: 'Lainnya' })).status, 409);
+  assert.equal((await a.put('/sektor-instansi', { jurusan: 'PT Contoh Abadi', rumpun: 'Pertahanan Siber' })).status, 200);
+  const adm = await a.get('/sektor-admin'); assert.ok(adm.body.rumpun.some((r) => r.nama === 'Pertahanan Siber' && r.kustom));
+  assert.equal((await a.put('/sektor-instansi', { jurusan: 'PT Contoh Abadi', rumpun: 'Tidak Ada' })).status, 400);
+  assert.equal((await a.del('/sektor?nama=Pertahanan%20Siber')).status, 200);
+});
