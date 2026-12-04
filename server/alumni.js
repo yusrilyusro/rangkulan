@@ -45,7 +45,8 @@ function tally(people, pick) {
 const sections = (people) => [
   { key: 'gender', title: 'Jenis Kelamin', items: tally(people, (d) => [d.identity.jenis_kelamin]) },
   { key: 'agama', title: 'Agama', items: tally(people, (d) => [d.identity.agama]) },
-  { key: 'kawin', title: 'Status Perkawinan', items: tally(people, (d) => [d.identity.status_kawin]) },
+  { key: 'hobi', title: 'Hobi', items: tally(people, (d) => d.interests.hobi) },
+  { key: 'minat', title: 'Minat', items: tally(people, (d) => d.interests.minat) },
 ];
 
 /* Kampus / pekerjaan: agregat untuk semua anggota; daftar nama hanya lewat endpoint detail (STIN dan BIN: khusus admin) */
@@ -73,6 +74,29 @@ async function rumpunCfg() {
   const ikon = Object.fromEntries([...BUILTIN.map((n) => [n, n]), ...cus.map((c) => [c.nama, c.ikon])]);
   const ov = new Map((await q('SELECT jurusan, rumpun FROM rumpun_peta')).filter((o) => names.includes(o.rumpun)).map((o) => [o.jurusan, o.rumpun]));
   return { names, ikon, cus, ov, of: (j) => ov.get(jkey(j)) || rumpunAuto(j) };
+}
+/* sektor industri: kata kunci pada nama instansi + sektor buatan admin + pemindahan per instansi (tabel sektor_peta). Beda dari kategori pekerjaan (ASN, BUMN, dst.) */
+const SEKTOR = [
+  ['Pemerintahan', /kementerian|kemenko|pemerintah|pemkab|pemkot|pemprov|\bdinas\b|\bbadan\b|\bbin\b|intelijen|polri|polda|polres|polsek|kepolisian|\btni\b|tentara|angkatan|kodam|kodim|korem|mahkamah|kejaksaan|kejati|kejari|\bdpr|\bdprd|sekretariat|\bkpk\b|\bojk\b|bank indonesia|bappenas|bea cukai|imigrasi|pemasyarakatan|kecamatan|kelurahan|kantor wilayah|kanwil|lembaga negara|komisi|\bkpu\b|bawaslu|ombudsman|\bbkn\b|\bbnn\b|\bbnpt\b|bakamla|basarnas|pengadilan|satpol/i],
+  ['Perbankan dan Jasa Keuangan', /\bbank\b|\bbri\b|\bbni\b|\bbca\b|mandiri|btn|syariah indonesia|asuransi|insurance|leasing|pembiayaan|sekuritas|finance|finansial|fintech|koperasi|modal ventura|pegadaian|\bpnm\b|akuntan|audit|kantor jasa/i],
+  ['Telekomunikasi dan IT', /telkom|telekomunikasi|indosat|xl axiata|smartfren|tri indonesia|teknologi|technology|software|digital|\bit\b|siber|data center|gojek|tokopedia|traveloka|bukalapak|google|microsoft|startup|sistem informasi/i],
+  ['Energi dan Pertambangan', /pertamina|\bpln\b|energi|energy|minyak|\bmigas\b|tambang|mining|batubara|geothermal|panas bumi|listrik|\bpgn\b|medco|adaro|freeport|antam|timah|bukit asam|\bpetro/i],
+  ['Kesehatan', /rumah sakit|\brs\b|\brsud\b|\brsup\b|puskesmas|klinik|kesehatan|farmasi|pharma|apotek|kimia farma|kalbe|\bbpjs/i],
+  ['Pendidikan', /universitas|institut|politeknik|sekolah|\bsma\b|\bsmk\b|\bsmp\b|\bsd\b|madrasah|pesantren|akademi|\bstan\b|\bstis\b|kampus|bimbel|bimbingan belajar|ruangguru|lembaga pendidikan|yayasan pendidikan/i],
+  ['Transportasi dan Logistik', /garuda|lion air|citilink|angkasa pura|kereta api|\bkai\b|pelni|pelindo|jne|\bj&t\b|pos indonesia|logistik|logistics|transportasi|maskapai|airlines|pelayaran|shipping|damri|grab|bandara|pelabuhan|ekspedisi/i],
+  ['Retail dan FMCG', /retail|alfamart|indomaret|unilever|indofood|mayora|wings|nestle|danone|mart\b|supermarket|swalayan|toko|fmcg|consumer|ritel|distributor|sinar mas agro|garudafood|ultrajaya|sido muncul|gudang garam|djarum|sampoerna|kapal api/i],
+  ['Manufaktur dan Industri', /manufaktur|manufacturing|pabrik|industri|industries|astra|toyota|honda|yamaha|krakatau|semen|pupuk|\bpt pal\b|\bpindad\b|dirgantara|barata|inka|textile|tekstil|baja|steel|otomotif|automotive|plastik/i],
+  ['Konstruksi dan Properti', /konstruksi|construction|wijaya|waskita|hutama|adhi|pembangunan perumahan|properti|property|real estate|developer|arsitek|kontraktor|bumi serpong|ciputra|summarecon/i],
+  ['Media dan Kreatif', /media|televisi|\btv\b|radio|koran|surat kabar|kompas|detik|tempo|antara|film|studio|produksi|production|agensi|agency|advertising|periklanan|penerbit|jurnalis|creative|kreatif|rumah produksi/i],
+  ['Pertanian dan Perikanan', /pertanian|perkebunan|perikanan|kehutanan|peternakan|agro|agri|sawit|petani|nelayan|aquaculture|tambak|\bptpn\b|perhutani|\bbulog\b|pangan|kelautan/i],
+];
+const SEK_BUILTIN = [...SEKTOR.map((r) => r[0]), 'Lainnya'];
+const sektorAuto = (n) => { const t = String(n || ''); for (const [k, re] of SEKTOR) if (re.test(t)) return k; return 'Lainnya'; };
+async function sektorCfg() {
+  const cus = await q('SELECT nama, ikon FROM sektor_kustom ORDER BY nama'); const names = [...SEK_BUILTIN, ...cus.map((c) => c.nama)];
+  const ikon = Object.fromEntries([...SEK_BUILTIN.map((n) => [n, n]), ...cus.map((c) => [c.nama, c.ikon])]);
+  const ov = new Map((await q('SELECT instansi, sektor FROM sektor_peta')).filter((o) => names.includes(o.sektor)).map((o) => [o.instansi, o.sektor]));
+  return { names, ikon, cus, ov, of: (n) => ov.get(jkey(n)) || sektorAuto(n) };
 }
 const angRows = (all, a) => (/^\d{1,2}$/.test(a || '') ? all.filter((x) => String(x.angkatan) === a) : all);
 const yy = (v) => (v ? String(v).slice(0, 4) : '');
@@ -132,7 +156,9 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
     const m = new Map();
     for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
-    res.json({ instansi: [...m.values()].sort(byCount), kategori: KATEGORI_KERJA });
+    const sc = await sektorCfg(), sk = new Map();
+    for (const x of rows) for (const g of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean).map(sc.of))) sk.set(g, (sk.get(g) || 0) + 1);
+    res.json({ instansi: [...m.values()].sort(byCount), kategori: KATEGORI_KERJA, sektor: [...sk].map(([nama, n]) => ({ nama, n, ikon: sc.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
   r.get('/pekerjaan-detail', async (req, res) => {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama instansi wajib diisi');
@@ -173,6 +199,37 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     if (!tujuan || tujuan === rumpunAuto(j)) await run('DELETE FROM rumpun_peta WHERE jurusan=?', jkey(j));
     else { if (!cfg.names.includes(tujuan)) throw new HttpError(400, 'Rumpun tidak dikenal'); await run('INSERT INTO rumpun_peta(jurusan,rumpun) VALUES(?,?) ON CONFLICT(jurusan) DO UPDATE SET rumpun=excluded.rumpun', jkey(j), tujuan); }
     await audit(req.user, 'UBAH', 'rumpun', j, { rumpun: tujuan || '(otomatis)' }, req.ip); res.json({ ok: true });
+  });
+  r.get('/sektor-detail', async (req, res) => {
+    const nama = norm(req.query.nama); const sc = await sektorCfg(); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const m = new Map();
+    for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
+      const seen = new Set();
+      for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.of(p) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0 }; o.n++; m.set(jkey(p), o); }
+    }
+    res.json({ nama, rows: [...m.values()].sort((a, b) => b.n - a.n || a.instansi.localeCompare(b.instansi, 'id')) });
+  });
+  /* admin: kelola sektor industri (bentuk respons sama dengan rumpun-admin: jurusan = instansi) */
+  r.get('/sektor-admin', ADMIN, async (req, res) => {
+    const sc = await sektorCfg(); const m = new Map();
+    for (const x of await q(SELECT + ' ORDER BY u.id')) { const seen = new Set(); for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { jurusan: p, n: 0 }; o.n++; m.set(jkey(p), o); } }
+    res.json({ rumpun: sc.names.map((n) => ({ nama: n, ikon: sc.ikon[n], kustom: sc.cus.some((c) => c.nama === n) })), jurusan: [...m.values()].map((o) => ({ ...o, rumpun: sc.of(o.jurusan), dipindah: sc.ov.has(jkey(o.jurusan)) })).sort((a, b) => a.jurusan.localeCompare(b.jurusan, 'id')) });
+  });
+  r.post('/sektor', ADMIN, async (req, res) => {
+    const nama = norm(req.body?.nama).slice(0, 40), ikon = String(req.body?.ikon || '');
+    if (nama.length < 2) throw new HttpError(400, 'Nama sektor minimal 2 karakter'); if (!SEK_BUILTIN.includes(ikon)) throw new HttpError(400, 'Pilih ikon yang tersedia');
+    const sc = await sektorCfg(); if (sc.names.some((n) => n.toLowerCase() === nama.toLowerCase())) throw new HttpError(409, 'Nama sektor sudah ada');
+    await run('INSERT INTO sektor_kustom(nama,ikon) VALUES(?,?)', nama, ikon); await audit(req.user, 'TAMBAH', 'sektor', nama, { ikon }, req.ip); res.json({ ok: true });
+  });
+  r.delete('/sektor', ADMIN, async (req, res) => {
+    const nama = norm(req.query.nama); const sc = await sektorCfg(); if (!sc.cus.some((c) => c.nama === nama)) throw new HttpError(404, 'Hanya sektor buatan admin yang dapat dihapus');
+    await run('DELETE FROM sektor_peta WHERE sektor=?', nama); await run('DELETE FROM sektor_kustom WHERE nama=?', nama); await audit(req.user, 'HAPUS', 'sektor', nama, {}, req.ip); res.json({ ok: true });
+  });
+  r.put('/sektor-instansi', ADMIN, async (req, res) => {
+    const n = norm(req.body?.jurusan), tujuan = norm(req.body?.rumpun); if (!n) throw new HttpError(400, 'Instansi wajib diisi');
+    const sc = await sektorCfg();
+    if (!tujuan || tujuan === sektorAuto(n)) await run('DELETE FROM sektor_peta WHERE instansi=?', jkey(n));
+    else { if (!sc.names.includes(tujuan)) throw new HttpError(400, 'Sektor tidak dikenal'); await run('INSERT INTO sektor_peta(instansi,sektor) VALUES(?,?) ON CONFLICT(instansi) DO UPDATE SET sektor=excluded.sektor', jkey(n), tujuan); }
+    await audit(req.user, 'UBAH', 'sektor', n, { sektor: tujuan || '(otomatis)' }, req.ip); res.json({ ok: true });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await cq(SELECT + ' ORDER BY u.member_no');

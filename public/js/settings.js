@@ -1,9 +1,9 @@
 import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts } from './core.js';
 import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
-import { IC, svg } from './home-sec.js';
+import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
@@ -12,7 +12,7 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
@@ -119,29 +119,31 @@ export default async function (el, { tab } = {}) {
     pane.querySelectorAll('[data-kdl]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Hapus kegiatan', message: 'Hapus kegiatan ini?', confirmText: 'Hapus', danger: true }))) return; await api('/kegiatan/' + b.dataset.kdl, { method: 'DELETE' }); toast('Kegiatan dihapus'); kegiatan(); }; });
   }
 
-  async function rumpun() {
+  async function kelompok(C) {
     let q = '', rf = '', pg = 0; const PER = 25; let d;
-    const load = async () => { d = await api('/rumpun-admin'); draw(); };
+    const load = async () => { d = await api(C.adm); draw(); };
     const draw = () => {
       const rows = d.jurusan.filter((j) => (!q || j.jurusan.toLowerCase().includes(q)) && (!rf || j.rumpun === rf)); const pages = Math.max(1, Math.ceil(rows.length / PER)); pg = Math.min(pg, pages - 1);
       const ro = (sel) => d.rumpun.map((r) => `<option ${r.nama === sel ? 'selected' : ''}>${esc(r.nama)}</option>`).join('');
-      pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Rumpun Jurusan</h3><p class="small muted" style="margin:4px 0 0">Pengelompokan jurusan kuliah pada treemap Homepage. Buat rumpun baru, lalu pindahkan jurusan ke rumpun yang diinginkan.</p></div><button class="btn" id="rn">${icon('plus')} Buat rumpun</button></div>
-        <div style="margin-top:14px">${d.rumpun.map((r) => `<span class="rp-c"><span class="rp-i">${svg(IC[r.ikon] || IC.Lainnya)}</span>${esc(r.nama)}${r.kustom ? `<button data-rdel="${esc(r.nama)}" title="Hapus rumpun" aria-label="Hapus">✕</button>` : ''}</span>`).join('')}</div></div>
-        <div class="card" style="margin-top:16px"><div class="toolbar" style="margin-bottom:10px"><div class="search">${icon('search')}<input class="in" id="rq" placeholder="Cari nama jurusan…" value="${esc(q)}"></div><div><label class="f">Rumpun</label><select class="in" id="rf"><option value="">Semua</option>${ro(rf)}</select></div></div>
-        <table class="t"><thead><tr><th>Jurusan</th><th>Alumni</th><th>Rumpun</th></tr></thead><tbody>${rows.slice(pg * PER, pg * PER + PER).map((j) => `<tr><td>${esc(j.jurusan)}${j.dipindah ? ' <span class="badge b-gray">dipindah</span>' : ''}</td><td>${j.n}</td><td><select class="in" data-j="${esc(j.jurusan)}">${ro(j.rumpun)}</select></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Tidak ada jurusan.</td></tr>'}</tbody></table>
+      pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">${C.t}</h3><p class="small muted" style="margin:4px 0 0">${C.d}</p></div><button class="btn" id="rn">${icon('plus')} Buat ${C.k.toLowerCase()}</button></div>
+        <div style="margin-top:14px">${d.rumpun.map((r) => `<span class="rp-c"><span class="rp-i">${svg(C.ic[r.ikon] || C.ic.Lainnya)}</span>${esc(r.nama)}${r.kustom ? `<button data-rdel="${esc(r.nama)}" title="Hapus rumpun" aria-label="Hapus">✕</button>` : ''}</span>`).join('')}</div></div>
+        <div class="card" style="margin-top:16px"><div class="toolbar" style="margin-bottom:10px"><div class="search">${icon('search')}<input class="in" id="rq" placeholder="Cari ${C.u.toLowerCase()}…" value="${esc(q)}"></div><div><label class="f">${C.k}</label><select class="in" id="rf"><option value="">Semua</option>${ro(rf)}</select></div></div>
+        <table class="t"><thead><tr><th>${C.u}</th><th>Alumni</th><th>${C.k}</th></tr></thead><tbody>${rows.slice(pg * PER, pg * PER + PER).map((j) => `<tr><td>${esc(j.jurusan)}${j.dipindah ? ' <span class="badge b-gray">dipindah</span>' : ''}</td><td>${j.n}</td><td><select class="in" data-j="${esc(j.jurusan)}">${ro(j.rumpun)}</select></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Tidak ada jurusan.</td></tr>'}</tbody></table>
         ${pages > 1 ? `<div class="pager" style="border:0"><span>Hal. ${pg + 1}/${pages} · ${rows.length} jurusan</span><span class="sp"></span><button data-pg="-1" ${pg <= 0 ? 'disabled' : ''}>‹ Sebelumnya</button><button data-pg="1" ${pg >= pages - 1 ? 'disabled' : ''}>Berikutnya ›</button></div>` : ''}</div>`;
       const rq = pane.querySelector('#rq'); rq.oninput = (e) => { q = e.target.value.trim().toLowerCase(); pg = 0; const p = e.target.selectionStart; draw(); const n = pane.querySelector('#rq'); n.focus(); n.setSelectionRange(p, p); };
       pane.querySelector('#rf').onchange = (e) => { rf = e.target.value; pg = 0; draw(); };
-      pane.querySelectorAll('[data-j]').forEach((s) => { s.onchange = async () => { try { await api('/rumpun-jurusan', { method: 'PUT', body: { jurusan: s.dataset.j, rumpun: s.value } }); toast('Jurusan dipindahkan'); await load(); } catch (er) { toast(er.message, 'error'); } }; });
-      pane.querySelectorAll('[data-rdel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Hapus rumpun', message: `Hapus rumpun <b>${esc(b.dataset.rdel)}</b>? Jurusan di dalamnya kembali ke pengelompokan otomatis.`, confirmText: 'Hapus', danger: true }))) return; try { await api('/rumpun?nama=' + encodeURIComponent(b.dataset.rdel), { method: 'DELETE' }); toast('Rumpun dihapus'); await load(); } catch (er) { toast(er.message, 'error'); } }; });
+      pane.querySelectorAll('[data-j]').forEach((s) => { s.onchange = async () => { try { await api(C.mv, { method: 'PUT', body: { jurusan: s.dataset.j, rumpun: s.value } }); toast('Dipindahkan'); await load(); } catch (er) { toast(er.message, 'error'); } }; });
+      pane.querySelectorAll('[data-rdel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Hapus ' + C.k.toLowerCase(), message: `Hapus ${C.k.toLowerCase()} <b>${esc(b.dataset.rdel)}</b>? ${C.u} di dalamnya kembali ke pengelompokan otomatis.`, confirmText: 'Hapus', danger: true }))) return; try { await api(C.ep + '?nama=' + encodeURIComponent(b.dataset.rdel), { method: 'DELETE' }); toast('Dihapus'); await load(); } catch (er) { toast(er.message, 'error'); } }; });
       pane.querySelectorAll('[data-pg]').forEach((b) => { b.onclick = () => { pg += +b.dataset.pg; draw(); }; });
       pane.querySelector('#rn').onclick = () => {
-        const ik = Object.keys(IC); const m = modal('Buat rumpun', `<div class="alert err" id="re" hidden></div><label class="f">Nama rumpun</label><input class="in" id="rnm" maxlength="40" placeholder="mis. Pertahanan dan Keamanan"><label class="f" style="margin-top:12px">Ikon</label><div class="rp-ic">${ik.map((k, i) => `<label title="${esc(k)}"><input type="radio" name="rik" value="${esc(k)}" ${i === 0 ? 'checked' : ''}><span class="rp-i">${svg(IC[k])}</span></label>`).join('')}</div>`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="rok">Simpan</button>' });
-        m.el.querySelector('#rok').onclick = (e) => busy(e.currentTarget, async () => { try { await api('/rumpun', { method: 'POST', body: { nama: m.el.querySelector('#rnm').value, ikon: m.el.querySelector('[name=rik]:checked').value } }); m.close(); toast('Rumpun dibuat'); await load(); } catch (er) { const x = m.el.querySelector('#re'); x.hidden = false; x.textContent = er.message; } });
+        const ik = Object.keys(C.ic); const m = modal('Buat ' + C.k.toLowerCase(), `<div class="alert err" id="re" hidden></div><label class="f">Nama ${C.k.toLowerCase()}</label><input class="in" id="rnm" maxlength="40" ><label class="f" style="margin-top:12px">Ikon</label><div class="rp-ic">${ik.map((k, i) => `<label title="${esc(k)}"><input type="radio" name="rik" value="${esc(k)}" ${i === 0 ? 'checked' : ''}><span class="rp-i">${svg(C.ic[k])}</span></label>`).join('')}</div>`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="rok">Simpan</button>' });
+        m.el.querySelector('#rok').onclick = (e) => busy(e.currentTarget, async () => { try { await api(C.ep, { method: 'POST', body: { nama: m.el.querySelector('#rnm').value, ikon: m.el.querySelector('[name=rik]:checked').value } }); m.close(); toast('Dibuat'); await load(); } catch (er) { const x = m.el.querySelector('#re'); x.hidden = false; x.textContent = er.message; } });
       };
     };
     pane.innerHTML = '<div class="skeleton">Memuat…</div>'; await load();
   }
+  function rumpun() { return kelompok({ ep: '/rumpun', adm: '/rumpun-admin', mv: '/rumpun-jurusan', t: 'Rumpun Jurusan', k: 'Rumpun', u: 'Jurusan', ic: IC, d: 'Pengelompokan jurusan kuliah pada treemap Dashboard. Buat rumpun baru, lalu pindahkan jurusan ke rumpun yang diinginkan.' }); }
+  function sektor() { return kelompok({ ep: '/sektor', adm: '/sektor-admin', mv: '/sektor-instansi', t: 'Sektor Industri', k: 'Sektor', u: 'Instansi', ic: ICS, d: 'Pengelompokan instansi tempat alumni bekerja pada treemap Sektor Industri di Dashboard. Pengelompokan awal otomatis dari nama instansi; buat sektor baru atau pindahkan instansi sesuai kebutuhan.' }); }
 
   async function aplikasi() {
     const s = await api('/settings');

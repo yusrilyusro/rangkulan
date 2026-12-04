@@ -16,6 +16,42 @@ export const IC = {
   'Transportasi dan Logistik': '<path d="M3 17h18M5 17V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9M5 12h14"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/>',
   Lainnya: '<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>',
 };
+/* ikon sektor industri (kunci = nama sektor) */
+export const ICS = {
+  Pemerintahan: '<path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  'Perbankan dan Jasa Keuangan': '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  'Retail dan FMCG': '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  'Telekomunikasi dan IT': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  'Energi dan Pertambangan': '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  Kesehatan: IC.Kesehatan, Pendidikan: IC.Pendidikan, 'Transportasi dan Logistik': IC['Transportasi dan Logistik'],
+  'Manufaktur dan Industri': '<path d="M3 21V11l6 4v-4l6 4V5h4v16z"/>',
+  'Konstruksi dan Properti': '<path d="M4 21V9l8-6 8 6v12z"/><path d="M10 21v-6h4v6"/>',
+  'Media dan Kreatif': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+  'Pertanian dan Perikanan': IC['Pertanian dan Lingkungan'], Lainnya: IC.Lainnya,
+};
+const COIN = ICS['Perbankan dan Jasa Keuangan'], MEGA = '<path d="M3 10v4h4l8 5V5l-8 5z"/><path d="M18 9a4 4 0 0 1 0 6"/>', BALL = '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>', PLANE = '<path d="M22 3 2 11l7 3 3 7z"/><path d="m9 14 13-11"/>', SHIELD = '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>';
+/* ikon hobi dan minat (kunci = pilihan di profil) */
+const HM = {
+  Membaca: '<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>',
+  Menulis: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="m14 7 3 3"/>',
+  Memasak: '<path d="M4 11h16v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 11h20M9 7c0-1.5 1-1.5 1-3M14 7c0-1.5 1-1.5 1-3"/>',
+  Fotografi: '<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  Videografi: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 11 5-3v8l-5-3"/>',
+  'Desain Grafis': '<path d="M12 3l7 7-7 11-7-11z"/><circle cx="12" cy="11" r="1.5"/>',
+  Musik: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  Menyanyi: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  Olahraga: BALL, Traveling: PLANE, Berkebun: IC['Pertanian dan Lingkungan'],
+  'Menonton Film': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 11h18M7 7l3-4M13 7l3-4"/>',
+  'Bermain Game': '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5M16 12h.01M18.5 14h.01"/>',
+  'Berbicara di Depan Umum': MEGA, 'Kegiatan Sosial': IC['Sosial dan Humaniora'],
+  'Kerajinan Tangan': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8 20 19M8.5 16 20 5"/>',
+  'Teknologi Informasi': ICS['Telekomunikasi dan IT'], 'Data dan Analitik': IC['Ekonomi dan Bisnis'], 'Desain dan Kreatif': IC['Seni dan Desain'], 'Komunikasi dan Media': ICS['Media dan Kreatif'],
+  Hukum: IC['Hukum dan Pemerintahan'], Kesehatan: IC.Kesehatan, 'Pendidikan dan Pengajaran': IC.Pendidikan, 'Transportasi dan Logistik': IC['Transportasi dan Logistik'], 'Teknik dan Konstruksi': ICS['Konstruksi dan Properti'],
+  'Perencanaan dan Tata Kota': '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', 'Pertanian dan Perikanan': IC['Pertanian dan Lingkungan'], Lingkungan: IC['Pertanian dan Lingkungan'], 'Energi dan Pertambangan': ICS['Energi dan Pertambangan'],
+  'Bisnis dan Kewirausahaan': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>', 'Keuangan dan Akuntansi': COIN, 'Pemasaran dan Penjualan': MEGA, 'Pemerintahan dan Kebijakan Publik': ICS.Pemerintahan, 'Hubungan Internasional': GLOBE, Politik: IC['Hukum dan Pemerintahan'],
+  'Manajemen Proyek': '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 12 3 3 5-6"/>', 'Kepemimpinan dan Organisasi': IC['Sosial dan Humaniora'], 'Kegiatan Sosial dan Kemasyarakatan': '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>',
+  Keagamaan: '<path d="M12 3l2.5 6H21l-5 4 2 7-6-4-6 4 2-7-5-4h6.5z"/>', 'Olahraga dan Kebugaran': BALL, 'Seni dan Budaya': IC['Seni dan Desain'], 'Pariwisata dan Perhotelan': PLANE, 'Pertahanan dan Keamanan': SHIELD, Lainnya: IC.Lainnya,
+};
 const AGAMA = {
   Islam: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   'Kristen Protestan': '<path d="M12 3v18M7 8h10"/>',
@@ -24,8 +60,6 @@ const AGAMA = {
   Buddha: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M12 14v6M4 12h6M14 12h6M6.3 6.3l4.3 4.3M13.4 13.4l4.3 4.3M17.7 6.3l-4.3 4.3M10.6 13.4l-4.3 4.3"/>',
   Konghucu: '<circle cx="12" cy="12" r="9"/><path d="M12 3a4.5 4.5 0 0 1 0 9 4.5 4.5 0 0 0 0 9"/><circle cx="12" cy="7.5" r="1"/><circle cx="12" cy="16.5" r="1"/>',
 };
-const HEART = '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>';
-const KAWIN = (l) => (/cerai/i.test(l) ? HEART + '<path d="m12 7.5-2 4 3 2-1.5 4"/>' : /belum/i.test(l) && !/diisi/i.test(l) ? '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>' : /kawin|nikah/i.test(l) ? HEART : '<path d="M6 12h12"/>');
 
 /* tata letak treemap (squarified), koordinat 0..W x 0..H */
 function squarify(items, W, H) {
@@ -83,9 +117,17 @@ export function kampus(box) {
 export function pekerjaan(box) {
   let f = '';
   mkSection(box, '', async function load(a) {
-    const d = await api('/pekerjaan-data?' + qs({ angkatan: a, kategori: f }));
+    const d = await api('/pekerjaan-data?' + qs({ angkatan: a, kategori: f })); const mx = Math.max(1, ...d.sektor.map((r) => r.n)), tm = squarify(d.sektor, 100, 25);
     box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Pekerjaan dan Karya</h3><div class="muted" style="font-size:12px">Instansi tempat alumni berkarya</div></div><div class="sp"></div><div><label class="f">Kategori pekerjaan</label><select class="in" id="pk"><option value="">Semua</option>${d.kategori.map((k) => `<option ${k === f ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div></div>
+      <h3 style="margin:0 0 10px;font-size:14px">Sektor Industri</h3>
+      ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div data-nm="${esc(r.nama)}" aria-label="${esc(r.nama)}: ${r.n} alumni" role="button" tabindex="0" class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(ICS[r.ikon || r.nama] || IC[r.ikon] || ICS.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : ''}
+      <h3 style="margin:22px 0 10px;font-size:14px">Instansi</h3>
       ${d.instansi.length ? '<div class="kwrap"></div>' : '<p class="muted small">Belum ada data pekerjaan.</p>'}`;
+    box.querySelector('.tm')?.addEventListener('click', async (e) => {
+      const b = e.target.closest('.tm-b'); if (!b) return; const m = modal('Sektor ' + b.dataset.nm, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
+      try { const x = await api('/sektor-detail?' + qs({ nama: b.dataset.nm, angkatan: a, kategori: f })); m.body.innerHTML = x.rows.length ? `<p class="small muted" style="margin-top:0">${x.rows.length} instansi</p><div class="dl">${x.rows.map((r) => `<div class="dl-r"><span>${esc(r.instansi)}</span><span class="dl-y">${r.n} alumni</span></div>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; }
+      catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
+    });
     box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
     if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')));
   })('');
@@ -95,9 +137,10 @@ export function ringkasan(box) {
   mkSection(box, '', async function load(a) {
     const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
     const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
-    const list = (items, ic) => { const mx = Math.max(1, ...items.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
+    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic) => { const mx = Math.max(1, ...items.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
     box.innerHTML = `<div style="margin-bottom:12px"><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div>
       <section class="card" style="margin-bottom:16px"><h3>Jenis Kelamin</h3><div class="gb-l"><span>Laki-Laki · <b>${L}</b></span><span><b>${P}</b> · Perempuan</span></div><div class="gb"><div class="gb-a" style="width:${(L / T) * 100}%">${L ? pl + '%' : ''}</div><div class="gb-b" style="width:${(P / T) * 100}%">${P ? 100 - pl + '%' : ''}</div></div></section>
-      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Status Perkawinan</h3>${list(S('kawin'), KAWIN)}</section></div>`;
+      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Hobi</h3>${list(S('hobi'), (l) => HM[l] || HM.Lainnya)}</section></div>
+      <section class="card" style="margin-top:16px"><h3>Minat</h3>${list(S('minat'), (l) => HM[l] || HM.Lainnya)}</section>`;
   })('');
 }
