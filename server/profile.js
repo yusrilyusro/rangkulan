@@ -16,7 +16,7 @@ const REF = require('./ref');
 const OPT = {
   jenis_kelamin: ['Laki-Laki', 'Perempuan'],
   golongan_darah: ['A', 'B', 'AB', 'O'],
-  sektor_industri: ['Pemerintahan', 'Perbankan & Jasa Keuangan', 'Retail & FMCG', 'Telekomunikasi & IT', 'Energi & Pertambangan', 'Kesehatan', 'Pendidikan', 'Manufaktur', 'Media & Kreatif', 'Transportasi & Logistik', 'BUMN', 'Lainnya / Belum diisi'],
+  sektor_industri: ['Pemerintahan', 'Perbankan dan Jasa Keuangan', 'Telekomunikasi dan IT', 'Energi dan Pertambangan', 'Kesehatan', 'Pendidikan', 'Transportasi dan Logistik', 'Retail dan FMCG', 'Manufaktur dan Industri', 'Konstruksi dan Properti', 'Media dan Kreatif', 'Pertanian dan Perikanan', 'Lainnya'],
   agama: ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'],
   jurusan_sma: ['IPA', 'IPS'],
   status_kawin: REF.STATUS_KAWIN,
@@ -81,6 +81,8 @@ function domisili(v) {
 }
 
 /* ---------- validator isian ---------- */
+/* nilai lama ("&", Manufaktur, Lainnya / Belum diisi) disesuaikan ke daftar baru; BUMN bukan sektor sehingga dikosongkan agar dipilih ulang */
+const sektorBaru = (v) => { const t = String(v || '').replace(/ & /g, ' dan ').replace(/^Manufaktur$/, 'Manufaktur dan Industri').replace(/^Lainnya \/ Belum diisi$/, 'Lainnya'); return OPT.sektor_industri.includes(t) ? t : ''; };
 const optEnum = (v, list, label) => { const s = str(v, 120); if (!s) return ''; if (!list.includes(s)) throw bad(`${label} tidak valid`); return s; };
 function phone(v, label) {
   const raw = str(v, 30); if (!raw) return ''; let d = raw.replace(/[\s\-().]/g, '');
@@ -123,7 +125,7 @@ function education(v) {
 function jobs(v) {
   return list(v, 5, 'riwayat pekerjaan').map((e, i) => {
     if (!e || typeof e !== 'object') return null; const n = i + 1; const c = chain(e, `pekerjaan #${n}`, 2);
-    const o = { kategori: optEnum(e.kategori, OPT.kategori_kerja, `Kategori pekerjaan #${n}`), jabatan: str(e.jabatan, 100), perusahaan: str(e.perusahaan, 150), bagian: str(e.bagian, 150), sektor: optEnum(e.sektor, OPT.sektor_industri, `Sektor industri pekerjaan #${n}`), tipe: optEnum(e.tipe, OPT.tipe_kerja, `Tipe pekerjaan #${n}`), ...period(e, n, 'pekerjaan', 'masih'), prov: c.prov, kab: c.kab };
+    const o = { kategori: optEnum(e.kategori, OPT.kategori_kerja, `Kategori pekerjaan #${n}`), jabatan: str(e.jabatan, 100), perusahaan: str(e.perusahaan, 150), bagian: str(e.bagian, 150), sektor: optEnum(sektorBaru(e.sektor), OPT.sektor_industri, `Sektor industri pekerjaan #${n}`), tipe: optEnum(e.tipe, OPT.tipe_kerja, `Tipe pekerjaan #${n}`), ...period(e, n, 'pekerjaan', 'masih'), prov: c.prov, kab: c.kab };
     return o.kategori || o.jabatan || o.perusahaan || o.tipe || o.mulai || o.prov ? o : null;
   }).filter(Boolean);
 }
@@ -157,7 +159,7 @@ function normData(raw) {
   const it = d.interests || {};
   return { identity: d.identity || {}, education: Array.isArray(d.education) ? d.education : [],
     edu_ada: d.edu_ada || (Array.isArray(d.education) && d.education.length ? 'ya' : ''), jobs_ada: d.jobs_ada || (Array.isArray(d.jobs) && d.jobs.length ? 'ya' : ''),
-    jobs: Array.isArray(d.jobs) ? d.jobs : [], orgs_ada: d.orgs_ada || (Array.isArray(d.orgs) && d.orgs.length ? 'ya' : ''), orgs: Array.isArray(d.orgs) ? d.orgs : [],
+    jobs: Array.isArray(d.jobs) ? d.jobs.map((j) => (j && j.sektor ? { ...j, sektor: sektorBaru(j.sektor) } : j)) : [], orgs_ada: d.orgs_ada || (Array.isArray(d.orgs) && d.orgs.length ? 'ya' : ''), orgs: Array.isArray(d.orgs) ? d.orgs : [],
     orgs_sma_ada: d.orgs_sma_ada || (Array.isArray(d.orgs_sma) && d.orgs_sma.length ? 'ya' : ''), orgs_sma: Array.isArray(d.orgs_sma) ? d.orgs_sma : [],
     achievements: Array.isArray(d.achievements) ? d.achievements : [], kontribusi_ada: d.kontribusi_ada || (Array.isArray(d.kontribusi) && d.kontribusi.length ? 'ya' : ''), kontribusi: Array.isArray(d.kontribusi) ? d.kontribusi : [], address: d.address || {}, social: d.social || {}, emergency: d.emergency || {},
     interests: { ...it, hobi: Array.isArray(it.hobi) ? it.hobi : [], minat: Array.isArray(it.minat) ? it.minat : [] } };
