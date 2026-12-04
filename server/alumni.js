@@ -199,8 +199,10 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     for (const x of await cq(SELECT + ' ORDER BY u.name')) {
       const tl = normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue;
       if (tl.slice(5, 7) !== mon) continue;
-      out.push({ ...card(x), tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });
+      out.push({ ...card(x), id: x.id, tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });
     }
+    const thn = Number(today.slice(0, 4)); const pr = new Map((await q('SELECT user_id, COUNT(*) n, SUM(CASE WHEN dari_id=? THEN 1 ELSE 0 END) saya FROM perayaan WHERE tahun=? GROUP BY user_id', req.user.id, thn)).map((z) => [z.user_id, z]));
+    for (const o of out) { const z = pr.get(o.id); o.perayaan = z ? Number(z.n) : 0; o.sudah = !!(z && Number(z.saya)); o.diri = o.id === req.user.id; }
     out.sort((a, b) => Number(a.tanggal) - Number(b.tanggal) || a.name.localeCompare(b.name, 'id'));
     res.json({ bulan: mon, rows: out, hari_ini: out.filter((x) => x.hari_ini) });
   });

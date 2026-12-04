@@ -35,7 +35,7 @@ function translate(sql) {
   if (/^\s*INSERT OR IGNORE/i.test(out)) out = out.replace(/INSERT OR IGNORE/i, 'INSERT') + ' ON CONFLICT DO NOTHING';
   return out;
 }
-const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta']);
+const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'pengumuman_penulis', 'perayaan']);
 async function exec(sql, a = []) {
   const st = als.getStore();
   let t = translate(sql);
@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, val INTEGER NOT NULL)
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS rumpun_kustom(nama TEXT PRIMARY KEY, ikon TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rumpun_peta(jurusan TEXT PRIMARY KEY, rumpun TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pengumuman(id SERIAL PRIMARY KEY, judul TEXT NOT NULL, isi TEXT NOT NULL DEFAULT '', sematkan INTEGER NOT NULL DEFAULT 0, author_id INTEGER, author_name TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pengumuman_penulis(user_id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS kegiatan(id SERIAL PRIMARY KEY, judul TEXT NOT NULL, tanggal TEXT NOT NULL, jam TEXT NOT NULL DEFAULT '', tempat TEXT NOT NULL DEFAULT '', keterangan TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS perayaan(user_id INTEGER NOT NULL, tahun INTEGER NOT NULL, dari_id INTEGER NOT NULL, PRIMARY KEY(user_id,tahun,dari_id));
 CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, mime TEXT NOT NULL, b64 TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS user_profiles(
   user_id INTEGER PRIMARY KEY REFERENCES users(id), data TEXT NOT NULL DEFAULT '{}', photo TEXT, photo2 TEXT, updated_at TEXT NOT NULL);

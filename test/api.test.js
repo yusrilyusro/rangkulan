@@ -326,3 +326,22 @@ test('alumni yang menyembunyikan WA sendiri tidak melihat WA orang lain', async 
   const dy = (await x.c.get('/alumni/ID' + y.u.id)).body; assert.equal(dy.kontak.whatsapp, '');
   assert.equal((await a.get('/alumni/ID' + x.u.id)).body.kontak.whatsapp, '+6281234567890');
 });
+
+test('homepage: otorisasi penulis pengumuman, kegiatan, dan Rayakan (satu kali, tanpa diri sendiri)', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 4, email: e, password: 'sandi-hm-1234' })).body; return { u, c: await login(e, 'sandi-hm-1234') }; };
+  const p = await mk('Penulis Hm', 'phm@contoh.id'), q2 = await mk('Biasa Hm', 'qhm@contoh.id');
+  assert.equal((await p.c.post('/pengumuman', { judul: 'Lowongan', isi: 'Dibuka' })).status, 403);
+  assert.equal((await a.put('/pengumuman-penulis/' + p.u.id, {})).status, 200);
+  assert.equal((await q2.c.put('/pengumuman-penulis/' + q2.u.id, {})).status, 403, 'hanya admin');
+  const n = await p.c.post('/pengumuman', { judul: 'Lowongan', isi: 'Dibuka', sematkan: true }); assert.equal(n.status, 201);
+  assert.equal((await q2.c.del('/pengumuman/' + n.body.id)).status, 403);
+  const l = (await q2.c.get('/pengumuman')).body; assert.equal(l.boleh, false); assert.equal(l.rows[0].judul, 'Lowongan');
+  assert.equal((await p.c.del('/pengumuman/' + n.body.id)).status, 200);
+  assert.equal((await q2.c.post('/kegiatan', { judul: 'X', tanggal: '2026-12-20' })).status, 403);
+  assert.equal((await a.post('/kegiatan', { judul: 'Halal bihalal', tanggal: '2026-12-20', jam: '09:00' })).status, 201);
+  assert.equal((await q2.c.get('/kegiatan?bulan=2026-12')).body.rows.length, 1);
+  assert.equal((await q2.c.post('/rayakan', { id: q2.u.id })).status, 400, 'tidak boleh diri sendiri');
+  assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).body.jumlah, 1);
+  assert.equal((await q2.c.post('/rayakan', { id: p.u.id })).body.jumlah, 1, 'tidak dobel');
+});
