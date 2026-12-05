@@ -1,4 +1,4 @@
-import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts } from './core.js';
+import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts, REF } from './core.js';
 import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
@@ -49,7 +49,7 @@ export default async function (el, { tab } = {}) {
     pane.innerHTML = `<div id="pending"></div><div id="lp"></div>`; let lp;
     const toolbar = `<button class="btn ghost" id="imp">${icon('upload')} Impor</button><button class="btn" id="add">${icon('plus')} Tambah anggota</button>`;
     lp = listPage(pane.querySelector('#lp'), { endpoint: '/users', limit: 20, searchPlaceholder: 'Cari nama, email, atau nomor anggota…', toolbar,
-      filters: [{ key: 'approval', label: 'Pendaftaran', options: ['Disetujui', 'Menunggu', 'Ditolak'] }],
+      filters: [{ key: 'angkatan', label: 'Angkatan', options: REF.ANGKATAN.map((l, i) => [i + 1, l]) }, { key: 'approval', label: 'Pendaftaran', options: ['Disetujui', 'Menunggu', 'Ditolak'] }],
       onData: (d) => { pane.querySelector('#pending').innerHTML = d.pending ? `<div class="alert warn">${d.pending} pendaftaran menunggu persetujuan.</div>` : ''; },
       columns: [
         { label: 'Anggota', render: (r) => `<div class="ucell">${avatar(r.photo, r.name, 'sm')}<div><b>${esc(r.name)}</b><div class="small muted">${esc(r.member_no || 'Belum bernomor')} · ${esc(r.email || r.username)}</div></div></div>` },
