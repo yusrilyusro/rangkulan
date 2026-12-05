@@ -403,3 +403,16 @@ test('edit jurusan dengan nama kampus', async () => {
   assert.equal((await a.post('/merge', { jenis: 'jurusan', sumber: ['Tidak Ada'], tujuan: 'Teknik Sipil', kampus: 'Universitas Gadjah Mada' })).status, 200);
   assert.equal((await a.post('/merge', { jenis: 'jurusan', sumber: ['X'], tujuan: 'Y', kampus: 'k'.repeat(121) })).status, 400);
 });
+
+test('Isian Field: admin menambah pilihan, langsung berlaku di profil', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.post('/opsi', { kunci: 'hobi', nilai: 'Mendaki Gunung' })).status, 200);
+  assert.equal((await a.post('/opsi', { kunci: 'hobi', nilai: 'mendaki gunung' })).status, 409);
+  assert.equal((await a.post('/opsi', { kunci: 'salah', nilai: 'x' })).status, 400);
+  assert.ok((await a.get('/profile')).body.options.hobi.includes('Mendaki Gunung'));
+  const f = (await a.get('/opsi-admin')).body.fields.find((x) => x.kunci === 'hobi'); assert.deepEqual(f.tambahan, ['Mendaki Gunung']);
+  assert.equal((await a.del('/opsi?kunci=hobi&nilai=Membaca')).status, 404);
+  assert.equal((await a.del('/opsi?kunci=hobi&nilai=Mendaki%20Gunung')).status, 200);
+  assert.ok(!(await a.get('/profile')).body.options.hobi.includes('Mendaki Gunung'));
+  assert.equal((await client().get('/opsi-admin')).status, 401);
+});

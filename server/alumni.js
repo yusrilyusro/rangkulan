@@ -59,7 +59,7 @@ const sections = (people) => [
 /* Kampus / pekerjaan: agregat untuk semua anggota; daftar nama hanya lewat endpoint detail (STIN dan BIN: khusus admin) */
 const RAHASIA = /intelijen negara|\b(BIN|STIN)\b/i;
 const JJ = { Diploma: 'Diploma', Sarjana: 'Sarjana atau Setara', Master: 'Magister', Doktor: 'Doktor', Profesi: 'Profesi' };
-const KATEGORI_KERJA = ['Wirausaha', 'Karyawan Swasta', 'ASN', 'BUMN', 'TNI/POLRI', 'Profesi'];
+const KATEGORI_KERJA = require('./profile').OPT.kategori_kerja; // sama dengan isian profil (admin bisa menambah)
 const RUMPUN = [
   ['Transportasi dan Logistik', /transportasi|pelayaran|perkeretaapian|logistik|lalu lintas|penerbangan|kebandarudaraan|kepelabuhanan/],
   ['Kesehatan', /kedokteran|keperawatan|farmasi|kesehatan|gizi|kebidanan|kebidanan|biomedis|veteriner/],

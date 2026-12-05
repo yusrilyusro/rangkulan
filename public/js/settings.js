@@ -3,7 +3,7 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
@@ -12,7 +12,7 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, logo, merge, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, isian, logo, merge, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
@@ -146,6 +146,18 @@ export default async function (el, { tab } = {}) {
   }
   function rumpun() { return kelompok({ ep: '/rumpun', adm: '/rumpun-admin', mv: '/rumpun-jurusan', t: 'Rumpun Jurusan', k: 'Rumpun', u: 'Jurusan', ic: IC, d: 'Pengelompokan jurusan kuliah pada treemap Dashboard. Buat rumpun baru, lalu pindahkan jurusan ke rumpun yang diinginkan.' }); }
   function sektor() { return kelompok({ ep: '/sektor', adm: '/sektor-admin', mv: '/sektor-instansi', t: 'Sektor Industri', k: 'Sektor', u: 'Instansi', ic: ICS, d: 'Pengelompokan instansi tempat alumni bekerja pada treemap Sektor Industri di Dashboard. Pengelompokan awal otomatis dari nama instansi; buat sektor baru atau pindahkan instansi sesuai kebutuhan.' }); }
+
+  /* ---- Isian Field: tambah pilihan pada isian profil (bawaan tidak dapat dihapus) ---- */
+  async function isian() {
+    const d = await api('/opsi-admin'); const chip = (t, x) => `<span class="badge ${x ? 'b-gray' : ''}" style="margin:2px 4px 2px 0;display:inline-flex;gap:6px;align-items:center">${esc(t)}${x ? `<button type="button" data-del="${esc(t)}" aria-label="Hapus" style="border:0;background:none;cursor:pointer;padding:0">×</button>` : ''}</span>`;
+    pane.innerHTML = `<div class="card" style="margin-bottom:16px"><h3 style="margin:0">Isian Field</h3><p class="small muted" style="margin:4px 0 0">Atur pilihan pada isian profil. Pilihan yang kurang bisa ditambahkan di sini dan langsung muncul di formulir profil semua anggota. Pilihan bawaan tidak dapat dihapus; pilihan tambahan hanya dapat dihapus bila belum dipakai profil mana pun.</p></div>${d.fields.map((f) => `<div class="card" style="margin-bottom:12px" data-k="${f.kunci}"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1">${esc(f.label)} <span class="muted small">(${f.bawaan.length + f.tambahan.length} pilihan)</span></b><input class="in" data-new maxlength="${f.max}" placeholder="Tambah pilihan…" style="max-width:280px"><button class="btn sm" data-add>${icon('plus')} Tambah</button></div>${f.tambahan.length ? `<div style="margin-top:8px"><span class="small muted">Tambahan:</span> ${f.tambahan.map((t) => chip(t, true)).join('')}</div>` : ''}<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Pilihan bawaan (${f.bawaan.length})</summary><div style="margin-top:6px">${f.bawaan.map((t) => chip(t, false)).join('')}</div></details></div>`).join('')}`;
+    pane.onclick = (e) => {
+      const card = e.target.closest('[data-k]'); if (!card) return; const kunci = card.dataset.k;
+      const add = e.target.closest('[data-add]'), del = e.target.closest('[data-del]');
+      if (add) busy(add, async () => { const inp = card.querySelector('[data-new]'); try { await api('/opsi', { method: 'POST', body: { kunci, nilai: inp.value } }); toast('Pilihan ditambahkan'); isian(); } catch (x) { toast(x.message); } });
+      if (del) confirmBox({ title: 'Hapus pilihan', message: `Hapus pilihan <b>${esc(del.dataset.del)}</b>?`, confirmText: 'Hapus', danger: true }).then(async (ok) => { if (!ok) return; try { await api('/opsi?' + new URLSearchParams({ kunci, nilai: del.dataset.del }), { method: 'DELETE' }); toast('Pilihan dihapus'); isian(); } catch (x) { toast(x.message); } });
+    };
+  }
 
   /* ---- Logo kampus dan perusahaan/instansi: unggah satu per satu, dikompres di browser (maks. 256 px, WebP) ---- */
   const MAXLOGO = 3 * 1024 * 1024;

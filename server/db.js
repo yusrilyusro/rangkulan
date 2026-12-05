@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS master_alumni(
   id INTEGER PRIMARY KEY, email TEXT, email2 TEXT, name TEXT NOT NULL, angkatan INTEGER, data TEXT NOT NULL DEFAULT '{}', user_id INTEGER, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS email_tokens(
   id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL, master_id INTEGER, user_id INTEGER, email TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS opsi_tambahan(id INTEGER PRIMARY KEY, kunci TEXT NOT NULL, nilai TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(kunci,nilai));
 CREATE INDEX IF NOT EXISTS ix_master_email ON master_alumni(lower(email));
 CREATE INDEX IF NOT EXISTS ix_master_email2 ON master_alumni(lower(email2));
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(lower(email)) WHERE email IS NOT NULL;
