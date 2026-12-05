@@ -273,6 +273,13 @@ module.exports = function profileRouter() {
     if (req.user.role === 'admin' && id && id !== req.user.id) { const u = await q1('SELECT * FROM users WHERE id=?', id); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan'); req.tg = u; }
     next();
   });
+  /* pilihan perusahaan/instansi dan bagian dari isian anggota lain (tanpa yang bermode shadow untuk non-admin) */
+  r.get('/profile/opsi-kerja', async (req, res) => {
+    const P = new Map(), B = new Map(), adm = req.user.role === 'admin';
+    for (const x of await q('SELECT data FROM user_profiles')) for (const j of normData(x.data).jobs || []) for (const [m, v] of [[P, j.perusahaan], [B, j.bagian]]) { const t = String(v || '').replace(/\s+/g, ' ').trim(); if (t && t.toLowerCase() !== 'lainnya' && (adm || !SHADOW_RE.test(t)) && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t); }
+    const so = (m) => [...m.values()].sort((a, b) => a.localeCompare(b, 'id'));
+    res.json({ perusahaan: so(P), bagian: so(B) });
+  });
   r.get('/profile', async (req, res) => res.json(await view(req.tg)));
   r.put('/profile', async (req, res) => {
     const { full_name, email, angkatan, data } = clean(req.body || {}); const t = nowStr();
