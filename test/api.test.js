@@ -359,3 +359,24 @@ test('sektor industri + ringkasan hobi/minat: admin kelola sektor', async () => 
   assert.equal((await a.put('/sektor-instansi', { jurusan: 'PT Contoh Abadi', rumpun: 'Tidak Ada' })).status, 400);
   assert.equal((await a.del('/sektor?nama=Pertahanan%20Siber')).status, 200);
 });
+
+test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-admin; admin bisa menimpa', async () => {
+  const a = await ensureAdmin(); await a.put('/settings', { profile_lock: false });
+  await a.post('/users', { name: 'Xena Agen', angkatan: 4, member_no: 'IKB-0101', password: 'sandi-awal-1' });
+  await a.post('/users', { name: 'Vera Lihat', angkatan: 4, member_no: 'IKB-0102', password: 'sandi-awal-1' });
+  const x = await login('xenaagen', 'sandi-awal-1');
+  const pr = await x.put('/profile', { draft: true, ...COMPLETE({ angkatan: 4, social: { email: 'xena@example.com', instagram: '@xena' }, edu_ada: 'ya', jobs_ada: 'ya',
+    education: [{ kategori: 'Ikatan Dinas', jenjang: 'Diploma', institusi: 'Sekolah Tinggi Intelijen Negara (STIN)', fakultas: 'Intelijen', jurusan: 'Intelijen Negara', mulai: '2013-08', selesai: '2017-07' }],
+    jobs: [{ kategori: 'ASN', jabatan: 'Analis', perusahaan: 'Badan Intelijen Negara (BIN)', bagian: 'Direktorat', sektor: 'Pemerintahan', tipe: 'Penuh Waktu', mulai: '2017-08', masih: true }] }) });
+  assert.equal(pr.status, 200, JSON.stringify(pr.body));
+  const v = await login('veralihat', 'sandi-awal-1');
+  const s = (await v.get('/alumni/IKB-0101')).body;
+  assert.equal(s.profil_terisi, false); assert.equal(s.name, 'Alumni Contoh'); assert.equal(s.kota, 'Kota Bandar Lampung'); assert.deepEqual(s.pekerjaan, []); assert.deepEqual(s.pendidikan, []); assert.equal(s.kontak.email, '');
+  assert.deepEqual((await v.get('/kampus-data')).body.kampus, [], 'agregat non-admin tidak memuat anggota shadow');
+  const ad = (await a.get('/alumni/IKB-0101')).body; assert.equal(ad.profil_terisi, true); assert.equal(ad.pekerjaan.length, 1, 'admin melihat semuanya');
+  const row = (await a.get('/users?q=Xena')).body.rows[0]; assert.equal(row.mode, 'shadow'); assert.equal(row.mode_override, null);
+  assert.equal((await a.put('/users/' + row.id, { mode: 'show' })).status, 200);
+  assert.equal((await a.get('/users?q=Xena')).body.rows[0].mode, 'show'); assert.equal((await v.get('/alumni/IKB-0101')).body.profil_terisi, true, 'override Show menampilkan penuh');
+  assert.equal((await a.put('/users/' + row.id, { mode: 'ngawur' })).status, 400);
+  await a.put('/users/' + row.id, { mode: '' }); assert.equal((await a.get('/users?q=Xena')).body.rows[0].mode, 'shadow');
+});

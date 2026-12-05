@@ -8,7 +8,7 @@ const jwt = require('jsonwebtoken');
 const { ready, onInit, q, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR } = require('./db');
 const { HttpError, bad, str, need, oneOf, like } = require('./util');
 const storage = require('./storage');
-const { completeness } = require('./profile');
+const { completeness, modeOf } = require('./profile');
 const mail = require('./mail');
 const master = require('./master');
 
@@ -245,7 +245,7 @@ api.put('/settings', ADMIN, async (req, res) => {
 });
 
 /* ---------- pengguna (admin) ---------- */
-const USER_COLS = "u.id,u.username,u.email,u.name,u.role,u.active,u.approval,u.member_no,u.angkatan,u.dir_label,u.created_at,(SELECT photo FROM user_profiles WHERE user_id=u.id) photo";
+const USER_COLS = "u.id,u.username,u.email,u.name,u.role,u.active,u.approval,u.member_no,u.angkatan,u.dir_label,u.created_at,u.mode_override,(SELECT photo FROM user_profiles WHERE user_id=u.id) photo,(SELECT data FROM user_profiles WHERE user_id=u.id) pdata";
 api.get('/users', ADMIN, async (req, res) => {
   let w = "WHERE u.username<>'admin'"; const a = [];
   if (req.query.q) { const l = like(req.query.q); w += " AND (u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR u.member_no LIKE ? ESCAPE '\\')"; a.push(l, l, l, l); }
@@ -255,6 +255,7 @@ api.get('/users', ADMIN, async (req, res) => {
   const total = (await q1(`SELECT COUNT(*) c FROM users u ${w}`, ...a)).c;
   const rows = await q(`SELECT ${USER_COLS} FROM users u ${w} ORDER BY (u.approval='Menunggu') DESC, u.angkatan, u.name LIMIT ${limit} OFFSET ${(p - 1) * limit}`, ...a);
   const pending = (await q1("SELECT COUNT(*) c FROM users WHERE approval='Menunggu'")).c;
+  for (const r of rows) { r.mode = modeOf(r.mode_override, r.pdata); delete r.pdata; }
   res.json({ rows, total, page: p, pages: Math.max(1, Math.ceil(total / limit)), limit, pending });
 });
 api.post('/users', ADMIN, async (req, res) => {
@@ -299,7 +300,8 @@ api.put('/users/:id', ADMIN, async (req, res) => {
   const angkatan = b.angkatan === undefined ? u.angkatan : await angkatanOf(b.angkatan);
   const member_no = b.member_no === undefined ? u.member_no : await memberNoOf(b.member_no, u.id);
   let label = u.dir_label; if (b.dir_label !== undefined) { label = str(b.dir_label, 12) || null; if (label && !['Pengurus', 'Alumni', 'Almarhum'].includes(label)) throw bad('Label harus Pengurus, Alumni, atau Almarhum'); }
-  await run('UPDATE users SET name=?, role=?, active=?, email=?, angkatan=?, member_no=?, dir_label=? WHERE id=?', need(b.name ?? u.name, 'Nama', 100), role, active, email, angkatan, member_no, label, u.id);
+  let mo = u.mode_override || null; if (b.mode !== undefined) { mo = str(b.mode, 10) || null; if (mo && !['shadow', 'show'].includes(mo)) throw bad('Mode harus Shadow atau Show'); }
+  await run('UPDATE users SET name=?, role=?, active=?, email=?, angkatan=?, member_no=?, dir_label=?, mode_override=? WHERE id=?', need(b.name ?? u.name, 'Nama', 100), role, active, email, angkatan, member_no, label, mo, u.id);
   if (b.password) { if (String(b.password).length < 8) throw bad('Kata sandi minimal 8 karakter'); await run('UPDATE users SET password_hash=?, must_change_password=1 WHERE id=?', bcrypt.hashSync(b.password, 10), u.id); }
   await audit(req.user, 'UBAH', 'pengguna', u.username, { role, active, email, angkatan, member_no, reset_password: !!b.password }, ip(req)); res.json({ id: u.id });
 });

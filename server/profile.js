@@ -301,6 +301,11 @@ module.exports = function profileRouter() {
   });
   return r;
 };
+/* Mode shadow: pendidikan/pekerjaan menyebut STIN, BIN, atau "intelijen" → di direktori hanya nama dan domisili yang tampil. Admin dapat menimpa lewat users.mode_override ('shadow' | 'show'). */
+const SHADOW_RE = /\b(STIN|BIN)\b|intelijen/i;
+const shadowAuto = (d) => [...(d.education || []).flatMap((e) => [e.universitas, e.institusi, e.institusi_lain, e.fakultas, e.jurusan]), ...(d.jobs || []).flatMap((j) => [j.perusahaan, j.jabatan, j.bagian])].some((t) => SHADOW_RE.test(String(t || '')));
+const modeOf = (override, data) => (override === 'shadow' || override === 'show' ? override : shadowAuto(normData(data)) ? 'shadow' : 'show');
+module.exports.modeOf = modeOf;
 module.exports.OPT = OPT;
 module.exports.currentDom = currentDom;
 module.exports.normData = normData;
