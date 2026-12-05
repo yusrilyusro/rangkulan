@@ -426,3 +426,10 @@ test('rincian jurusan/bagian pada kampus/instansi', async () => {
   assert.equal((await a.post('/merge-sub', { jenis: 'instansi', induk: 'PT X', dari: 'A', ke: 'B' })).status, 200);
   assert.equal((await a.post('/merge-sub', { jenis: 'kampus', induk: 'PT X', dari: 'A', ke: '' })).status, 400);
 });
+
+test('hapus nama kampus/jurusan/instansi/bagian', async () => {
+  const a = await ensureAdmin();
+  for (const b of [{ jenis: 'kampus', nama: 'Tidak Ada' }, { jenis: 'jurusan', nama: 'Tidak Ada', induk: 'X' }, { jenis: 'instansi', nama: 'Tidak Ada' }, { jenis: 'bagian', nama: 'A', induk: 'PT X' }]) assert.equal((await a.post('/merge-hapus', b)).status, 200);
+  assert.equal((await a.post('/merge-hapus', { jenis: 'bagian', nama: 'A' })).status, 400);
+  assert.equal((await client().post('/merge-hapus', { jenis: 'kampus', nama: 'X' })).status, 401);
+});

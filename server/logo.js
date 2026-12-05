@@ -112,6 +112,32 @@ module.exports = function logoRouter({ ADMIN }) {
     res.json({ ok: true, profil, entri });
   });
 
+  /* hapus nama: nilainya dikosongkan di semua profil yang memakainya (entri pendidikan/pekerjaan tetap ada). jenis: kampus|jurusan|instansi|bagian; induk untuk bagian (wajib) dan jurusan pada kampus tertentu */
+  r.post('/merge-hapus', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.body.jenis, ['kampus', 'jurusan', 'instansi', 'bagian']); const nama = lc(req.body.nama), induk = lc(req.body.induk);
+    if (!nama) throw new HttpError(400, 'Nama wajib diisi'); if (jenis === 'bagian' && !induk) throw new HttpError(400, 'Instansi wajib diisi');
+    let profil = 0, entri = 0;
+    await tx(async () => {
+      for (const row of await q('SELECT user_id, data FROM user_profiles')) {
+        let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
+        for (const e of d.education || []) {
+          if (jenis === 'kampus' && lc(e.universitas || kampusRaw(e)) === nama) { e.institusi = ''; e.institusi_lain = ''; e.universitas = ''; ch++; }
+          else if (jenis === 'jurusan' && lc(e.jurusan) === nama && (!induk || lc(e.universitas || kampusRaw(e)) === induk)) { e.jurusan = ''; ch++; }
+        }
+        for (const j of d.jobs || []) {
+          if (jenis === 'instansi' && lc(j.perusahaan) === nama) { j.perusahaan = ''; ch++; }
+          else if (jenis === 'bagian' && lc(j.perusahaan) === induk && lc(j.bagian) === nama) { j.bagian = ''; ch++; }
+        }
+        if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
+      }
+      if (jenis === 'kampus' || jenis === 'instansi') await storage.remove(fname(slug(nama)));
+      if (jenis === 'jurusan' && !induk) await run('DELETE FROM rumpun_peta WHERE jurusan=?', nama);
+      if (jenis === 'instansi') await run('DELETE FROM sektor_peta WHERE instansi=?', nama);
+      await audit(req.user, 'HAPUS', jenis, req.body.nama, { induk: req.body.induk || undefined, profil, entri }, req.ip);
+    });
+    res.json({ ok: true, profil, entri });
+  });
+
   r.get('/merge-admin', ADMIN, async (req, res) => {
     const jenis = jenisOf(req.query.jenis, Object.keys(JENIS)); const rows = await tally(jenis);
     res.json({ rows, saran: groups(rows) });
