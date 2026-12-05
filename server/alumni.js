@@ -17,6 +17,8 @@ function shade(req, rows) {
   return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
 }
 const cqs = async (req, sql) => shade(req, await cq(sql));
+/* kartu kampus/instansi: anggota mode shadow tetap dihitung, tetapi hanya untuk nama yang rahasia (STIN/BIN), agar kartunya tampil (tanpa daftar nama) */
+const shadowRaw = async (req, ang) => (req.user.role === 'admin' ? [] : angRows((await cq(SELECT + ' ORDER BY u.id')).filter((x) => modeOf(x.mode_override, x.data) === 'shadow'), ang));
 const status = (r) => r.dir_label || (r.pengurus ? 'Pengurus' : 'Alumni');
 const year = (ym) => (ym ? ym.slice(0, 4) : '');
 /* tiap entri: {t: teks, y: rentang tahun}; "sekarang" hanya bila ditandai masih aktif, tanpa tahun selesai ditulis tahun mulai saja */
@@ -154,6 +156,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
       for (const nm of new Set(ed.map((e) => norm(e.universitas)).filter(Boolean))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; km.set(k, e); }
       for (const g of new Set(ed.map((e) => (e.jurusan ? cfg.of(e.jurusan) : '')).filter(Boolean))) rp.set(g, (rp.get(g) || 0) + 1);
     }
+    for (const x of await shadowRaw(req, req.query.angkatan)) for (const nm of new Set((normData(x.data).education || []).filter((e) => !jj || e.jenjang === jj).map((e) => norm(e.universitas)).filter((n) => n && RAHASIA.test(n)))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: true }; e.n++; km.set(k, e); }
     const up = await LOGO.uploaded(); const lg = (o) => { const v = up.get(LOGO.slug(o.nama)); return v ? { ...o, logo: v } : o; };
     res.json({ kampus: [...km.values()].sort(byCount).map(lg), rumpun: [...rp].map(([nama, n]) => ({ nama, n, ikon: cfg.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
@@ -170,6 +173,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const rows = angRows(await cqs(req, SELECT + ' ORDER BY u.id'), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
     const m = new Map();
     for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
+    for (const x of await shadowRaw(req, req.query.angkatan)) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter((n) => n && RAHASIA.test(n)))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: true }; e.n++; m.set(k, e); }
     const sc = await sektorCfg(), sk = new Map();
     for (const x of rows) for (const g of new Set((normData(x.data).jobs || []).filter((j) => norm(j.perusahaan) && (!kat || j.kategori === kat)).map(sc.ofJob))) sk.set(g, (sk.get(g) || 0) + 1);
     const up = await LOGO.uploaded(); const lg = (o) => { const v = up.get(LOGO.slug(o.nama)); return v ? { ...o, logo: v } : o; };
