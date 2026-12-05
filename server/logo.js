@@ -87,11 +87,12 @@ module.exports = function logoRouter({ ADMIN }) {
     const sumber = [...new Set((Array.isArray(req.body.sumber) ? req.body.sumber : []).map(norm).filter(Boolean))];
     if (!tujuan || tujuan.length > MAXLEN[jenis]) throw new HttpError(400, `Nama tujuan wajib diisi (maksimal ${MAXLEN[jenis]} karakter)`);
     if (!sumber.length || sumber.length > 50) throw new HttpError(400, 'Pilih nama yang akan digabung');
+    const bagian = jenis === 'instansi' ? norm(req.body.bagian) : ''; if (bagian.length > 150) throw new HttpError(400, 'Bagian maksimal 150 karakter');
     const set = new Set(sumber.map(lc)); const target = lc(tujuan); let profil = 0, entri = 0;
     await tx(async () => {
       for (const row of await q('SELECT user_id, data FROM user_profiles')) {
         let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
-        if (jenis === 'instansi') for (const j of d.jobs || []) { const v = lc(j.perusahaan); if (v && set.has(v) && !(v === target && norm(j.perusahaan) === tujuan)) { j.perusahaan = tujuan; ch++; } }
+        if (jenis === 'instansi') for (const j of d.jobs || []) { const v = lc(j.perusahaan); if (!v || !set.has(v)) continue; const baru = norm(j.perusahaan) !== tujuan || (bagian && norm(j.bagian) !== bagian); if (baru) { j.perusahaan = tujuan; if (bagian) j.bagian = bagian; ch++; } }
         else for (const e of d.education || []) {
           if (jenis === 'jurusan') { const v = lc(e.jurusan); if (v && set.has(v) && norm(e.jurusan) !== tujuan) { e.jurusan = tujuan; ch++; } continue; }
           const v = lc(kampusRaw(e)); if (!v || !set.has(v) || kampusRaw(e) === tujuan) continue;
@@ -114,7 +115,7 @@ module.exports = function logoRouter({ ADMIN }) {
         if (!(await q(`SELECT 1 FROM ${peta[0]} WHERE ${peta[1]}=?`, target)).length) await run(`UPDATE ${peta[0]} SET ${peta[1]}=? WHERE ${peta[1]}=?`, target, s);
         else await run(`DELETE FROM ${peta[0]} WHERE ${peta[1]}=?`, s);
       }
-      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, profil, entri }, req.ip);
+      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, bagian: bagian || undefined, profil, entri }, req.ip);
     });
     res.json({ ok: true, profil, entri });
   });

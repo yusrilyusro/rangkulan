@@ -370,3 +370,9 @@ test('merge nama kampus/instansi dan logo (admin)', async () => {
   assert.equal(r.status, 200); assert.equal(r.body.ok, true);
   assert.equal((await client().get('/merge-admin?jenis=kampus')).status, 401);
 });
+
+test('edit nama perusahaan dengan bagian', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.post('/merge', { jenis: 'instansi', sumber: ['Tidak Ada'], tujuan: 'PT Baru', bagian: 'Divisi A' })).status, 200);
+  assert.equal((await a.post('/merge', { jenis: 'instansi', sumber: ['X'], tujuan: 'Y', bagian: 'z'.repeat(151) })).status, 400);
+});

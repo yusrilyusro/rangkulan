@@ -3,7 +3,7 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['logo', 'Logo'], ['merge', 'Merge'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
@@ -178,15 +178,20 @@ export default async function (el, { tab } = {}) {
   /* ---- Merge nama kampus, jurusan, dan perusahaan/instansi yang mirip ---- */
   function merge() {
     const JM = [['kampus', 'Kampus'], ['jurusan', 'Jurusan'], ['instansi', 'Perusahaan / Instansi']]; let jenis = 'kampus', q = '', d = { rows: [], saran: [] }; const sel = new Map();
-    pane.innerHTML = `<div class="card"><h3 style="margin:0">Gabungkan nama yang mirip</h3><p class="small muted" style="margin:4px 0 12px">Pilih beberapa nama yang sebenarnya sama, lalu pilih satu nama yang dipakai. Semua profil alumni yang memakai nama lain akan diganti. Tindakan ini permanen dan tercatat di Jejak Audit.</p><div class="tabs" id="mj">${JM.map(([k, l]) => `<button data-k="${k}" class="${k === jenis ? 'on' : ''}">${l}</button>`).join('')}</div><div id="mb" style="margin-top:14px"></div></div>`;
+    pane.innerHTML = `<div class="card"><h3 style="margin:0">Merge dan edit nama</h3><p class="small muted" style="margin:4px 0 12px">Edit: klik Edit pada sebuah nama untuk mengganti namanya (untuk perusahaan/instansi bisa sekaligus mengisi Bagian). Merge: pilih beberapa nama yang sebenarnya sama, lalu pilih satu nama yang dipakai. Semua profil alumni yang memakai nama lain akan diganti. Tindakan ini permanen dan tercatat di Jejak Audit.</p><div class="tabs" id="mj">${JM.map(([k, l]) => `<button data-k="${k}" class="${k === jenis ? 'on' : ''}">${l}</button>`).join('')}</div><div id="mb" style="margin-top:14px"></div></div>`;
     const mb = pane.querySelector('#mb');
     const draw = () => {
-      const f = d.rows.filter((r) => r.nama.toLowerCase().includes(q)).slice(0, 150), chk = (r) => `<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="checkbox" data-n="${esc(r.nama)}" ${sel.has(r.nama.toLowerCase()) ? 'checked' : ''}> <span>${esc(r.nama)} <span class="muted small">(${r.n})</span></span></label>`;
+      const f = d.rows.filter((r) => r.nama.toLowerCase().includes(q)).slice(0, 150), chk = (r) => `<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="checkbox" data-n="${esc(r.nama)}" ${sel.has(r.nama.toLowerCase()) ? 'checked' : ''}> <span style="flex:1">${esc(r.nama)} <span class="muted small">(${r.n})</span></span><button class="btn ghost sm" data-e="${esc(r.nama)}" type="button">Edit</button></label>`;
       mb.innerHTML = `${d.saran.length ? `<h4 style="margin:0 0 8px">Saran nama mirip (${d.saran.length})</h4>${d.saran.map((g, i) => `<div class="card" style="margin-bottom:8px;padding:10px 14px">${g.map(chk).join('')}<button class="btn sm" data-g="${i}" style="margin-top:6px">Gabungkan</button></div>`).join('')}` : '<p class="muted small">Tidak ada saran nama mirip.</p>'}
         <h4 style="margin:18px 0 8px">Semua nama</h4><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><input class="in" id="mq" value="${esc(q)}" placeholder="Cari nama…" style="max-width:320px"><button class="btn" id="mgo2" ${sel.size < 1 ? 'disabled' : ''}>Gabungkan terpilih (${sel.size})</button></div>${f.map(chk).join('') || '<p class="muted small">Tidak ada data.</p>'}`;
       const mq = mb.querySelector('#mq'); mq.oninput = () => { q = mq.value.trim().toLowerCase(); const p = mq.selectionStart; draw(); const n = mb.querySelector('#mq'); n.focus(); n.setSelectionRange(p, p); };
     };
     const load = async () => { mb.innerHTML = '<p class="muted small">Memuat…</p>'; d = await api('/merge-admin?jenis=' + jenis); draw(); };
+    const edit = (nama) => {
+      const ins = jenis === 'instansi'; const m = modal('Edit nama', `<div class="alert err" id="me" hidden></div><p class="small muted">Nama saat ini: <b>${esc(nama)}</b>. Perubahan berlaku untuk semua alumni yang memakai nama ini.</p>${field(ins ? 'Nama perusahaan / instansi' : 'Nama', `<input class="in" id="en" value="${esc(nama)}" maxlength="${ins ? 150 : jenis === 'jurusan' ? 100 : 120}">`)}${ins ? field('Bagian / unit (opsional)', '<input class="in" id="eb" maxlength="150" placeholder="Mis. Direktorat Jenderal Pajak">', { hint: 'Contoh: "Kemenkeu - DJP" → nama "Kementerian Keuangan", bagian "Direktorat Jenderal Pajak". Kosongkan bila bagian tidak diubah.' }) : ''}`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="eok">Simpan</button>' });
+      m.el.querySelector('#eok').onclick = (e) => busy(e.currentTarget, async () => { const er = m.el.querySelector('#me'); er.hidden = true; const baru = m.el.querySelector('#en').value.trim(), bg = ins ? m.el.querySelector('#eb').value.trim() : '';
+        try { if (!baru) throw new Error('Nama wajib diisi'); const r = await api('/merge', { method: 'POST', body: { jenis, sumber: [nama], tujuan: baru, bagian: bg } }); m.close(); sel.clear(); toast(`${r.entri} isian di ${r.profil} profil diperbarui`); load(); } catch (x) { er.hidden = false; er.textContent = x.message; } });
+    };
     const dialog = (names) => {
       const list = names.map((n) => d.rows.find((r) => r.nama.toLowerCase() === n.toLowerCase())).filter(Boolean).sort((a, b) => b.n - a.n);
       const m = modal('Gabungkan nama', `<div class="alert err" id="me" hidden></div><p class="small muted">Pilih nama yang dipakai setelah digabung:</p>${list.map((r, i) => `<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="radio" name="mt" value="${esc(r.nama)}" ${i === 0 ? 'checked' : ''}> ${esc(r.nama)} <span class="muted small">(${r.n})</span></label>`).join('')}<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="radio" name="mt" value=""> Nama lain:</label><input class="in" id="mo" placeholder="Ketik nama baru" maxlength="150">`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="mok">Gabungkan</button>' });
@@ -198,7 +203,7 @@ export default async function (el, { tab } = {}) {
     };
     pane.querySelector('#mj').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; jenis = b.dataset.k; q = ''; sel.clear(); pane.querySelectorAll('#mj button').forEach((x) => x.classList.toggle('on', x === b)); load(); };
     mb.onchange = (e) => { const c = e.target.closest('[data-n]'); if (!c) return; const k = c.dataset.n.toLowerCase(); c.checked ? sel.set(k, c.dataset.n) : sel.delete(k); mb.querySelectorAll('[data-n]').forEach((x) => { if (x.dataset.n.toLowerCase() === k) x.checked = c.checked; }); const g = mb.querySelector('#mgo2'); g.disabled = !sel.size; g.textContent = `Gabungkan terpilih (${sel.size})`; };
-    mb.onclick = (e) => { const g = e.target.closest('[data-g]'), a = e.target.closest('#mgo2'); if (g) dialog(d.saran[+g.dataset.g].map((x) => x.nama)); else if (a && sel.size) { dialog([...sel.values()]); } };
+    mb.onclick = (e) => { const ed = e.target.closest('[data-e]'); if (ed) { e.preventDefault(); return edit(ed.dataset.e); } const g = e.target.closest('[data-g]'), a = e.target.closest('#mgo2'); if (g) dialog(d.saran[+g.dataset.g].map((x) => x.nama)); else if (a && sel.size) { dialog([...sel.values()]); } };
     load();
   }
 
