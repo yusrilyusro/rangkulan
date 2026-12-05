@@ -84,6 +84,34 @@ module.exports = function logoRouter({ ADMIN }) {
     await storage.remove(fname(s)); await audit(req.user, 'HAPUS', 'logo', nama, {}, req.ip); res.json({ ok: true });
   });
 
+
+  /* rincian: jurusan yang diisi alumni pada sebuah kampus, atau bagian pada sebuah instansi */
+  const subs = (jenis, induk, data) => {
+    const d = normData(data), t = lc(induk);
+    return jenis === 'kampus' ? (d.education || []).filter((e) => lc(e.universitas || kampusRaw(e)) === t).map((e) => norm(e.jurusan)) : (d.jobs || []).filter((j) => lc(j.perusahaan) === t).map((j) => norm(j.bagian));
+  };
+  r.get('/merge-rincian', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.query.jenis, ['kampus', 'instansi']); const induk = norm(req.query.nama); if (!induk) throw new HttpError(400, 'Nama wajib diisi');
+    const m = new Map(); let kosong = 0;
+    for (const x of await q('SELECT data FROM user_profiles')) for (const v of subs(jenis, induk, x.data)) { if (!v) { kosong++; continue; } const k = v.toLowerCase(); const o = m.get(k) || { nama: v, n: 0 }; o.n++; m.set(k, o); }
+    res.json({ rows: [...m.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), kosong });
+  });
+  r.post('/merge-sub', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.body.jenis, ['kampus', 'instansi']); const induk = lc(req.body.induk), dari = lc(req.body.dari), ke = norm(req.body.ke);
+    const max = jenis === 'kampus' ? 100 : 150; if (!induk || !dari) throw new HttpError(400, 'Data tidak lengkap'); if (!ke || ke.length > max) throw new HttpError(400, `Nama wajib diisi (maksimal ${max} karakter)`);
+    let profil = 0, entri = 0;
+    await tx(async () => {
+      for (const row of await q('SELECT user_id, data FROM user_profiles')) {
+        let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
+        if (jenis === 'kampus') for (const e of d.education || []) { if (lc(e.universitas || kampusRaw(e)) === induk && lc(e.jurusan) === dari && norm(e.jurusan) !== ke) { e.jurusan = ke; ch++; } }
+        else for (const j of d.jobs || []) { if (lc(j.perusahaan) === induk && lc(j.bagian) === dari && norm(j.bagian) !== ke) { j.bagian = ke; ch++; } }
+        if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
+      }
+      await audit(req.user, 'MERGE', jenis === 'kampus' ? 'jurusan' : 'bagian', ke, { induk: req.body.induk, dari: req.body.dari, profil, entri }, req.ip);
+    });
+    res.json({ ok: true, profil, entri });
+  });
+
   r.get('/merge-admin', ADMIN, async (req, res) => {
     const jenis = jenisOf(req.query.jenis, Object.keys(JENIS)); const rows = await tally(jenis);
     res.json({ rows, saran: groups(rows) });

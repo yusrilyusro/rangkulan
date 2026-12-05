@@ -416,3 +416,11 @@ test('Isian Field: admin menambah pilihan, langsung berlaku di profil', async ()
   assert.ok(!(await a.get('/profile')).body.options.hobi.includes('Mendaki Gunung'));
   assert.equal((await client().get('/opsi-admin')).status, 401);
 });
+
+test('rincian jurusan/bagian pada kampus/instansi', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.get('/merge-rincian?jenis=kampus&nama=Universitas%20Lampung')).status, 200);
+  assert.equal((await a.get('/merge-rincian?jenis=jurusan&nama=X')).status, 400);
+  assert.equal((await a.post('/merge-sub', { jenis: 'instansi', induk: 'PT X', dari: 'A', ke: 'B' })).status, 200);
+  assert.equal((await a.post('/merge-sub', { jenis: 'kampus', induk: 'PT X', dari: 'A', ke: '' })).status, 400);
+});
