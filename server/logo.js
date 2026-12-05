@@ -22,6 +22,12 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG
 const jenisOf = (v, allow) => { if (!allow.includes(v)) throw new HttpError(400, 'Jenis tidak dikenal'); return v; };
 
 /* nama efektif kampus pada data mentah (sama dengan turunan `universitas` di profile.js) */
+/* isi nama kampus pada satu entri pendidikan: dari daftar bila ada, selain itu "Lainnya" + ketikan */
+function setKampus(e, nama) {
+  const daftar = e.kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN; const ada = daftar.find((x) => lc(x) === lc(nama));
+  if (ada) { e.institusi = ada; e.institusi_lain = ''; } else { e.institusi = REF.LAINNYA; e.institusi_lain = nama; }
+  e.universitas = ada || nama;
+}
 const kampusRaw = (e) => norm(e.institusi_lain || (e.institusi && e.institusi !== REF.LAINNYA ? e.institusi : ''));
 function names(jenis, data) {
   const d = normData(data);
@@ -78,6 +84,60 @@ module.exports = function logoRouter({ ADMIN }) {
     await storage.remove(fname(s)); await audit(req.user, 'HAPUS', 'logo', nama, {}, req.ip); res.json({ ok: true });
   });
 
+
+  /* rincian: jurusan yang diisi alumni pada sebuah kampus, atau bagian pada sebuah instansi */
+  const subs = (jenis, induk, data) => {
+    const d = normData(data), t = lc(induk);
+    return jenis === 'kampus' ? (d.education || []).filter((e) => lc(e.universitas || kampusRaw(e)) === t).map((e) => norm(e.jurusan)) : (d.jobs || []).filter((j) => lc(j.perusahaan) === t).map((j) => norm(j.bagian));
+  };
+  r.get('/merge-rincian', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.query.jenis, ['kampus', 'instansi']); const induk = norm(req.query.nama); if (!induk) throw new HttpError(400, 'Nama wajib diisi');
+    const m = new Map(); let kosong = 0;
+    for (const x of await q('SELECT data FROM user_profiles')) for (const v of subs(jenis, induk, x.data)) { if (!v) { kosong++; continue; } const k = v.toLowerCase(); const o = m.get(k) || { nama: v, n: 0 }; o.n++; m.set(k, o); }
+    res.json({ rows: [...m.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), kosong });
+  });
+  r.post('/merge-sub', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.body.jenis, ['kampus', 'instansi']); const induk = lc(req.body.induk), dari = lc(req.body.dari), ke = norm(req.body.ke);
+    const max = jenis === 'kampus' ? 100 : 150; if (!induk || !dari) throw new HttpError(400, 'Data tidak lengkap'); if (!ke || ke.length > max) throw new HttpError(400, `Nama wajib diisi (maksimal ${max} karakter)`);
+    let profil = 0, entri = 0;
+    await tx(async () => {
+      for (const row of await q('SELECT user_id, data FROM user_profiles')) {
+        let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
+        if (jenis === 'kampus') for (const e of d.education || []) { if (lc(e.universitas || kampusRaw(e)) === induk && lc(e.jurusan) === dari && norm(e.jurusan) !== ke) { e.jurusan = ke; ch++; } }
+        else for (const j of d.jobs || []) { if (lc(j.perusahaan) === induk && lc(j.bagian) === dari && norm(j.bagian) !== ke) { j.bagian = ke; ch++; } }
+        if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
+      }
+      await audit(req.user, 'MERGE', jenis === 'kampus' ? 'jurusan' : 'bagian', ke, { induk: req.body.induk, dari: req.body.dari, profil, entri }, req.ip);
+    });
+    res.json({ ok: true, profil, entri });
+  });
+
+  /* hapus nama: nilainya dikosongkan di semua profil yang memakainya (entri pendidikan/pekerjaan tetap ada). jenis: kampus|jurusan|instansi|bagian; induk untuk bagian (wajib) dan jurusan pada kampus tertentu */
+  r.post('/merge-hapus', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.body.jenis, ['kampus', 'jurusan', 'instansi', 'bagian']); const nama = lc(req.body.nama), induk = lc(req.body.induk);
+    if (!nama) throw new HttpError(400, 'Nama wajib diisi'); if (jenis === 'bagian' && !induk) throw new HttpError(400, 'Instansi wajib diisi');
+    let profil = 0, entri = 0;
+    await tx(async () => {
+      for (const row of await q('SELECT user_id, data FROM user_profiles')) {
+        let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
+        for (const e of d.education || []) {
+          if (jenis === 'kampus' && lc(e.universitas || kampusRaw(e)) === nama) { e.institusi = ''; e.institusi_lain = ''; e.universitas = ''; ch++; }
+          else if (jenis === 'jurusan' && lc(e.jurusan) === nama && (!induk || lc(e.universitas || kampusRaw(e)) === induk)) { e.jurusan = ''; ch++; }
+        }
+        for (const j of d.jobs || []) {
+          if (jenis === 'instansi' && lc(j.perusahaan) === nama) { j.perusahaan = ''; ch++; }
+          else if (jenis === 'bagian' && lc(j.perusahaan) === induk && lc(j.bagian) === nama) { j.bagian = ''; ch++; }
+        }
+        if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
+      }
+      if (jenis === 'kampus' || jenis === 'instansi') await storage.remove(fname(slug(nama)));
+      if (jenis === 'jurusan' && !induk) await run('DELETE FROM rumpun_peta WHERE jurusan=?', nama);
+      if (jenis === 'instansi') await run('DELETE FROM sektor_peta WHERE instansi=?', nama);
+      await audit(req.user, 'HAPUS', jenis, req.body.nama, { induk: req.body.induk || undefined, profil, entri }, req.ip);
+    });
+    res.json({ ok: true, profil, entri });
+  });
+
   r.get('/merge-admin', ADMIN, async (req, res) => {
     const jenis = jenisOf(req.query.jenis, Object.keys(JENIS)); const rows = await tally(jenis);
     res.json({ rows, saran: groups(rows) });
@@ -88,17 +148,16 @@ module.exports = function logoRouter({ ADMIN }) {
     if (!tujuan || tujuan.length > MAXLEN[jenis]) throw new HttpError(400, `Nama tujuan wajib diisi (maksimal ${MAXLEN[jenis]} karakter)`);
     if (!sumber.length || sumber.length > 50) throw new HttpError(400, 'Pilih nama yang akan digabung');
     const bagian = jenis === 'instansi' ? norm(req.body.bagian) : ''; if (bagian.length > 150) throw new HttpError(400, 'Bagian maksimal 150 karakter');
+    const kampus = jenis === 'jurusan' ? norm(req.body.kampus) : ''; if (kampus.length > 120) throw new HttpError(400, 'Nama kampus maksimal 120 karakter');
     const set = new Set(sumber.map(lc)); const target = lc(tujuan); let profil = 0, entri = 0;
     await tx(async () => {
       for (const row of await q('SELECT user_id, data FROM user_profiles')) {
         let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
         if (jenis === 'instansi') for (const j of d.jobs || []) { const v = lc(j.perusahaan); if (!v || !set.has(v)) continue; const baru = norm(j.perusahaan) !== tujuan || (bagian && norm(j.bagian) !== bagian); if (baru) { j.perusahaan = tujuan; if (bagian) j.bagian = bagian; ch++; } }
         else for (const e of d.education || []) {
-          if (jenis === 'jurusan') { const v = lc(e.jurusan); if (v && set.has(v) && norm(e.jurusan) !== tujuan) { e.jurusan = tujuan; ch++; } continue; }
+          if (jenis === 'jurusan') { const v = lc(e.jurusan); if (!v || !set.has(v)) continue; const baru = norm(e.jurusan) !== tujuan || (kampus && lc(kampusRaw(e)) !== lc(kampus)); if (baru) { e.jurusan = tujuan; if (kampus) setKampus(e, kampus); ch++; } continue; }
           const v = lc(kampusRaw(e)); if (!v || !set.has(v) || kampusRaw(e) === tujuan) continue;
-          const daftar = e.kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN; const ada = daftar.find((x) => lc(x) === target);
-          if (ada) { e.institusi = ada; e.institusi_lain = ''; } else { e.institusi = REF.LAINNYA; e.institusi_lain = tujuan; }
-          e.universitas = ada || tujuan; ch++;
+          setKampus(e, tujuan); ch++;
         }
         if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
       }
@@ -115,7 +174,7 @@ module.exports = function logoRouter({ ADMIN }) {
         if (!(await q(`SELECT 1 FROM ${peta[0]} WHERE ${peta[1]}=?`, target)).length) await run(`UPDATE ${peta[0]} SET ${peta[1]}=? WHERE ${peta[1]}=?`, target, s);
         else await run(`DELETE FROM ${peta[0]} WHERE ${peta[1]}=?`, s);
       }
-      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, bagian: bagian || undefined, profil, entri }, req.ip);
+      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, bagian: bagian || undefined, kampus: kampus || undefined, profil, entri }, req.ip);
     });
     res.json({ ok: true, profil, entri });
   });

@@ -195,6 +195,7 @@ api.get('/public/landing', async (req, res) => {
 });
 
 api.use(auth);
+api.use(async (req, res, next) => { try { await require('./opsi').sync(); } catch (_) { /* pakai pilihan bawaan */ } next(); });
 /* kunci profil (opsional, Pengaturan): bukan admin yang profilnya belum 100% hanya dapat membuka Profil */
 const LOCK_OPEN = [/^\/auth\//, /^\/profile(\/|$)/, /^\/wilayah/, /^\/settings$/];
 api.use(async (req, res, next) => {
@@ -220,6 +221,8 @@ api.post('/auth/password', async (req, res) => {
 
 api.use(require('./profile')());
 api.use(require('./alumni')({ ADMIN }));
+const opsi = require('./opsi')({ ADMIN });
+api.use(opsi);
 api.use(require('./logo')({ ADMIN }));
 api.use(require('./struktur')({ ADMIN }));
 api.use(require('./beranda')({ ADMIN }));

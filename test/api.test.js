@@ -372,7 +372,9 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
   const v = await login('veralihat', 'sandi-awal-1');
   const s = (await v.get('/alumni/IKB-0101')).body;
   assert.equal(s.profil_terisi, false); assert.equal(s.name, 'Alumni Contoh'); assert.equal(s.kota, 'Kota Bandar Lampung'); assert.deepEqual(s.pekerjaan, []); assert.deepEqual(s.pendidikan, []); assert.equal(s.kontak.email, '');
-  assert.deepEqual((await v.get('/kampus-data')).body.kampus, [], 'agregat non-admin tidak memuat anggota shadow');
+  const kd = (await v.get('/kampus-data')).body.kampus; assert.deepEqual(kd.map((k) => [k.nama, k.n, k.rahasia]), [['Sekolah Tinggi Intelijen Negara (STIN)', 1, true]], 'kartu STIN tampil untuk non-admin, kampus lain anggota shadow tidak dihitung');
+  const pd = (await v.get('/pekerjaan-data')).body.instansi; assert.deepEqual(pd.map((k) => [k.nama, k.n, k.rahasia]), [['Badan Intelijen Negara (BIN)', 1, true]]);
+  assert.equal((await v.get('/kampus-detail?nama=' + encodeURIComponent('Sekolah Tinggi Intelijen Negara (STIN)'))).status, 403, 'daftar nama tetap terkunci');
   const ad = (await a.get('/alumni/IKB-0101')).body; assert.equal(ad.profil_terisi, true); assert.equal(ad.pekerjaan.length, 1, 'admin melihat semuanya');
   const row = (await a.get('/users?q=Xena')).body.rows[0]; assert.equal(row.mode, 'shadow'); assert.equal(row.mode_override, null);
   assert.equal((await a.put('/users/' + row.id, { mode: 'show' })).status, 200);
@@ -396,4 +398,38 @@ test('edit nama perusahaan dengan bagian', async () => {
   const a = await ensureAdmin();
   assert.equal((await a.post('/merge', { jenis: 'instansi', sumber: ['Tidak Ada'], tujuan: 'PT Baru', bagian: 'Divisi A' })).status, 200);
   assert.equal((await a.post('/merge', { jenis: 'instansi', sumber: ['X'], tujuan: 'Y', bagian: 'z'.repeat(151) })).status, 400);
+});
+
+test('edit jurusan dengan nama kampus', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.post('/merge', { jenis: 'jurusan', sumber: ['Tidak Ada'], tujuan: 'Teknik Sipil', kampus: 'Universitas Gadjah Mada' })).status, 200);
+  assert.equal((await a.post('/merge', { jenis: 'jurusan', sumber: ['X'], tujuan: 'Y', kampus: 'k'.repeat(121) })).status, 400);
+});
+
+test('Isian Field: admin menambah pilihan, langsung berlaku di profil', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.post('/opsi', { kunci: 'hobi', nilai: 'Mendaki Gunung' })).status, 200);
+  assert.equal((await a.post('/opsi', { kunci: 'hobi', nilai: 'mendaki gunung' })).status, 409);
+  assert.equal((await a.post('/opsi', { kunci: 'salah', nilai: 'x' })).status, 400);
+  assert.ok((await a.get('/profile')).body.options.hobi.includes('Mendaki Gunung'));
+  const f = (await a.get('/opsi-admin')).body.fields.find((x) => x.kunci === 'hobi'); assert.deepEqual(f.tambahan, ['Mendaki Gunung']);
+  assert.equal((await a.del('/opsi?kunci=hobi&nilai=Membaca')).status, 404);
+  assert.equal((await a.del('/opsi?kunci=hobi&nilai=Mendaki%20Gunung')).status, 200);
+  assert.ok(!(await a.get('/profile')).body.options.hobi.includes('Mendaki Gunung'));
+  assert.equal((await client().get('/opsi-admin')).status, 401);
+});
+
+test('rincian jurusan/bagian pada kampus/instansi', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.get('/merge-rincian?jenis=kampus&nama=Universitas%20Lampung')).status, 200);
+  assert.equal((await a.get('/merge-rincian?jenis=jurusan&nama=X')).status, 400);
+  assert.equal((await a.post('/merge-sub', { jenis: 'instansi', induk: 'PT X', dari: 'A', ke: 'B' })).status, 200);
+  assert.equal((await a.post('/merge-sub', { jenis: 'kampus', induk: 'PT X', dari: 'A', ke: '' })).status, 400);
+});
+
+test('hapus nama kampus/jurusan/instansi/bagian', async () => {
+  const a = await ensureAdmin();
+  for (const b of [{ jenis: 'kampus', nama: 'Tidak Ada' }, { jenis: 'jurusan', nama: 'Tidak Ada', induk: 'X' }, { jenis: 'instansi', nama: 'Tidak Ada' }, { jenis: 'bagian', nama: 'A', induk: 'PT X' }]) assert.equal((await a.post('/merge-hapus', b)).status, 200);
+  assert.equal((await a.post('/merge-hapus', { jenis: 'bagian', nama: 'A' })).status, 400);
+  assert.equal((await client().post('/merge-hapus', { jenis: 'kampus', nama: 'X' })).status, 401);
 });
