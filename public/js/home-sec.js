@@ -27,7 +27,10 @@ export const ICS = {
   'Manufaktur dan Industri': '<path d="M3 21V11l6 4v-4l6 4V5h4v16z"/>',
   'Konstruksi dan Properti': '<path d="M4 21V9l8-6 8 6v12z"/><path d="M10 21v-6h4v6"/>',
   'Media dan Kreatif': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
-  'Pertanian dan Perikanan': IC['Pertanian dan Lingkungan'], Lainnya: IC.Lainnya,
+  'Pertanian, Perkebunan, dan Perikanan': IC['Pertanian dan Lingkungan'],
+  'Makanan dan Minuman': '<path d="M6 3v7a2 2 0 0 0 2 2v9M10 3v7a2 2 0 0 1-2 2M8 3v5M17 21V3c-2 1-3.5 3.5-3.5 7 0 2 1 3 3.5 3"/>',
+  'Hiburan dan Akomodasi': '<path d="M3 20V8M3 14h18v6M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>',
+  'Industri Hijau dan Keberlanjutan': '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19c2-5 5-8 9-10"/>', Lainnya: IC.Lainnya,
 };
 const COIN = ICS['Perbankan dan Jasa Keuangan'], MEGA = '<path d="M3 10v4h4l8 5V5l-8 5z"/><path d="M18 9a4 4 0 0 1 0 6"/>', BALL = '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>', PLANE = '<path d="M22 3 2 11l7 3 3 7z"/><path d="m9 14 13-11"/>', SHIELD = '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>';
 /* ikon hobi dan minat (kunci = pilihan di profil) */
@@ -74,7 +77,7 @@ function squarify(items, W, H) {
   return out;
 }
 
-const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="/logos/${slug(k.nama)}.png" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
+const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="${k.logo ? `/uploads/logo-${slug(k.nama)}.webp?v=${k.logo}` : `/logos/${slug(k.nama)}.png`}" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
 const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); i.complete ? ok() : i.addEventListener('load', ok); });
 const listModal = async (title, url, line) => {
   const m = modal(title, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
@@ -134,13 +137,21 @@ export function pekerjaan(box) {
 }
 
 export function ringkasan(box) {
+  const PG = { hobi: 0, minat: 0 };
   mkSection(box, '', async function load(a) {
     const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
     const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
-    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic) => { const mx = Math.max(1, ...items.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
+    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic, all = items) => { const mx = Math.max(1, ...all.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
     box.innerHTML = `<div style="margin-bottom:12px"><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div>
       <section class="card" style="margin-bottom:16px"><h3>Jenis Kelamin</h3><div class="gb-l"><span>Laki-Laki · <b>${L}</b></span><span><b>${P}</b> · Perempuan</span></div><div class="gb"><div class="gb-a" style="width:${(L / T) * 100}%">${L ? pl + '%' : ''}</div><div class="gb-b" style="width:${(P / T) * 100}%">${P ? 100 - pl + '%' : ''}</div></div></section>
-      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Hobi</h3>${list(S('hobi'), (l) => HM[l] || HM.Lainnya)}</section></div>
-      <section class="card" style="margin-top:16px"><h3>Minat</h3>${list(S('minat'), (l) => HM[l] || HM.Lainnya)}</section>`;
+      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Hobi</h3><div data-pb="hobi"></div></section></div>
+      <section class="card" style="margin-top:16px"><h3>Minat</h3><div data-pb="minat"></div></section>`;
+    /* hobi dan minat: 5 baris per halaman */
+    const draw = (k) => {
+      const items = S(k), pages = Math.max(1, Math.ceil(items.length / 5)); PG[k] = Math.min(PG[k], pages - 1); const el = box.querySelector(`[data-pb="${k}"]`);
+      el.innerHTML = list(items.slice(PG[k] * 5, PG[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${PG[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${PG[k] + 1}/${pages}</span><button data-d="1" ${PG[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
+      el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { PG[k] += +b.dataset.d; draw(k); } };
+    };
+    draw('hobi'); draw('minat');
   })('');
 }
