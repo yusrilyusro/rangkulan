@@ -220,12 +220,13 @@ api.post('/auth/password', async (req, res) => {
 
 api.use(require('./profile')());
 api.use(require('./alumni')({ ADMIN }));
+api.use(require('./logo')({ ADMIN }));
 api.use(require('./struktur')({ ADMIN }));
 api.use(require('./beranda')({ ADMIN }));
 
 /* ---------- berkas unggahan (foto profil): wajib login ---------- */
 app.get('/uploads/:file', auth, async (req, res) => {
-  if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(req.params.file)) return res.status(404).end();
+  if (!/^([a-f0-9-]{36}\.(jpg|png|webp)|logo-[a-z0-9-]{1,120}\.webp)$/.test(req.params.file)) return res.status(404).end();
   if (!(await storage.send(res, req.params.file))) res.status(404).end();
 });
 

@@ -359,3 +359,14 @@ test('sektor industri + ringkasan hobi/minat: admin kelola sektor', async () => 
   assert.equal((await a.put('/sektor-instansi', { jurusan: 'PT Contoh Abadi', rumpun: 'Tidak Ada' })).status, 400);
   assert.equal((await a.del('/sektor?nama=Pertahanan%20Siber')).status, 200);
 });
+
+test('merge nama kampus/instansi dan logo (admin)', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.get('/logo-admin?jenis=kampus')).status, 200);
+  assert.equal((await a.get('/logo-admin?jenis=salah')).status, 400);
+  assert.equal((await a.get('/merge-admin?jenis=jurusan')).status, 200);
+  assert.equal((await a.post('/merge', { jenis: 'kampus', sumber: [], tujuan: 'X' })).status, 400);
+  const r = await a.post('/merge', { jenis: 'instansi', sumber: ['PT Contoh', 'pt contoh.'], tujuan: 'PT Contoh Baru' });
+  assert.equal(r.status, 200); assert.equal(r.body.ok, true);
+  assert.equal((await client().get('/merge-admin?jenis=kampus')).status, 401);
+});

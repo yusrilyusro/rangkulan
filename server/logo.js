@@ -1,0 +1,123 @@
+'use strict';
+/* Pengaturan admin: logo kampus/instansi (diunggah satu per satu, dikompres) dan penggabungan (merge) nama yang mirip.
+   Logo disimpan di tabel `files` sebagai logo-<slug>.webp dan disajikan di /logos/<slug>.png (lihat index.js), jatuh ke berkas bawaan bila tidak ada. */
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const multer = require('multer');
+const { q, run, tx, audit, nowStr } = require('./db');
+const { HttpError } = require('./util');
+const { normData } = require('./profile');
+const storage = require('./storage');
+const IMG = require('./images');
+const REF = require('./ref');
+
+const norm = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+const lc = (x) => norm(x).toLowerCase();
+const slug = (n) => String(n || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const fname = (s) => `logo-${s}.webp`;
+const JENIS = { kampus: 'Kampus', instansi: 'Perusahaan/Instansi', jurusan: 'Jurusan' };
+const MAXLEN = { kampus: 120, instansi: 150, jurusan: 100 };
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG.MAX_BYTES, files: 1 } });
+const jenisOf = (v, allow) => { if (!allow.includes(v)) throw new HttpError(400, 'Jenis tidak dikenal'); return v; };
+
+/* nama efektif kampus pada data mentah (sama dengan turunan `universitas` di profile.js) */
+const kampusRaw = (e) => norm(e.institusi_lain || (e.institusi && e.institusi !== REF.LAINNYA ? e.institusi : ''));
+function names(jenis, data) {
+  const d = normData(data);
+  if (jenis === 'kampus') return (d.education || []).map((e) => norm(e.universitas || kampusRaw(e)));
+  if (jenis === 'jurusan') return (d.education || []).map((e) => norm(e.jurusan));
+  return (d.jobs || []).map((j) => norm(j.perusahaan));
+}
+async function tally(jenis) {
+  const m = new Map();
+  for (const r of await q('SELECT data FROM user_profiles')) for (const nm of new Set(names(jenis, r.data).filter(Boolean))) { const k = nm.toLowerCase(); const o = m.get(k) || { nama: nm, n: 0 }; o.n++; m.set(k, o); }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id'));
+}
+
+/* kunci kemiripan: singkatan dibakukan, tanda baca dan spasi dibuang */
+const simKey = (n) => lc(n).replace(/\([^)]*\)/g, '').replace(/\buniversitas\b/g, 'univ').replace(/\bpoliteknik\b/g, 'poltek').replace(/\binstitut\b/g, 'inst').replace(/\bpt\.?\s|\bcv\.?\s/g, '').replace(/[^a-z0-9]+/g, '');
+function lev(a, b) {
+  const p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let prev = p[0]; p[0] = i; for (let j = 1; j <= b.length; j++) { const t = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return p[b.length];
+}
+function groups(items) {
+  const keys = items.map((x) => simKey(x.nama)), par = items.map((_, i) => i);
+  const find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = keys[i], b = keys[j]; if (!a || !b || Math.abs(a.length - b.length) > 3) continue;
+    if (a === b || (Math.min(a.length, b.length) >= 6 && 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.88)) par[find(j)] = find(i);
+  }
+  const g = new Map(); items.forEach((x, i) => { const k = find(i); (g.get(k) || g.set(k, []).get(k)).push(x); });
+  return [...g.values()].filter((l) => l.length > 1).map((l) => l.sort((a, b) => b.n - a.n));
+}
+
+/* {slug: versi} logo unggahan, untuk Dashboard */
+const uploaded = async () => new Map((await q("SELECT name, length(b64) AS l FROM files WHERE name LIKE 'logo-%'")).map((x) => [x.name.slice(5, -5), x.l]));
+
+module.exports = function logoRouter({ ADMIN }) {
+  const r = express.Router();
+
+  r.get('/logo-admin', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.query.jenis, ['kampus', 'instansi']);
+    const up = await uploaded();
+    const bawaan = (s) => { try { return fs.existsSync(path.join(__dirname, '..', 'public', 'logos', s + '.png')); } catch (_) { return false; } };
+    res.json({ rows: (await tally(jenis)).map((o) => { const s = slug(o.nama); return { ...o, slug: s, v: up.get(s) || 0, logo: !s ? '' : up.has(s) ? 'unggah' : bawaan(s) ? 'bawaan' : '' }; }) });
+  });
+  r.post('/logo', ADMIN, (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(e.code === 'LIMIT_FILE_SIZE' ? new HttpError(400, 'Ukuran logo maksimal 3 MB') : e) : next())), async (req, res) => {
+    const nama = norm(req.body.nama), s = slug(nama); if (!s) throw new HttpError(400, 'Nama tidak valid');
+    if (!req.file) throw new HttpError(400, 'Pilih berkas logo');
+    const ext = IMG.sniff(req.file.buffer); if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) throw new HttpError(400, 'Berkas harus gambar JPG, PNG, WebP, atau GIF');
+    const out = await IMG.compress(req.file.buffer, ext, 256);
+    await storage.put(fname(s), out.buffer); await audit(req.user, 'UBAH', 'logo', nama, { ukuran: out.buffer.length }, req.ip);
+    res.json({ ok: true, slug: s });
+  });
+  r.delete('/logo', ADMIN, async (req, res) => {
+    const nama = norm(req.query.nama), s = slug(nama); if (!s) throw new HttpError(400, 'Nama tidak valid');
+    await storage.remove(fname(s)); await audit(req.user, 'HAPUS', 'logo', nama, {}, req.ip); res.json({ ok: true });
+  });
+
+  r.get('/merge-admin', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.query.jenis, Object.keys(JENIS)); const rows = await tally(jenis);
+    res.json({ rows, saran: groups(rows) });
+  });
+  r.post('/merge', ADMIN, async (req, res) => {
+    const jenis = jenisOf(req.body.jenis, Object.keys(JENIS)); const tujuan = norm(req.body.tujuan);
+    const sumber = [...new Set((Array.isArray(req.body.sumber) ? req.body.sumber : []).map(norm).filter(Boolean))];
+    if (!tujuan || tujuan.length > MAXLEN[jenis]) throw new HttpError(400, `Nama tujuan wajib diisi (maksimal ${MAXLEN[jenis]} karakter)`);
+    if (!sumber.length || sumber.length > 50) throw new HttpError(400, 'Pilih nama yang akan digabung');
+    const set = new Set(sumber.map(lc)); const target = lc(tujuan); let profil = 0, entri = 0;
+    await tx(async () => {
+      for (const row of await q('SELECT user_id, data FROM user_profiles')) {
+        let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
+        if (jenis === 'instansi') for (const j of d.jobs || []) { const v = lc(j.perusahaan); if (v && set.has(v) && !(v === target && norm(j.perusahaan) === tujuan)) { j.perusahaan = tujuan; ch++; } }
+        else for (const e of d.education || []) {
+          if (jenis === 'jurusan') { const v = lc(e.jurusan); if (v && set.has(v) && norm(e.jurusan) !== tujuan) { e.jurusan = tujuan; ch++; } continue; }
+          const v = lc(kampusRaw(e)); if (!v || !set.has(v) || kampusRaw(e) === tujuan) continue;
+          const daftar = e.kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN; const ada = daftar.find((x) => lc(x) === target);
+          if (ada) { e.institusi = ada; e.institusi_lain = ''; } else { e.institusi = REF.LAINNYA; e.institusi_lain = tujuan; }
+          e.universitas = ada || tujuan; ch++;
+        }
+        if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
+      }
+      /* logo dan pengelompokan: nama tujuan mewarisi dari sumber bila belum punya */
+      if (jenis !== 'jurusan') {
+        const ts = slug(tujuan);
+        for (const s of sumber.map(slug).filter((x) => x && x !== ts)) {
+          if (ts && !(await storage.exists(fname(ts))) && (await storage.exists(fname(s)))) await run('INSERT INTO files(name,mime,b64) SELECT ?, mime, b64 FROM files WHERE name=?', fname(ts), fname(s));
+          await storage.remove(fname(s));
+        }
+      }
+      const peta = jenis === 'jurusan' ? ['rumpun_peta', 'jurusan'] : jenis === 'instansi' ? ['sektor_peta', 'instansi'] : null;
+      if (peta) for (const s of sumber.map(lc).filter((x) => x !== target)) {
+        if (!(await q(`SELECT 1 FROM ${peta[0]} WHERE ${peta[1]}=?`, target)).length) await run(`UPDATE ${peta[0]} SET ${peta[1]}=? WHERE ${peta[1]}=?`, target, s);
+        else await run(`DELETE FROM ${peta[0]} WHERE ${peta[1]}=?`, s);
+      }
+      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, profil, entri }, req.ip);
+    });
+    res.json({ ok: true, profil, entri });
+  });
+  return r;
+};
+module.exports.uploaded = uploaded; module.exports.slug = slug;

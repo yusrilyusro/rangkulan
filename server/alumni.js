@@ -4,6 +4,7 @@ const express = require('express');
 const { q, cq, q1, run, audit, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
 const { normData, currentDom } = require('./profile');
+const LOGO = require('./logo');
 const KAB = require('./data/kab.json');
 
 const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
@@ -147,7 +148,8 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
       for (const nm of new Set(ed.map((e) => norm(e.universitas)).filter(Boolean))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; km.set(k, e); }
       for (const g of new Set(ed.map((e) => (e.jurusan ? cfg.of(e.jurusan) : '')).filter(Boolean))) rp.set(g, (rp.get(g) || 0) + 1);
     }
-    res.json({ kampus: [...km.values()].sort(byCount), rumpun: [...rp].map(([nama, n]) => ({ nama, n, ikon: cfg.ikon[nama] || 'Lainnya' })).sort(byCount) });
+    const up = await LOGO.uploaded(); const lg = (o) => { const v = up.get(LOGO.slug(o.nama)); return v ? { ...o, logo: v } : o; };
+    res.json({ kampus: [...km.values()].sort(byCount).map(lg), rumpun: [...rp].map(([nama, n]) => ({ nama, n, ikon: cfg.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
   r.get('/kampus-detail', async (req, res) => {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama kampus wajib diisi');
@@ -164,7 +166,8 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
     const sc = await sektorCfg(), sk = new Map();
     for (const x of rows) for (const g of new Set((normData(x.data).jobs || []).filter((j) => norm(j.perusahaan) && (!kat || j.kategori === kat)).map(sc.ofJob))) sk.set(g, (sk.get(g) || 0) + 1);
-    res.json({ instansi: [...m.values()].sort(byCount), kategori: KATEGORI_KERJA, sektor: [...sk].map(([nama, n]) => ({ nama, n, ikon: sc.ikon[nama] || 'Lainnya' })).sort(byCount) });
+    const up = await LOGO.uploaded(); const lg = (o) => { const v = up.get(LOGO.slug(o.nama)); return v ? { ...o, logo: v } : o; };
+    res.json({ instansi: [...m.values()].sort(byCount).map(lg), kategori: KATEGORI_KERJA, sektor: [...sk].map(([nama, n]) => ({ nama, n, ikon: sc.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
   r.get('/pekerjaan-detail', async (req, res) => {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama instansi wajib diisi');

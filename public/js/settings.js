@@ -3,7 +3,7 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['logo', 'Logo'], ['merge', 'Merge'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
@@ -12,7 +12,7 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, logo, merge, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
@@ -144,6 +144,63 @@ export default async function (el, { tab } = {}) {
   }
   function rumpun() { return kelompok({ ep: '/rumpun', adm: '/rumpun-admin', mv: '/rumpun-jurusan', t: 'Rumpun Jurusan', k: 'Rumpun', u: 'Jurusan', ic: IC, d: 'Pengelompokan jurusan kuliah pada treemap Dashboard. Buat rumpun baru, lalu pindahkan jurusan ke rumpun yang diinginkan.' }); }
   function sektor() { return kelompok({ ep: '/sektor', adm: '/sektor-admin', mv: '/sektor-instansi', t: 'Sektor Industri', k: 'Sektor', u: 'Instansi', ic: ICS, d: 'Pengelompokan instansi tempat alumni bekerja pada treemap Sektor Industri di Dashboard. Pengelompokan awal otomatis dari nama instansi; buat sektor baru atau pindahkan instansi sesuai kebutuhan.' }); }
+
+  /* ---- Logo kampus dan perusahaan/instansi: unggah satu per satu, dikompres di browser (maks. 256 px, WebP) ---- */
+  const MAXLOGO = 3 * 1024 * 1024;
+  async function kecilkan(file) {
+    const img = await new Promise((ok, no) => { const u = URL.createObjectURL(file), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => no(new Error('Berkas bukan gambar yang valid')); i.src = u; });
+    const k = Math.min(1, 256 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('Gagal mengompres gambar'))), 'image/webp', 0.85));
+  }
+  function logo() {
+    const JN2 = [['kampus', 'Kampus'], ['instansi', 'Perusahaan / Instansi']];
+    pane.innerHTML = JN2.map(([k, l]) => `<div class="card" style="margin-bottom:16px" data-j="${k}"><h3 style="margin:0">${l}</h3><p class="small muted" style="margin:4px 0 10px">Unggah logo satu per satu (JPG, PNG, WebP, GIF; maks. 3 MB; otomatis dikompres). Tampil di Dashboard.</p><input class="in" data-q placeholder="Cari nama…" style="max-width:320px;margin-bottom:10px"><div data-box><p class="muted small">Memuat…</p></div></div>`).join('');
+    JN2.forEach(([jenis]) => {
+      const card = pane.querySelector(`[data-j="${jenis}"]`), box = card.querySelector('[data-box]'); let rows = [], q = '';
+      const draw = () => {
+        const f = rows.filter((r) => r.nama.toLowerCase().includes(q)), tampil = f.slice(0, 100);
+        box.innerHTML = !f.length ? '<p class="muted small">Tidak ada data.</p>' : `<table class="t"><thead><tr><th>Nama</th><th>Alumni</th><th>Logo</th><th></th></tr></thead><tbody>${tampil.map((r) => `<tr><td>${esc(r.nama)}</td><td>${r.n}</td><td>${r.slug ? `<img src="${r.logo === 'unggah' ? `/uploads/logo-${r.slug}.webp?v=${r.v}` : r.logo === 'bawaan' ? `/logos/${r.slug}.png` : ''}" alt="" style="height:32px;max-width:64px;object-fit:contain;${r.logo ? '' : 'display:none'}">` : ''}<span class="small muted">${r.logo === 'unggah' ? '' : r.logo === 'bawaan' ? ' bawaan' : 'belum ada'}</span></td><td class="n">${r.slug ? `<button class="btn ghost sm" data-up="${esc(r.nama)}">Unggah</button>${r.logo === 'unggah' ? ` <button class="btn ghost sm" data-rm="${esc(r.nama)}">Hapus</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table>${f.length > 100 ? `<p class="small muted">Menampilkan 100 dari ${f.length}; gunakan pencarian.</p>` : ''}`;
+      };
+      const load = async () => { rows = (await api('/logo-admin?jenis=' + jenis)).rows; draw(); };
+      card.querySelector('[data-q]').oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
+      card.onclick = (e) => {
+        const up = e.target.closest('[data-up]'), rm = e.target.closest('[data-rm]');
+        if (up) { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = () => busy(up, async () => {
+          const f = inp.files[0]; if (!f) return; try { if (f.size > MAXLOGO) throw new Error('Ukuran logo maksimal 3 MB'); const fd = new FormData(); fd.append('nama', up.dataset.up); fd.append('file', await kecilkan(f), 'logo.webp');
+            const r = await fetch('/api/logo', { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); toast('Logo disimpan'); await load(); } catch (x) { toast(x.message); } }); inp.click(); }
+        if (rm) confirmBox({ title: 'Hapus logo', message: `Hapus logo <b>${esc(rm.dataset.rm)}</b>?`, confirmText: 'Hapus', danger: true }).then(async (ok) => { if (ok) { await api('/logo?' + new URLSearchParams({ nama: rm.dataset.rm }), { method: 'DELETE' }); toast('Logo dihapus'); load(); } });
+      };
+      load();
+    });
+  }
+
+  /* ---- Merge nama kampus, jurusan, dan perusahaan/instansi yang mirip ---- */
+  function merge() {
+    const JM = [['kampus', 'Kampus'], ['jurusan', 'Jurusan'], ['instansi', 'Perusahaan / Instansi']]; let jenis = 'kampus', q = '', d = { rows: [], saran: [] }; const sel = new Map();
+    pane.innerHTML = `<div class="card"><h3 style="margin:0">Gabungkan nama yang mirip</h3><p class="small muted" style="margin:4px 0 12px">Pilih beberapa nama yang sebenarnya sama, lalu pilih satu nama yang dipakai. Semua profil alumni yang memakai nama lain akan diganti. Tindakan ini permanen dan tercatat di Jejak Audit.</p><div class="tabs" id="mj">${JM.map(([k, l]) => `<button data-k="${k}" class="${k === jenis ? 'on' : ''}">${l}</button>`).join('')}</div><div id="mb" style="margin-top:14px"></div></div>`;
+    const mb = pane.querySelector('#mb');
+    const draw = () => {
+      const f = d.rows.filter((r) => r.nama.toLowerCase().includes(q)).slice(0, 150), chk = (r) => `<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="checkbox" data-n="${esc(r.nama)}" ${sel.has(r.nama.toLowerCase()) ? 'checked' : ''}> <span>${esc(r.nama)} <span class="muted small">(${r.n})</span></span></label>`;
+      mb.innerHTML = `${d.saran.length ? `<h4 style="margin:0 0 8px">Saran nama mirip (${d.saran.length})</h4>${d.saran.map((g, i) => `<div class="card" style="margin-bottom:8px;padding:10px 14px">${g.map(chk).join('')}<button class="btn sm" data-g="${i}" style="margin-top:6px">Gabungkan</button></div>`).join('')}` : '<p class="muted small">Tidak ada saran nama mirip.</p>'}
+        <h4 style="margin:18px 0 8px">Semua nama</h4><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><input class="in" id="mq" value="${esc(q)}" placeholder="Cari nama…" style="max-width:320px"><button class="btn" id="mgo2" ${sel.size < 1 ? 'disabled' : ''}>Gabungkan terpilih (${sel.size})</button></div>${f.map(chk).join('') || '<p class="muted small">Tidak ada data.</p>'}`;
+      const mq = mb.querySelector('#mq'); mq.oninput = () => { q = mq.value.trim().toLowerCase(); const p = mq.selectionStart; draw(); const n = mb.querySelector('#mq'); n.focus(); n.setSelectionRange(p, p); };
+    };
+    const load = async () => { mb.innerHTML = '<p class="muted small">Memuat…</p>'; d = await api('/merge-admin?jenis=' + jenis); draw(); };
+    const dialog = (names) => {
+      const list = names.map((n) => d.rows.find((r) => r.nama.toLowerCase() === n.toLowerCase())).filter(Boolean).sort((a, b) => b.n - a.n);
+      const m = modal('Gabungkan nama', `<div class="alert err" id="me" hidden></div><p class="small muted">Pilih nama yang dipakai setelah digabung:</p>${list.map((r, i) => `<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="radio" name="mt" value="${esc(r.nama)}" ${i === 0 ? 'checked' : ''}> ${esc(r.nama)} <span class="muted small">(${r.n})</span></label>`).join('')}<label class="chk" style="display:flex;gap:8px;padding:3px 0"><input type="radio" name="mt" value=""> Nama lain:</label><input class="in" id="mo" placeholder="Ketik nama baru" maxlength="150">`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="mok">Gabungkan</button>' });
+      m.el.querySelector('#mo').oninput = () => { m.el.querySelector('input[name=mt][value=""]').checked = true; };
+      m.el.querySelector('#mok').onclick = (e) => busy(e.currentTarget, async () => {
+        const rd = m.el.querySelector('input[name=mt]:checked'), tujuan = rd && rd.value ? rd.value : m.el.querySelector('#mo').value.trim(), er = m.el.querySelector('#me'); er.hidden = true;
+        try { if (!tujuan) throw new Error('Tentukan nama tujuan'); const r = await api('/merge', { method: 'POST', body: { jenis, sumber: list.map((x) => x.nama), tujuan } }); m.close(); sel.clear(); toast(`${r.entri} isian di ${r.profil} profil diperbarui`); load(); } catch (x) { er.hidden = false; er.textContent = x.message; }
+      });
+    };
+    pane.querySelector('#mj').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; jenis = b.dataset.k; q = ''; sel.clear(); pane.querySelectorAll('#mj button').forEach((x) => x.classList.toggle('on', x === b)); load(); };
+    mb.onchange = (e) => { const c = e.target.closest('[data-n]'); if (!c) return; const k = c.dataset.n.toLowerCase(); c.checked ? sel.set(k, c.dataset.n) : sel.delete(k); mb.querySelectorAll('[data-n]').forEach((x) => { if (x.dataset.n.toLowerCase() === k) x.checked = c.checked; }); const g = mb.querySelector('#mgo2'); g.disabled = !sel.size; g.textContent = `Gabungkan terpilih (${sel.size})`; };
+    mb.onclick = (e) => { const g = e.target.closest('[data-g]'), a = e.target.closest('#mgo2'); if (g) dialog(d.saran[+g.dataset.g].map((x) => x.nama)); else if (a && sel.size) { dialog([...sel.values()]); } };
+    load();
+  }
 
   async function aplikasi() {
     const s = await api('/settings');

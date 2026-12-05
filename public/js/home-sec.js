@@ -77,7 +77,7 @@ function squarify(items, W, H) {
   return out;
 }
 
-const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="/logos/${slug(k.nama)}.png" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
+const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="${k.logo ? `/uploads/logo-${slug(k.nama)}.webp?v=${k.logo}` : `/logos/${slug(k.nama)}.png`}" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
 const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); i.complete ? ok() : i.addEventListener('load', ok); });
 const listModal = async (title, url, line) => {
   const m = modal(title, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
