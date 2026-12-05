@@ -22,6 +22,12 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG
 const jenisOf = (v, allow) => { if (!allow.includes(v)) throw new HttpError(400, 'Jenis tidak dikenal'); return v; };
 
 /* nama efektif kampus pada data mentah (sama dengan turunan `universitas` di profile.js) */
+/* isi nama kampus pada satu entri pendidikan: dari daftar bila ada, selain itu "Lainnya" + ketikan */
+function setKampus(e, nama) {
+  const daftar = e.kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN; const ada = daftar.find((x) => lc(x) === lc(nama));
+  if (ada) { e.institusi = ada; e.institusi_lain = ''; } else { e.institusi = REF.LAINNYA; e.institusi_lain = nama; }
+  e.universitas = ada || nama;
+}
 const kampusRaw = (e) => norm(e.institusi_lain || (e.institusi && e.institusi !== REF.LAINNYA ? e.institusi : ''));
 function names(jenis, data) {
   const d = normData(data);
@@ -88,17 +94,16 @@ module.exports = function logoRouter({ ADMIN }) {
     if (!tujuan || tujuan.length > MAXLEN[jenis]) throw new HttpError(400, `Nama tujuan wajib diisi (maksimal ${MAXLEN[jenis]} karakter)`);
     if (!sumber.length || sumber.length > 50) throw new HttpError(400, 'Pilih nama yang akan digabung');
     const bagian = jenis === 'instansi' ? norm(req.body.bagian) : ''; if (bagian.length > 150) throw new HttpError(400, 'Bagian maksimal 150 karakter');
+    const kampus = jenis === 'jurusan' ? norm(req.body.kampus) : ''; if (kampus.length > 120) throw new HttpError(400, 'Nama kampus maksimal 120 karakter');
     const set = new Set(sumber.map(lc)); const target = lc(tujuan); let profil = 0, entri = 0;
     await tx(async () => {
       for (const row of await q('SELECT user_id, data FROM user_profiles')) {
         let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
         if (jenis === 'instansi') for (const j of d.jobs || []) { const v = lc(j.perusahaan); if (!v || !set.has(v)) continue; const baru = norm(j.perusahaan) !== tujuan || (bagian && norm(j.bagian) !== bagian); if (baru) { j.perusahaan = tujuan; if (bagian) j.bagian = bagian; ch++; } }
         else for (const e of d.education || []) {
-          if (jenis === 'jurusan') { const v = lc(e.jurusan); if (v && set.has(v) && norm(e.jurusan) !== tujuan) { e.jurusan = tujuan; ch++; } continue; }
+          if (jenis === 'jurusan') { const v = lc(e.jurusan); if (!v || !set.has(v)) continue; const baru = norm(e.jurusan) !== tujuan || (kampus && lc(kampusRaw(e)) !== lc(kampus)); if (baru) { e.jurusan = tujuan; if (kampus) setKampus(e, kampus); ch++; } continue; }
           const v = lc(kampusRaw(e)); if (!v || !set.has(v) || kampusRaw(e) === tujuan) continue;
-          const daftar = e.kategori === 'Ikatan Dinas' ? REF.IKATAN_DINAS : REF.PTN; const ada = daftar.find((x) => lc(x) === target);
-          if (ada) { e.institusi = ada; e.institusi_lain = ''; } else { e.institusi = REF.LAINNYA; e.institusi_lain = tujuan; }
-          e.universitas = ada || tujuan; ch++;
+          setKampus(e, tujuan); ch++;
         }
         if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
       }
@@ -115,7 +120,7 @@ module.exports = function logoRouter({ ADMIN }) {
         if (!(await q(`SELECT 1 FROM ${peta[0]} WHERE ${peta[1]}=?`, target)).length) await run(`UPDATE ${peta[0]} SET ${peta[1]}=? WHERE ${peta[1]}=?`, target, s);
         else await run(`DELETE FROM ${peta[0]} WHERE ${peta[1]}=?`, s);
       }
-      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, bagian: bagian || undefined, profil, entri }, req.ip);
+      await audit(req.user, 'MERGE', jenis, tujuan, { sumber, bagian: bagian || undefined, kampus: kampus || undefined, profil, entri }, req.ip);
     });
     res.json({ ok: true, profil, entri });
   });

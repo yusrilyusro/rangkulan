@@ -376,3 +376,9 @@ test('edit nama perusahaan dengan bagian', async () => {
   assert.equal((await a.post('/merge', { jenis: 'instansi', sumber: ['Tidak Ada'], tujuan: 'PT Baru', bagian: 'Divisi A' })).status, 200);
   assert.equal((await a.post('/merge', { jenis: 'instansi', sumber: ['X'], tujuan: 'Y', bagian: 'z'.repeat(151) })).status, 400);
 });
+
+test('edit jurusan dengan nama kampus', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.post('/merge', { jenis: 'jurusan', sumber: ['Tidak Ada'], tujuan: 'Teknik Sipil', kampus: 'Universitas Gadjah Mada' })).status, 200);
+  assert.equal((await a.post('/merge', { jenis: 'jurusan', sumber: ['X'], tujuan: 'Y', kampus: 'k'.repeat(121) })).status, 400);
+});
