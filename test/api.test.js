@@ -349,7 +349,7 @@ test('homepage: otorisasi penulis pengumuman, kegiatan, dan Rayakan (satu kali, 
 test('sektor industri + ringkasan hobi/minat: admin kelola sektor', async () => {
   const a = await ensureAdmin();
   const d = await a.get('/pekerjaan-data'); assert.equal(d.status, 200); assert.ok(Array.isArray(d.body.sektor));
-  const s = await a.get('/alumni-ringkasan'); assert.deepEqual(s.body.sections.map((x) => x.key), ['gender', 'agama', 'hobi', 'minat']);
+  const s = await a.get('/alumni-ringkasan'); assert.deepEqual(s.body.sections.map((x) => x.key), ['gender', 'agama', 'darah', 'hobi', 'minat']);
   assert.equal((await a.post('/sektor', { nama: 'Pertahanan Siber', ikon: 'Lainnya' })).status, 200);
   assert.equal((await a.post('/sektor', { nama: 'Pertahanan Siber', ikon: 'Lainnya' })).status, 409);
   assert.equal((await a.put('/sektor-instansi', { jurusan: 'PT Contoh Abadi', rumpun: 'Pertahanan Siber' })).status, 200);
@@ -372,6 +372,7 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
   assert.equal(s.profil_terisi, false); assert.equal(s.name, 'Alumni Contoh'); assert.equal(s.kota, 'Kota Bandar Lampung'); assert.deepEqual(s.pekerjaan, []); assert.deepEqual(s.pendidikan, []); assert.equal(s.kontak.email, '');
   const kd = (await v.get('/kampus-data')).body.kampus; assert.deepEqual(kd.map((k) => [k.nama, k.n, k.rahasia]), [['Sekolah Tinggi Intelijen Negara (STIN)', 1, true]], 'kartu STIN tampil untuk non-admin, kampus lain anggota shadow tidak dihitung');
   const pd = (await v.get('/pekerjaan-data')).body.instansi; assert.deepEqual(pd.map((k) => [k.nama, k.n, k.rahasia]), [['Badan Intelijen Negara (BIN)', 1, true]]);
+  const rg = (await v.get('/alumni-ringkasan')).body; assert.ok(rg.sections.find((x) => x.key === 'darah').items.some((i) => i.label === 'O' && i.n >= 1), 'anggota shadow ikut dihitung di statistik (golongan darah)');
   assert.equal((await v.get('/kampus-detail?nama=' + encodeURIComponent('Sekolah Tinggi Intelijen Negara (STIN)'))).status, 403, 'daftar nama tetap terkunci');
   const ad = (await a.get('/alumni/IKB-0101')).body; assert.equal(ad.profil_terisi, true); assert.equal(ad.pekerjaan.length, 1, 'admin melihat semuanya');
   const row = (await a.get('/users?q=Xena')).body.rows[0]; assert.equal(row.mode, 'shadow'); assert.equal(row.mode_override, null);
