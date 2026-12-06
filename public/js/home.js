@@ -16,9 +16,17 @@ export default async function (el) {
   const p = state.progress || { pct: 0, complete: false }; const n = new Date();
   el.innerHTML = `<div class="hm-hero"><div class="hm-d">${HR[n.getDay()]}, ${n.getDate()} ${BLN[n.getMonth()]} ${n.getFullYear()}</div><h2>Selamat Datang, ${esc(state.user.name)}!</h2><p>Saling asah, asih, dan asuh dalam satu rangkulan</p></div>
     ${p.complete ? '' : `<div class="card hm-prog"><div><b>Lengkapi profil Anda</b><div class="small muted">Profil Anda ${p.pct}% lengkap. Profil yang lengkap membantu teman seangkatan menemukan Anda.</div><div class="pf-bar" style="margin-top:8px"><i style="width:${p.pct}%"></i></div></div><a class="btn" href="#/profile">${icon('edit')} Lengkapi sekarang</a></div>`}
-    <section id="an" style="margin-bottom:20px"></section><section id="kal"></section>`;
+    <section id="an" style="margin-bottom:20px"></section><section id="ag" style="margin-bottom:20px"></section><section id="kal"></section>`;
   pengumuman(el.querySelector('#an'));
+  agendaRingkas(el.querySelector('#ag'));
   kalender(el.querySelector('#kal'));
+}
+
+/* ---------- agenda mendatang (ringkas) ---------- */
+async function agendaRingkas(box) {
+  let d; try { d = await api('/agenda?limit=3'); } catch (e) { return; }
+  if (!d.rows.length) return;
+  box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('calendar')} Agenda Mendatang</h3><a class="btn ghost" href="#/agenda">Lihat semua</a></div>${d.rows.map((x) => `<a href="#/agenda" style="display:block;padding:8px 0;border-top:1px solid var(--border);color:inherit;text-decoration:none"><b>${esc(x.judul)}</b><div class="small muted">${fmtDate(x.tanggal)}${x.jam ? ' · ' + esc(x.jam) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.saya === 'hadir' ? ' · Anda hadir' : ''}</div></a>`).join('')}</div>`;
 }
 
 /* ---------- pengumuman ---------- */

@@ -455,3 +455,34 @@ test('admin mengganti nama angkatan', async () => {
   assert.equal((await a.get('/ref')).body.ANGKATAN[0], asli);
   assert.equal((await client().put('/angkatan-nama', { names: {} })).status, 401);
 });
+
+test('agenda: pengelola ditunjuk admin, target angkatan, RSVP + kuota, agenda lewat', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e, ang) => { const u = (await a.post('/users', { name: n, angkatan: ang, email: e, password: 'sandi-ag-1234' })).body; return { u, c: await login(e, 'sandi-ag-1234') }; };
+  const p = await mk('Pengelola Ag', 'pag@contoh.id', 4), s4 = await mk('Anggota Empat', 's4ag@contoh.id', 4), s5 = await mk('Anggota Lima', 's5ag@contoh.id', 5);
+  const ag = { judul: 'Rapat Angkatan IV', tanggal: '2099-01-10', jam: '09:00', jam_selesai: '11:00', angkatan: 4, kuota: 1 };
+  assert.equal((await p.c.post('/agenda', ag)).status, 403, 'belum ditunjuk');
+  assert.equal((await p.c.put('/agenda-penulis/' + p.u.id, {})).status, 403, 'hanya admin yang menunjuk');
+  assert.equal((await a.put('/agenda-penulis/' + p.u.id, {})).status, 200);
+  assert.equal((await p.c.post('/agenda', { ...ag, jam_selesai: '08:00' })).status, 400, 'jam selesai sebelum mulai');
+  assert.equal((await p.c.post('/agenda', { ...ag, tautan: 'javascript:x' })).status, 400, 'tautan harus http(s)');
+  const n = await p.c.post('/agenda', ag); assert.equal(n.status, 201);
+  const umum = await a.post('/agenda', { judul: 'Umum', tanggal: '2099-02-01' }); assert.equal(umum.status, 201);
+  assert.deepEqual((await s4.c.get('/agenda')).body.rows.map((x) => x.judul), ['Rapat Angkatan IV', 'Umum']);
+  assert.deepEqual((await s5.c.get('/agenda')).body.rows.map((x) => x.judul), ['Umum'], 'angkatan lain tidak melihat agenda khusus');
+  assert.equal((await s5.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'hadir' })).status, 403);
+  assert.equal((await s4.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'ikut' })).status, 400);
+  assert.equal((await s4.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'hadir' })).body.hadir, 1);
+  assert.equal((await p.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'hadir' })).status, 409, 'kuota penuh');
+  assert.equal((await p.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'tidak' })).body.tidak, 1);
+  assert.equal((await s4.c.get('/agenda')).body.rows[0].saya, 'hadir');
+  assert.equal((await s4.c.get(`/agenda/${n.body.id}/peserta`)).status, 403);
+  assert.equal((await p.c.get(`/agenda/${n.body.id}/peserta`)).body.rows.length, 2);
+  assert.equal((await s4.c.del(`/agenda/${n.body.id}`)).status, 403);
+  assert.equal((await p.c.del(`/agenda/${umum.body.id}`)).status, 403, 'bukan miliknya');
+  await a.put('/agenda/' + umum.body.id, { judul: 'Umum', tanggal: '2000-01-01' });
+  assert.equal((await s5.c.put(`/agenda/${umum.body.id}/rsvp`, { status: 'hadir' })).status, 400, 'agenda lewat');
+  assert.equal((await s5.c.get('/agenda?when=lampau')).body.rows.length, 1);
+  assert.equal((await p.c.del(`/agenda/${n.body.id}`)).status, 200);
+  assert.equal((await admin.put('/agenda-penulis/' + p.u.id, {})).status, 200); assert.equal((await admin.del('/agenda-penulis/' + p.u.id)).status, 200);
+});

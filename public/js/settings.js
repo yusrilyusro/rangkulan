@@ -3,7 +3,7 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['angkatan', 'Nama Angkatan'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['agenda', 'Agenda'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['angkatan', 'Nama Angkatan'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
@@ -12,7 +12,7 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, angkatan, isian, logo, merge, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, agenda, rumpun, sektor, angkatan, isian, logo, merge, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
@@ -109,6 +109,16 @@ export default async function (el, { tab } = {}) {
       let t; const qi = m.el.querySelector('#pq'); qi.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const x = await api('/users?' + new URLSearchParams({ q: qi.value, approval: 'Disetujui', limit: 20 })); m.el.querySelector('#pu').innerHTML = '<option value="">Pilih anggota…</option>' + x.rows.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(angLabel(u.angkatan))}</option>`).join(''); }, 250); };
       m.el.querySelector('#ps').onclick = (e) => busy(e.currentTarget, async () => { const id = m.el.querySelector('#pu').value; try { if (!id) throw new Error('Pilih anggota'); await api('/pengumuman-penulis/' + id, { method: 'PUT' }); m.close(); toast('Penulis ditambahkan'); pengumuman(); } catch (er) { const z = m.el.querySelector('#pe'); z.hidden = false; z.textContent = er.message; } }); };
     pane.querySelectorAll('[data-pdel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Cabut hak', message: 'Cabut hak membuat pengumuman?', confirmText: 'Cabut', danger: true }))) return; await api('/pengumuman-penulis/' + b.dataset.pdel, { method: 'DELETE' }); toast('Hak dicabut'); pengumuman(); }; });
+  }
+
+  async function agenda() {
+    const d = await api('/agenda-penulis');
+    pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Pengelola Agenda</h3><p class="small muted" style="margin:4px 0 0">Anggota yang ditunjuk dapat menambah agenda di menu Agenda. Admin selalu berhak. Pengelola hanya dapat mengubah atau menghapus agendanya sendiri.</p></div><button class="btn" id="ag-add">${icon('plus')} Tambah pengelola</button></div>
+      ${d.rows.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Anggota</th><th>Angkatan</th><th></th></tr></thead><tbody>${d.rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.member_no || r.username)}</div></td><td>${esc(angLabel(r.angkatan))}</td><td style="text-align:right"><button class="btn ghost sm" data-adel="${r.id}">Cabut</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0 0">Belum ada pengelola selain admin.</p>'}</div>`;
+    pane.querySelector('#ag-add').onclick = () => { const m = modal('Tambah pengelola agenda', `<div class="alert err" id="pe" hidden></div>${field('Cari anggota', '<input class="in" id="pq" placeholder="Ketik nama atau nomor anggota…" autocomplete="off">', { req: true })}<div style="height:10px"></div>${field('Pilih anggota', '<select class="in" id="pu"><option value="">Ketik untuk mencari…</option></select>', { req: true })}`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="ps">Simpan</button>' });
+      let t; const qi = m.el.querySelector('#pq'); qi.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const x = await api('/users?' + new URLSearchParams({ q: qi.value, approval: 'Disetujui', limit: 20 })); m.el.querySelector('#pu').innerHTML = '<option value="">Pilih anggota…</option>' + x.rows.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(angLabel(u.angkatan))}</option>`).join(''); }, 250); };
+      m.el.querySelector('#ps').onclick = (e) => busy(e.currentTarget, async () => { const id = m.el.querySelector('#pu').value; try { if (!id) throw new Error('Pilih anggota'); await api('/agenda-penulis/' + id, { method: 'PUT' }); m.close(); toast('Pengelola ditambahkan'); agenda(); } catch (er) { const z = m.el.querySelector('#pe'); z.hidden = false; z.textContent = er.message; } }); };
+    pane.querySelectorAll('[data-adel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Cabut hak', message: 'Cabut hak mengelola agenda?', confirmText: 'Cabut', danger: true }))) return; await api('/agenda-penulis/' + b.dataset.adel, { method: 'DELETE' }); toast('Hak dicabut'); agenda(); }; });
   }
 
   async function kegiatan() {
