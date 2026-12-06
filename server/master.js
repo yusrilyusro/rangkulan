@@ -85,12 +85,13 @@ function router({ ADMIN, audit, ip, createUser, bcrypt }) {
       const key = m.email || m.email2; if (key && seen.has(key)) { skip++; continue; } if (key) seen.add(key); rows.push(m);
     }
     if (rows.length > 3000) throw new HttpError(400, 'Maksimal 3000 baris per impor');
+    const tambah = req.body.mode === 'tambah'; let baru = 0; // tambah: data master yang ada dipertahankan, hanya baris baru yang ditambahkan
     await tx(async () => {
-      await run('DELETE FROM master_alumni WHERE user_id IS NULL');
-      for (const m of rows) { if (m.email && await q1('SELECT 1 FROM master_alumni WHERE lower(email)=?', m.email)) { skip++; continue; } await run('INSERT INTO master_alumni(email,email2,name,angkatan,data,created_at) VALUES(?,?,?,?,?,?)', m.email, m.email2, m.name, m.angkatan, JSON.stringify(m.data), nowStr()); }
+      if (!tambah) await run('DELETE FROM master_alumni WHERE user_id IS NULL');
+      for (const m of rows) { if (tambah && ((m.email2 && await q1('SELECT 1 FROM master_alumni WHERE lower(email)=? OR lower(email2)=?', m.email2, m.email2)) || (!m.email && !m.email2 && await q1('SELECT 1 FROM master_alumni WHERE lower(name)=? AND COALESCE(angkatan,0)=?', m.name.toLowerCase(), m.angkatan || 0)) || (m.email && await q1('SELECT 1 FROM master_alumni WHERE lower(email)=? OR lower(email2)=?', m.email, m.email)))) { skip++; continue; } if (!tambah && m.email && await q1('SELECT 1 FROM master_alumni WHERE lower(email)=?', m.email)) { skip++; continue; } baru++; await run('INSERT INTO master_alumni(email,email2,name,angkatan,data,created_at) VALUES(?,?,?,?,?,?)', m.email, m.email2, m.name, m.angkatan, JSON.stringify(m.data), nowStr()); }
     });
-    await audit(req.user, 'IMPOR', 'master_alumni', String(rows.length), { dilewati: skip }, ip(req));
-    const c = await q1('SELECT COUNT(*) total, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, beremail: c.beremail, dilewati: skip });
+    await audit(req.user, tambah ? 'TAMBAH_IMPOR' : 'IMPOR', 'master_alumni', String(baru), { dilewati: skip, mode: tambah ? 'tambah' : 'ganti' }, ip(req));
+    const c = await q1('SELECT COUNT(*) total, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, beremail: c.beremail, dilewati: skip, ditambah: baru });
   });
   return r;
 }

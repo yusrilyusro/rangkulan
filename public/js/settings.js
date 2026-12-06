@@ -18,18 +18,22 @@ export default async function (el, { tab } = {}) {
     const d = await api('/master');
     pane.innerHTML = `<div class="card"><h3 style="margin:0">Data Master Alumni</h3><p class="small muted" style="margin:4px 0 12px">Unggah Excel alumni (format Rangkulan). Email yang ada di data ini otomatis mendapat tautan aktivasi akun tanpa verifikasi; email yang belum ada masuk antrean verifikasi. Impor ulang menggantikan data yang belum diaktifkan.</p>
       <p style="margin:0 0 14px"><b>${d.total}</b> alumni di data master, <b>${d.beremail}</b> punya email, <b>${d.terklaim}</b> sudah aktivasi akun.</p>
-      <div class="alert err" id="mie" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf" accept=".xlsx"><button class="btn" id="mgo">${icon('plus')} Impor Excel</button></div></div>
+      <div class="alert err" id="mie" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf" accept=".xlsx"><button class="btn" id="mgo">${icon('plus')} Impor Excel (ganti)</button></div>
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line,#e5e7eb)"><b>Tambah Excel</b><p class="small muted" style="margin:4px 0 10px">Menambahkan alumni dari Excel baru <u>tanpa menghapus</u> data master yang sudah ada. Baris yang emailnya (atau nama dan angkatannya, bila tanpa email) sudah ada dilewati.</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf2" accept=".xlsx"><button class="btn" id="mgo2">${icon('plus')} Tambah Excel</button></div></div></div>
       <div class="card" style="margin-top:16px"><h3 style="margin:0">Buat akun dari data master</h3><p class="small muted" style="margin:4px 0 12px">Membuat akun pengguna untuk semua alumni di data master yang belum punya akun, sehingga langsung tampil di Direktori Alumni. Semua akun memakai sandi awal yang sama dan wajib menggantinya saat masuk pertama. Alumni tanpa email hanya bisa masuk dengan username yang Anda bagikan.</p><div class="alert err" id="bae" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Sandi awal (min. 8 karakter)</label><input class="in" id="bap" type="text" autocomplete="off" minlength="8"></div><button class="btn" id="bago">${icon('plus')} Buat akun</button></div></div>`;
     pane.querySelector('#bago').onclick = (e) => busy(e.currentTarget, async () => {
       const er = pane.querySelector('#bae'); er.hidden = true; const pw = pane.querySelector('#bap').value;
       if (!(await confirmBox({ title: 'Buat akun massal', message: `Buat akun untuk ${d.total - d.terklaim} alumni dengan sandi awal yang sama?`, confirmText: 'Buat akun' }))) return;
       try { const r = await api('/master/buat-akun', { method: 'POST', body: { password: pw } }); toast(`${r.dibuat} akun dibuat, ${r.tertaut} ditautkan ke akun yang sudah ada`); master(); } catch (x) { er.hidden = false; er.textContent = x.message; }
     });
-    pane.querySelector('#mgo').onclick = (e) => busy(e.currentTarget, async () => {
-      const er = pane.querySelector('#mie'); er.hidden = true; const f = pane.querySelector('#mf').files[0]; if (!f) { er.hidden = false; er.textContent = 'Pilih berkas Excel (.xlsx) dulu'; return; }
-      try { const fd = new FormData(); fd.append('file', f); const r = await fetch('/api/master/import', { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Impor gagal'); toast(`${j.total} alumni diimpor (${j.dilewati} baris dilewati)`); master(); }
+    const kirim = (btn, inputId, mode) => busy(btn, async () => {
+      const er = pane.querySelector('#mie'); er.hidden = true; const f = pane.querySelector(inputId).files[0]; if (!f) { er.hidden = false; er.textContent = 'Pilih berkas Excel (.xlsx) dulu'; return; }
+      try { const fd = new FormData(); fd.append('mode', mode); fd.append('file', f); const r = await fetch('/api/master/import', { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Impor gagal');
+        toast(mode === 'tambah' ? `${j.ditambah} alumni ditambahkan (${j.dilewati} baris dilewati), total ${j.total}` : `${j.total} alumni diimpor (${j.dilewati} baris dilewati)`); master(); }
       catch (x) { er.hidden = false; er.textContent = x.message; }
     });
+    pane.querySelector('#mgo').onclick = (e) => kirim(e.currentTarget, '#mf', 'ganti');
+    pane.querySelector('#mgo2').onclick = (e) => kirim(e.currentTarget, '#mf2', 'tambah');
   }
 
   async function verifikator() {
