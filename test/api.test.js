@@ -104,16 +104,14 @@ test('profil: draf boleh tidak lengkap; simpan penuh menolak isian wajib kosong'
   const me = (await al.get('/profile')).body; assert.ok(me.progress.pct < 100); assert.ok(me.progress.missing.includes('Pas foto') && me.progress.missing.includes('Foto seremoni (full body)') && me.progress.missing.includes('Angkatan') === false);
 });
 
-test('profil: domisili berupa daftar dengan periode, satu "saat ini"', async () => {
+test('profil: hanya satu domisili terkini tersimpan (data lama dengan riwayat dipangkas)', async () => {
   const al = await login('bimasakti', 'sandi-awal-1'); const put = (dl) => al.put('/profile', { draft: true, address: { domisili_list: dl } });
-  const lama = { prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2015-08', selesai: '2020-01' }, kini = { prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2020-02', saat_ini: true };
+  const lama = { prov: { kode: '18' }, kab: { kode: '18.71' }, mulai: '2015-08' }, kini = { prov: { kode: '18' }, kab: { kode: '18.71' }, kec: { kode: '18.71.01' }, saat_ini: true };
   assert.equal((await put([lama, kini])).status, 200);
-  const g = (await al.get('/profile')).body; assert.equal(g.profile.address.domisili_list.length, 2); assert.equal(g.profile.address.domisili_list[0].mulai, '2015-08'); assert.equal(g.profile.address.domisili_list[1].selesai, '');
-  assert.equal((await put([{ ...kini }, { ...lama, saat_ini: true }])).status, 400, 'hanya satu saat ini');
-  assert.equal((await put([{ ...lama, selesai: '2010-01' }])).status, 400, 'selesai sebelum mulai');
-  assert.equal((await put([{ ...lama, mulai: '2015-08-01' }])).status, 400, 'format bulan-tahun');
-  assert.equal((await put([lama])).status, 200); assert.ok((await al.get('/profile')).body.progress.missing.some((x) => /saat ini/.test(x)), 'wajib ada domisili saat ini');
-  assert.equal((await put([kini])).status, 200);
+  const g = (await al.get('/profile')).body.profile.address.domisili_list; assert.equal(g.length, 1); assert.equal(g[0].saat_ini, true); assert.equal(g[0].kec.kode, '18.71.01'); assert.equal(g[0].mulai, undefined, 'tanpa durasi');
+  assert.equal((await put([{ ...lama, kab: { kode: '99.99' } }])).status, 400, 'wilayah tidak valid');
+  assert.equal((await put([lama])).status, 200); assert.equal((await al.get('/profile')).body.profile.address.domisili_list.length, 1);
+  assert.equal((await put([])).status, 200);
 });
 
 test('profil: validasi format (WhatsApp, tanggal lahir, wilayah, Instagram)', async () => {

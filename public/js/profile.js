@@ -110,7 +110,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5); bila ditambahkan, detail dan tahun wajib diisi.</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
   ${sec('Kontribusi Sosial', `<label class="f">Apakah pernah melakukan kontribusi sosial? <span class="req">*</span></label>${radios('kontribusi_ada', YN, P.kontribusi_ada || (P.kontribusi?.length ? 'ya' : ''))}<div id="kon-w" hidden style="margin-top:14px"><div id="kon"></div><button type="button" class="btn ghost sm" id="kon-add" style="margin-top:12px">${icon('plus')} Tambah kontribusi sosial</button></div>`)}
-  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<h4 style="margin:20px 0 4px">Alamat Domisili</h4><p class="small muted" style="margin:0 0 10px">Isi minimal satu dan tandai satu sebagai "saat ini". Tambahkan alamat sebelumnya bila perlu.</p><div id="doms"></div><button type="button" class="btn ghost sm" id="dom-add" style="margin-top:12px">${icon('plus')} Tambah alamat</button>`)}
+  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<div style="height:16px"></div>${addrHtml('dom', 'Alamat domisili terkini', null, { req: true, all: true })}`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak *', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan *', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp *', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
   ${sec('Minat', `<label class="f">Hobi <span class="req">*</span></label><div class="chips" id="hobi">${O.hobi.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.hobi || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
@@ -167,13 +167,10 @@ export default async function (el, { tab } = {}) {
     html: (it) => `<div class="fgrid">${f('Deskripsi singkat *', inp('', it.deskripsi || '', { d: 'deskripsi', max: 150 }), 'full')}${f('Keterangan *', `<textarea class="in" data-f="keterangan" maxlength="500">${esc(it.keterangan || '')}</textarea>`, 'full')}${f('Tahun *', inp('', it.tahun || '', { d: 'tahun', max: 4, mode: 'numeric', ph: 'mis. 2020' }))}</div>`,
     read: (r) => ({ deskripsi: rv(r, 'deskripsi'), keterangan: rv(r, 'keterangan'), tahun: rv(r, 'tahun') }) });
 
-  /* alamat: daftar domisili (minimal satu "saat ini") dan alamat asal (opsional) */
+  /* alamat: satu domisili terkini dan alamat asal/KTP */
   const A = P.address || {}, legacy = A.same_as_ktp ? A.ktp : A.domisili;
-  const DOM = repeater(form.querySelector('#doms'), form.querySelector('#dom-add'), A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : [{ saat_ini: true }]), { max: 5,
-    html: (it) => `<div class="fgrid">${period(it, 'saat_ini', 'Tinggal di sini saat ini')}</div>${addrHtml('dom', 'Alamat domisili', it, { req: true, all: true })}`,
-    read: (r) => ({ mulai: rv(r, 'mulai'), selesai: rv(r, 'selesai'), saat_ini: rc(r, 'saat_ini'), ...getAddr(r.querySelector('[data-addr]')) }),
-    after: (b, list) => { const rows = [...b.querySelectorAll('[data-row]')]; rows.forEach((r, i) => { wirePeriod(r, 'saat_ini'); const a = r.querySelector('[data-addr]'); wireAddr(a); setAddr(a, list[i]);
-      r.querySelector('[data-f=saat_ini]').addEventListener('change', (e) => { if (!e.target.checked) return; rows.forEach((o) => { const c = o.querySelector('[data-f=saat_ini]'); if (o !== r && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } }); }); }); } });
+  const domL = A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : []); const domCur = domL.find((x) => x.saat_ini) || domL[domL.length - 1] || null;
+  const dom = form.querySelector('[data-addr=dom]'); wireAddr(dom); await setAddr(dom, domCur);
   const ktp = form.querySelector('[data-addr=ktp]'); wireAddr(ktp); await setAddr(ktp, val('address.ktp', null));
 
   /* tampilkan/sembunyikan bagian bersyarat */
@@ -190,7 +187,7 @@ export default async function (el, { tab } = {}) {
     });
     b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value); b.interests.minat = [...minat.querySelectorAll('input:checked')].map((x) => x.value);
     b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get(); b.kontribusi = KON.get();
-    b.address = { ktp: getAddr(ktp), domisili_list: DOM.get() };
+    b.address = { ktp: getAddr(ktp), domisili_list: [{ ...getAddr(dom), saat_ini: true }] };
     return b;
   }
   const refresh = async () => { if (!own) return; await refreshMe(); };
