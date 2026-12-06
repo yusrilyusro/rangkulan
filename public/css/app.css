@@ -161,3 +161,5 @@ body.noscroll{overflow:hidden}.pm.full{position:fixed;inset:0;z-index:1000;backg
 .side-by{display:block;margin-top:4px;font-size:10.5px;opacity:.65;letter-spacing:.2px}
 .side-foot{font-family:Poppins,system-ui,sans-serif;font-weight:700}
 .side-by{font-family:Poppins,system-ui,sans-serif;font-weight:400;font-style:italic}
+.dstat{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.dstat .stat{display:block}.dstat .statv{text-align:right}
+@media(max-width:700px){.dstat{grid-template-columns:repeat(2,1fr);gap:10px}.dstat .statv{font-size:24px}}
