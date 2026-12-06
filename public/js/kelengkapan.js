@@ -14,10 +14,14 @@ export default async function (el, { embedded = false } = {}) {
     <div class="card flush"><div class="table-wrap" id="tb"></div></div>`;
   const all = d0.rows; const years = [...new Set(all.map((r) => r.angkatan).filter(Boolean))].sort((a, b) => a - b);
   el.querySelector('#ak').insertAdjacentHTML('beforeend', years.map((y) => `<option value="${y}">${esc(angLabel(y))}</option>`).join(''));
+  /* persentase dari total angkatan; warna lembut: merah (rendah) → biru (tinggi) */
+  const cell = (n, tot) => { if (!tot) return `<td>${n}</td>`; const p = Math.round((n / tot) * 100), t = Math.min(1, n / tot);
+    const bg = t < 0.5 ? `rgba(214,92,92,${(0.06 + 0.16 * (1 - t * 2)).toFixed(2)})` : `rgba(59,130,246,${(0.06 + 0.16 * ((t - 0.5) * 2)).toFixed(2)})`;
+    return `<td style="background:${bg}">${n} <span class="muted small">(${p}%)</span></td>`; };
   const journey = async () => {
     const a = el.querySelector('#ak').value, j = await api('/kelengkapan-journey?' + qs({ angkatan: a })), top = j.tahap[0].n || 0;
-    el.querySelector('#jf').innerHTML = j.tahap.map((t, i) => { const w = top && t.n != null ? Math.min(100, Math.round((t.n / top) * 100)) : 0, prev = i ? j.tahap[i - 1].n : null; return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${i + 1}. ${esc(t.label)}</span><b>${t.n == null ? '<span class="muted">belum diisi</span>' : t.n}${t.n != null && top ? ` <span class="muted small">(${Math.round((t.n / top) * 100)}%${i && prev ? `, ${Math.round((t.n / prev) * 100)}% dari tahap sebelumnya` : ''})</span>` : ''}</b></div><div class="pf-bar"><i style="width:${w}%"></i></div></div>`; }).join('');
-    el.querySelector('#jp').innerHTML = `<table class="t"><thead><tr><th>Angkatan</th><th>Total</th><th>Di database</th><th>Akun</th><th>Login</th><th>Lengkap</th></tr></thead><tbody>${j.per.map((p) => `<tr><td>${esc(angLabel(p.angkatan))}</td><td>${p.total ?? '–'}</td><td>${p.database}</td><td>${p.akun}</td><td>${p.login}</td><td>${p.lengkap}</td></tr>`).join('')}</tbody></table>`;
+    el.querySelector('#jf').innerHTML = j.tahap.map((t, i) => { const w = top && t.n != null ? Math.min(100, Math.round((t.n / top) * 100)) : 0; return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${i + 1}. ${esc(t.label)}</span><b>${t.n == null ? '<span class="muted">belum diisi</span>' : t.n}${t.n != null && top ? ` <span class="muted small">(${Math.round((t.n / top) * 100)}%)</span>` : ''}</b></div><div class="pf-bar"><i style="width:${w}%"></i></div></div>`; }).join('');
+    el.querySelector('#jp').innerHTML = `<table class="t"><thead><tr><th>Angkatan</th><th>Total</th><th>Di database</th><th>Akun</th><th>Login</th><th>Lengkap</th></tr></thead><tbody>${j.per.map((p) => `<tr><td>${esc(angLabel(p.angkatan))}</td><td>${p.total ?? '–'}</td>${['database', 'akun', 'login', 'lengkap'].map((k) => cell(p[k], p.total)).join('')}</tr>`).join('')}</tbody></table>`;
   };
   const jt = el.querySelector('#jt'); if (jt) jt.onclick = async () => {
     const { totals } = await api('/kelengkapan-total');
