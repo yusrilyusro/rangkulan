@@ -164,7 +164,7 @@ async function nextCode(prefix, period = '') {
 
 /* ---------- settings ---------- */
 const DEFAULT_SETTINGS = {
-  org_name: 'Ikasbangsa', org_full: 'Ikatan Alumni SMA Kebangsaan', school_name: 'SMA Kebangsaan', org_city: 'Lampung, Indonesia',
+  org_name: 'Ikasbangsa', org_full: 'Ikatan Keluarga Alumni SMA Kebangsaan', school_name: 'SMA Kebangsaan', org_city: 'Lampung, Indonesia',
   report_footer: 'Ikatan Alumni SMA Kebangsaan (Ikasbangsa)',
   open_registration: '1',        // 1 = alumni boleh mendaftar sendiri (menunggu persetujuan admin)
   alumni_total: '',              // jumlah alumni keseluruhan (diisi admin)

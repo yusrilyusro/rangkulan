@@ -12,7 +12,7 @@ const PAGES = {
 };
 const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id); return !!e && (!e[3] || e[3].includes(state.user.role)) && (!e[4] || !!state.user.verif_angkatan); };
 const brand = () => state.settings.org_name || 'Ikasbangsa';
-const full = () => state.settings.org_full || 'Ikatan Alumni SMA Kebangsaan';
+const full = () => state.settings.org_full || 'Ikatan Keluarga Alumni SMA Kebangsaan';
 
 /* ---------- halaman publik: layar terbelah (panel merek + formulir masuk/daftar) ---------- */
 const RINGS = `<svg class="sp-rings" viewBox="0 0 360 360" aria-hidden="true"><g class="spin"><circle cx="130" cy="130" r="100" stroke="#C4B975"/><circle cx="230" cy="130" r="100" stroke="#8FA8DA"/><circle cx="130" cy="230" r="100" stroke="#FFFFFF" stroke-opacity=".7"/><circle cx="230" cy="230" r="100" stroke="#D71920"/><circle cx="180" cy="180" r="26" fill="#C4B975" stroke="none"/></g></svg>`;
@@ -23,7 +23,7 @@ function split(form, L) {
   return `<div class="split"><aside class="sp-l"><div class="sp-brand">${rkLogo(46)}<b>Rangkulan</b></div>
     <div class="sp-hero"><h1>Satu almamater.<br>Satu <span class="sp-rot">tujuan</span>.</h1><p>Rumah digital alumni SMA Kebangsaan: terus asah, asih, asuh dalam satu keluarga besar</p>
       <div class="sp-stats"><div><b>${esc(L.stats.anggota ?? 0)}</b><span>alumni terdaftar</span></div><div><b>${esc(REF.ANGKATAN.length || 11)}</b><span>angkatan</span></div></div></div>
-    ${RINGS}<div class="sp-foot">${esc(L.org.full || 'Ikatan Alumni SMA Kebangsaan')} · <i>Lampung</i></div></aside>
+    ${RINGS}<div class="sp-foot">${esc(L.org.full || 'Ikatan Keluarga Alumni SMA Kebangsaan')} · <i>Lampung</i></div></aside>
     <main class="sp-r"><div class="sp-form">${form}</div></main></div>`;
 }
 async function publicView(mode = 'landing', msg = '') {
@@ -119,7 +119,7 @@ function layout() {
   const ini = u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   app.innerHTML = `<div class="shell"><aside class="sidebar" id="sb"><div class="brand">${rkLogo(46)}<div><b>RANGKULAN</b><span>${esc(brand())}</span></div></div>
     <nav class="nav" aria-label="Navigasi utama">${state.lock ? `<a href="#/profile" data-nav="profile">${icon('user')}<span>Lengkapi Profil</span></a>` : NAV.map(link).join('')}</nav>
-    <div class="side-foot">${esc(full())}</div></aside><div class="scrim" id="scrim"></div>
+    <div class="side-foot">${esc(full())}<small class="side-by">designed by Ahmad Yusril Yusro</small></div></aside><div class="scrim" id="scrim"></div>
     <div class="main"><header class="topbar"><button class="iconbtn burger" id="burger" aria-label="Menu">${icon('menu')}</button><h1 id="title"></h1>
       <div class="menu-wrap"><button class="iconbtn" id="bl" aria-label="Notifikasi">${icon('bell')}<span class="bdot" id="bc" hidden></span></button><div class="menu" id="bm"><div class="mh">Notifikasi</div><div id="bl-list"></div></div></div>
       <div class="menu-wrap"><button class="userchip" id="uc"><span class="avatar" id="av">${esc(ini)}</span><span class="who"><b>${esc(u.name)}</b><span>${esc(ROLE[u.role])}</span></span></button>
