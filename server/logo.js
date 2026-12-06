@@ -62,6 +62,20 @@ function groups(items) {
 /* {slug: versi} logo unggahan, untuk Dashboard */
 const uploaded = async () => new Map((await q("SELECT name, length(b64) AS l FROM files WHERE name LIKE 'logo-%'")).map((x) => [x.name.slice(5, -5), x.l]));
 
+/* pengguna duplikat: email sama, nomor anggota sama, atau nama mirip */
+const namaKey = (n) => lc(n).replace(/\b(dr|drs|ir|prof|hj?|s|m|st|se|sh|kom|ked|pd|ak|mm|msi|mt|mh)\b\.?/g, ' ').replace(/[^a-z ]+/g, ' ').split(' ').filter(Boolean).sort().join('');
+async function penggunaDuplikat() {
+  const us = await q("SELECT u.id,u.username,u.name,u.email,u.member_no,u.angkatan,u.role,u.active,u.approval,u.created_at,COALESCE(u.last_login,(SELECT MAX(a.created_at) FROM audit_logs a WHERE a.action='LOGIN' AND a.username=u.username)) last_login,(SELECT LENGTH(p.data) FROM user_profiles p WHERE p.user_id=u.id) plen FROM users u WHERE u.username<>'admin' ORDER BY u.id");
+  const par = us.map((_, i) => i), why = us.map(() => new Set()); const find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
+  const join = (i, j, w) => { par[find(j)] = find(i); why[i].add(w); why[j].add(w); };
+  const keys = us.map((u) => namaKey(u.name)), by = (f) => { const m = new Map(); us.forEach((u, i) => { const v = f(u); if (v) (m.get(v) || m.set(v, []).get(v)).push(i); }); return [...m.values()]; };
+  by((u) => lc(u.email)).forEach((l) => l.slice(1).forEach((j) => join(l[0], j, 'Email sama')));
+  by((u) => lc(u.member_no)).forEach((l) => l.slice(1).forEach((j) => join(l[0], j, 'Nomor anggota sama')));
+  for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const a = keys[i], b = keys[j]; if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 3) continue; if (a === b || 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.88) join(i, j, 'Nama mirip'); }
+  const g = new Map(); us.forEach((u, i) => { const k = find(i); (g.get(k) || g.set(k, []).get(k)).push(i); });
+  return [...g.values()].filter((l) => l.length > 1).map((l) => ({ alasan: [...new Set(l.flatMap((i) => [...why[i]]))], akun: l.map((i) => { const u = us[i]; return { id: u.id, username: u.username, name: u.name, email: u.email, member_no: u.member_no, angkatan: u.angkatan, role: u.role, active: u.active, approval: u.approval, created_at: u.created_at, last_login: u.last_login, profil_terisi: Number(u.plen || 0) > 40 }; }) }));
+}
+
 module.exports = function logoRouter({ ADMIN }) {
   const r = express.Router();
 
@@ -139,6 +153,7 @@ module.exports = function logoRouter({ ADMIN }) {
   });
 
   r.get('/merge-admin', ADMIN, async (req, res) => {
+    if (req.query.jenis === 'pengguna') return res.json({ rows: [], saran: [], pengguna: await penggunaDuplikat() });
     const jenis = jenisOf(req.query.jenis, Object.keys(JENIS)); const rows = await tally(jenis);
     res.json({ rows, saran: groups(rows) });
   });

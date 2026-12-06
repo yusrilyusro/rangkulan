@@ -433,3 +433,9 @@ test('hapus nama kampus/jurusan/instansi/bagian', async () => {
   assert.equal((await a.post('/merge-hapus', { jenis: 'bagian', nama: 'A' })).status, 400);
   assert.equal((await client().post('/merge-hapus', { jenis: 'kampus', nama: 'X' })).status, 401);
 });
+
+test('pengguna duplikat dan terakhir login', async () => {
+  const a = await ensureAdmin();
+  const r = await a.get('/merge-admin?jenis=pengguna'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.body.pengguna));
+  const u = await a.get('/users'); assert.equal(u.status, 200); assert.ok('last_login' in (u.body.rows?.[0] || { last_login: null }));
+});
