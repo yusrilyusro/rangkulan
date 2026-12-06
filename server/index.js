@@ -58,7 +58,7 @@ const throttle = (key, max, ms) => { const f = fails.get(key); return !!(f && f.
 const strike = (key, ms) => { const f = fails.get(key); fails.set(key, { n: (f && Date.now() - f.t < ms ? f.n : 0) + 1, t: f && Date.now() - f.t < ms ? f.t : Date.now() }); };
 
 api.use(require('./google')({ secret: SECRET, startSession }));
-api.get('/ref', (req, res) => { res.set('Cache-Control', 'public, max-age=3600'); res.json(REF); });
+api.get('/ref', (req, res) => { res.set('Cache-Control', 'public, max-age=60'); res.json(REF); });
 api.get('/auth/config', async (req, res) => res.json({ google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), registration: (await getSettings()).open_registration === '1' }));
 
 api.post('/auth/login', async (req, res) => {

@@ -447,3 +447,13 @@ test('journey kelengkapan: total per angkatan', async () => {
   assert.equal((await a.get('/kelengkapan-journey?angkatan=1')).body.tahap[0].n, 120);
   assert.equal((await client().get('/kelengkapan-journey')).status, 401);
 });
+
+test('admin mengganti nama angkatan', async () => {
+  const a = await ensureAdmin(); const asli = (await a.get('/angkatan-admin')).body.rows[0].bawaan;
+  assert.equal((await a.put('/angkatan-nama', { names: { 1: 'Angkatan Satu' } })).status, 200);
+  assert.equal((await a.get('/ref')).body.ANGKATAN[0], 'Angkatan Satu');
+  assert.equal((await a.put('/angkatan-nama', { names: { 1: 'X', 2: 'x' } })).status, 400);
+  assert.equal((await a.put('/angkatan-nama', { names: { 1: '' } })).status, 200);
+  assert.equal((await a.get('/ref')).body.ANGKATAN[0], asli);
+  assert.equal((await client().put('/angkatan-nama', { names: {} })).status, 401);
+});

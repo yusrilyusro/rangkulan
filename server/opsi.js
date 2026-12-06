@@ -5,6 +5,8 @@ const express = require('express');
 const { q, q1, run, audit, nowStr } = require('./db');
 const { HttpError } = require('./util');
 const { OPT } = require('./profile');
+const REF = require('./ref');
+const BASE_ANG = REF.ANGKATAN.slice();
 
 const FIELD = {
   agama: ['Agama', 100], status_kawin: ['Status perkawinan', 100], jurusan_sma: ['Jurusan SMA', 100],
@@ -18,6 +20,8 @@ const ADDED = {}; let last = 0;
 /* gabungkan tambahan ke OPT di tempat (referensi array tetap sama); dipanggil tiap permintaan API, maksimal sekali per 5 detik */
 async function sync(force) {
   if (!force && Date.now() - last < 5000) return; last = Date.now();
+  let nm = {}; try { nm = JSON.parse((await q1('SELECT value FROM settings WHERE key=?', 'angkatan_nama'))?.value || '{}') || {}; } catch (_) { nm = {}; }
+  BASE_ANG.forEach((b, i) => { REF.ANGKATAN[i] = typeof nm[i + 1] === 'string' && nm[i + 1] ? nm[i + 1] : b; }); // nama angkatan buatan admin (array sama dengan OPT.angkatan)
   const rows = await q('SELECT kunci, nilai FROM opsi_tambahan ORDER BY id');
   for (const k of Object.keys(FIELD)) { OPT[k].length = 0; OPT[k].push(...BASE[k]); ADDED[k] = []; }
   for (const r of rows) if (FIELD[r.kunci] && !OPT[r.kunci].some((x) => x.toLowerCase() === r.nilai.toLowerCase())) { OPT[r.kunci].push(r.nilai); ADDED[r.kunci].push(r.nilai); }
@@ -26,6 +30,14 @@ const key = (v) => { if (!FIELD[v]) throw new HttpError(400, 'Isian tidak dikena
 
 module.exports = function opsiRouter({ ADMIN }) {
   const r = express.Router();
+  r.get('/angkatan-admin', ADMIN, async (req, res) => { await sync(true); res.json({ rows: BASE_ANG.map((b, i) => ({ no: i + 1, bawaan: b, nama: REF.ANGKATAN[i] })) }); });
+  r.put('/angkatan-nama', ADMIN, async (req, res) => {
+    const src = req.body.names && typeof req.body.names === 'object' ? req.body.names : null; if (!src) throw new HttpError(400, 'Data tidak valid');
+    const out = {}, seen = new Set();
+    BASE_ANG.forEach((b, i) => { const v = String(src[i + 1] ?? '').replace(/\s+/g, ' ').trim(); const nm = v || b; if (nm.length > 80) throw new HttpError(400, `Nama angkatan ${i + 1} maksimal 80 karakter`); if (seen.has(nm.toLowerCase())) throw new HttpError(400, `Nama angkatan "${nm}" dipakai dua kali`); seen.add(nm.toLowerCase()); if (nm !== b) out[i + 1] = nm; });
+    await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'angkatan_nama', JSON.stringify(out)); await sync(true);
+    await audit(req.user, 'UBAH', 'pengaturan', 'angkatan_nama', out, req.ip); res.json({ ok: true, names: REF.ANGKATAN });
+  });
   r.get('/opsi-admin', ADMIN, async (req, res) => {
     await sync(true);
     res.json({ fields: Object.entries(FIELD).map(([k, [label, max]]) => ({ kunci: k, label, max, bawaan: BASE[k], tambahan: ADDED[k] || [] })) });

@@ -3,7 +3,7 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['angkatan', 'Nama Angkatan'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
 const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
@@ -12,7 +12,7 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, isian, logo, merge, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, angkatan, isian, logo, merge, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
@@ -147,6 +147,14 @@ export default async function (el, { tab } = {}) {
   }
   function rumpun() { return kelompok({ ep: '/rumpun', adm: '/rumpun-admin', mv: '/rumpun-jurusan', t: 'Rumpun Jurusan', k: 'Rumpun', u: 'Jurusan', ic: IC, d: 'Pengelompokan jurusan kuliah pada treemap Dashboard. Buat rumpun baru, lalu pindahkan jurusan ke rumpun yang diinginkan.' }); }
   function sektor() { return kelompok({ ep: '/sektor', adm: '/sektor-admin', mv: '/sektor-instansi', t: 'Sektor Industri', k: 'Sektor', u: 'Instansi', ic: ICS, d: 'Pengelompokan instansi tempat alumni bekerja pada treemap Sektor Industri di Dashboard. Pengelompokan awal otomatis dari nama instansi; buat sektor baru atau pindahkan instansi sesuai kebutuhan.' }); }
+
+  /* ---- Nama Angkatan: admin mengganti nama tiap angkatan (nomor tetap, data anggota tidak berubah) ---- */
+  async function angkatan() {
+    const d = await api('/angkatan-admin');
+    pane.innerHTML = `<div class="card" style="max-width:720px"><h3 style="margin:0">Nama Angkatan</h3><p class="small muted" style="margin:4px 0 12px">Ganti nama tampilan tiap angkatan. Nomor angkatan dan data anggota tidak berubah; nama baru langsung tampil di seluruh aplikasi. Kosongkan kolom untuk kembali ke nama bawaan.</p><div class="alert err" id="ae2" hidden></div><div style="display:grid;gap:8px">${d.rows.map((r) => `<div style="display:flex;gap:10px;align-items:center"><b style="width:28px;text-align:right">${r.no}</b><input class="in" data-n="${r.no}" maxlength="80" value="${esc(r.nama)}" placeholder="${esc(r.bawaan)}" style="flex:1"></div>`).join('')}</div><div style="margin-top:16px"><button class="btn" id="asv">Simpan</button></div></div>`;
+    pane.querySelector('#asv').onclick = (e) => busy(e.currentTarget, async () => { const names = {}; pane.querySelectorAll('[data-n]').forEach((x) => { names[x.dataset.n] = x.value; }); const er = pane.querySelector('#ae2'); er.hidden = true;
+      try { const r = await api('/angkatan-nama', { method: 'PUT', body: { names } }); REF.ANGKATAN.splice(0, REF.ANGKATAN.length, ...r.names); toast('Nama angkatan disimpan'); angkatan(); } catch (x) { er.hidden = false; er.textContent = x.message; } });
+  }
 
   /* ---- Isian Field: tambah pilihan pada isian profil (bawaan tidak dapat dihapus) ---- */
   async function isian() {
