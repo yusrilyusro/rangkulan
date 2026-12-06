@@ -228,6 +228,7 @@ api.use(require('./logo')({ ADMIN }));
 api.use(require('./journey')({ ADMIN, STAFF: roles('admin', 'pengurus') }));
 api.use(require('./struktur')({ ADMIN }));
 api.use(require('./beranda')({ ADMIN }));
+api.use(require('./agenda')({ ADMIN }));
 
 /* ---------- berkas unggahan (foto profil): wajib login ---------- */
 app.get('/uploads/:file', auth, async (req, res) => {
