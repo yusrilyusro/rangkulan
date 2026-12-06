@@ -575,3 +575,15 @@ test('Shadow: ulang tahun tetap muncul di kalender (tanpa foto), angkatan tampil
   assert.equal((await a.put('/users/' + x.u.id, { mode: 'shadow' })).status, 200);
   const r = (await y.c.get('/ulang-tahun')).body.rows.find((z) => z.id === x.u.id); assert.ok(r, 'tetap di kalender'); assert.equal(r.photo, null); assert.equal(r.angkatan, 6); assert.equal(r.pekerjaan, '');
 });
+
+test('rapikan nama: pratinjau lalu terapkan', async () => {
+  const a = await ensureAdmin();
+  const { run, q1 } = require('../server/db');
+  await run("INSERT INTO master_alumni(email,name,created_at) VALUES(?,?,?)", 'rapi1@example.com', 'BUDI SANTOSO, S.H.', '2026-01-01');
+  const p = await a.post('/master/rapikan-nama', { apply: false });
+  assert.equal(p.status, 200); assert.ok(p.body.daftar.some((c) => c.lama === 'BUDI SANTOSO, S.H.' && c.baru === 'Budi Santoso, S.H.'));
+  assert.equal((await q1("SELECT name FROM master_alumni WHERE email='rapi1@example.com'")).name, 'BUDI SANTOSO, S.H.', 'pratinjau tidak mengubah');
+  assert.equal((await a.post('/master/rapikan-nama', { apply: true })).body.diterapkan, true);
+  assert.equal((await q1("SELECT name FROM master_alumni WHERE email='rapi1@example.com'")).name, 'Budi Santoso, S.H.');
+  assert.equal((await client().post('/master/rapikan-nama', {})).status, 401);
+});
