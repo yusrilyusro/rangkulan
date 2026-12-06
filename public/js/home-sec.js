@@ -154,17 +154,21 @@ export function ringkasan(box) {
   mkSection(box, '', async function load(a) {
     const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
     const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
-    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic, all = items) => { const mx = Math.max(1, ...all.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
+    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic, all = items, bag = '') => { const mx = Math.max(1, ...all.map((i) => i.n)); return items.map((i) => `<div class="rl${bag ? ' rx' : ''}"${bag ? ` data-bag="${bag}" data-v="${esc(i.label)}" role="button" tabindex="0"` : ''}><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
     box.innerHTML = `<div style="margin-bottom:12px"><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div>
       <section class="card" style="margin-bottom:16px"><h3>Jenis Kelamin</h3><div class="gb-l"><span>Laki-Laki · <b>${L}</b></span><span><b>${P}</b> · Perempuan</span></div><div class="gb"><div class="gb-a" style="width:${(L / T) * 100}%">${L ? pl + '%' : ''}</div><div class="gb-b" style="width:${(P / T) * 100}%">${P ? 100 - pl + '%' : ''}</div></div></section>
-      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Golongan Darah</h3>${list(S('darah'), (l) => '<path d="M12 2.5s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>' + (/^(A|B|AB|O)$/.test(l) ? `<text x="12" y="17" text-anchor="middle" font-size="${l.length > 1 ? 7 : 8.5}" font-weight="700" font-family="sans-serif" fill="currentColor" stroke="none">${l}</text>` : ''))}</section></div>
+      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>', S('agama'), 'agama')}</section><section class="card"><h3>Golongan Darah</h3>${list(S('darah'), (l) => '<path d="M12 2.5s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>' + (/^(A|B|AB|O)$/.test(l) ? `<text x="12" y="17" text-anchor="middle" font-size="${l.length > 1 ? 7 : 8.5}" font-weight="700" font-family="sans-serif" fill="currentColor" stroke="none">${l}</text>` : ''), S('darah'), 'darah')}</section></div>
       <div class="grid g2" style="margin-top:16px"><section class="card"><h3>Hobi</h3><div data-pb="hobi"></div></section><section class="card"><h3>Minat</h3><div data-pb="minat"></div></section></div>`;
     /* hobi dan minat: 5 baris per halaman */
     const draw = (k) => {
       const items = S(k), pages = Math.max(1, Math.ceil(items.length / 5)); PG[k] = Math.min(PG[k], pages - 1); const el = box.querySelector(`[data-pb="${k}"]`);
-      el.innerHTML = list(items.slice(PG[k] * 5, PG[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${PG[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${PG[k] + 1}/${pages}</span><button data-d="1" ${PG[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
+      el.innerHTML = list(items.slice(PG[k] * 5, PG[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items, k) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${PG[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${PG[k] + 1}/${pages}</span><button data-d="1" ${PG[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
       el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { PG[k] += +b.dataset.d; draw(k); } };
     };
     draw('hobi'); draw('minat');
+    const NM = { agama: 'Agama', darah: 'Golongan Darah', hobi: 'Hobi', minat: 'Minat' };
+    const open = (r) => listModal(`${NM[r.dataset.bag]}: ${r.dataset.v}`, '/ringkasan-detail?' + qs({ bagian: r.dataset.bag, nilai: r.dataset.v, angkatan: a }), (x) => esc(x.kota || 'Alumni'));
+    box.onclick = (e) => { const r = e.target.closest('.rx'); if (r) open(r); };
+    box.onkeydown = (e) => { const r = e.target.closest('.rx'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(r); } };
   })('');
 }

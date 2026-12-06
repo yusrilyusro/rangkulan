@@ -259,6 +259,18 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     else { if (!sc.names.includes(tujuan)) throw new HttpError(400, 'Sektor tidak dikenal'); await run('INSERT INTO sektor_peta(instansi,sektor) VALUES(?,?) ON CONFLICT(instansi) DO UPDATE SET sektor=excluded.sektor', jkey(n), tujuan); }
     await audit(req.user, 'UBAH', 'sektor', n, { sektor: tujuan || '(otomatis)' }, req.ip); res.json({ ok: true });
   });
+  /* daftar nama untuk popup Ringkasan (agama, golongan darah, hobi, minat); anggota shadow tidak disebut namanya bagi non-admin */
+  r.get('/ringkasan-detail', async (req, res) => {
+    const pick = { agama: (d) => [d.identity.agama], darah: (d) => [d.identity.golongan_darah], hobi: (d) => d.interests.hobi, minat: (d) => d.interests.minat }[req.query.bagian];
+    if (!pick) throw new HttpError(400, 'Bagian tidak dikenal'); const nilai = norm(req.query.nilai).toLowerCase(); if (!nilai) throw new HttpError(400, 'Nilai wajib diisi');
+    const out = [];
+    for (const x of angRows(await cq(SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+      if (req.user.role !== 'admin' && modeOf(x.mode_override, x.data) === 'shadow') continue;
+      const vals = (x.data && x.data !== '{}' ? (pick(normData(x.data)) || []) : []).map(norm).filter(Boolean);
+      if ((vals.length ? vals : [BELUM]).some((v) => v.toLowerCase() === nilai)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, kota: domisili(normData(x.data)), y: '' });
+    }
+    res.json({ nilai: req.query.nilai, rows: out });
+  });
   r.get('/alumni-ringkasan', async (req, res) => {
     let rows = await cq(SELECT + ' ORDER BY u.member_no');
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);

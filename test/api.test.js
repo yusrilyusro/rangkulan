@@ -376,6 +376,9 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
   assert.equal((await v.get('/jurusan-detail?nama=' + encodeURIComponent('Agen'))).status, 403);
   const jd = await a.get('/jurusan-detail?nama=' + encodeURIComponent('Intelijen Negara')); assert.equal(jd.status, 200); assert.equal(jd.body.rows[0].key, 'IKB-0101', 'admin melihat nama alumni jurusan');
   const rd = (await v.get('/rumpun-detail?nama=' + encodeURIComponent('Hukum dan Pemerintahan'))).body.rows; assert.ok(rd.some((r) => r.jurusan === 'Intelijen Negara' && r.rahasia), 'jurusan intelijen ditandai rahasia');
+  assert.equal((await v.get('/ringkasan-detail?bagian=ngawur&nilai=O')).status, 400);
+  assert.ok((await a.get('/ringkasan-detail?bagian=darah&nilai=O')).body.rows.some((r) => r.key === 'IKB-0101'), 'admin melihat nama pada popup golongan darah');
+  assert.ok(!(await v.get('/ringkasan-detail?bagian=darah&nilai=O')).body.rows.some((r) => r.key === 'IKB-0101'), 'anggota shadow tidak disebut namanya bagi non-admin');
   const rg = (await v.get('/alumni-ringkasan')).body; assert.ok(rg.sections.find((x) => x.key === 'darah').items.some((i) => i.label === 'O' && i.n >= 1), 'anggota shadow ikut dihitung di statistik (golongan darah)');
   assert.equal((await v.get('/kampus-detail?nama=' + encodeURIComponent('Sekolah Tinggi Intelijen Negara (STIN)'))).status, 403, 'daftar nama tetap terkunci');
   const ad = (await a.get('/alumni/IKB-0101')).body; assert.equal(ad.profil_terisi, true); assert.equal(ad.pekerjaan.length, 1, 'admin melihat semuanya');
