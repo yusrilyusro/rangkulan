@@ -513,3 +513,16 @@ test('agenda: impor konfirmasi massal (admin) mencocokkan nama, pratinjau, tanpa
   const r2 = (await a.post(`/agenda/${ag.id}/impor`, { tidak: 'Budi M.Q. Santoso', simpan: true })).body; assert.deepEqual(r2.tidak.konflik, ['Budi M.Q. Santoso']);
   assert.equal((await a.get(`/agenda/${ag.id}`)).body.hadir, 1);
 });
+
+test('agenda: admin mengelola konfirmasi anggota', async () => {
+  const a = await ensureAdmin();
+  const u = (await a.post('/users', { name: 'Kelola Satu', angkatan: 7, email: 'kl1@contoh.id', password: 'sandi-kl-1234' })).body;
+  const ag = (await a.post('/agenda', { judul: 'Kelola', tanggal: '2099-06-01', angkatan: 7, kuota: 1 })).body; const c = await login('kl1@contoh.id', 'sandi-kl-1234');
+  assert.equal((await c.put(`/agenda/${ag.id}/rsvp/${u.id}`, { status: 'hadir' })).status, 403);
+  assert.equal((await a.put(`/agenda/${ag.id}/rsvp/${u.id}`, { status: 'hadir' })).status, 200);
+  assert.equal((await a.get(`/agenda/${ag.id}`)).body.hadir, 1);
+  assert.equal((await a.put(`/agenda/${ag.id}/rsvp/${u.id}`, { status: 'tidak' })).status, 200, 'admin boleh mengubah hadir');
+  assert.equal((await a.put(`/agenda/${ag.id}/rsvp/${u.id}`, { status: 'belum' })).status, 200);
+  const d = (await a.get(`/agenda/${ag.id}`)).body; assert.equal(d.hadir + d.tidak, 0);
+  assert.equal((await a.put(`/agenda/${ag.id}/rsvp/${u.id}`, { status: 'x' })).status, 400);
+});

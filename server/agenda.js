@@ -97,6 +97,17 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     res.json({ rows });
   });
 
+  /* admin: atur konfirmasi anggota mana pun (hadir / tidak / belum = hapus), tanpa batas kuota atau tanggal */
+  r.put('/agenda/:id/rsvp/:uid', ADMIN, async (req, res) => {
+    const status = req.body?.status; if (!['hadir', 'tidak', 'belum'].includes(status)) throw new HttpError(400, 'Status tidak valid');
+    const a = await q1('SELECT id,judul,angkatan FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
+    const u = await q1(`SELECT u.id,u.name FROM users u WHERE u.id=? AND ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''}`, Number(req.params.uid)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan pada agenda ini');
+    if (status === 'belum') await run('DELETE FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id);
+    else if (await q1('SELECT 1 x FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id)) await run('UPDATE agenda_rsvp SET status=?, updated_at=? WHERE agenda_id=? AND user_id=?', status, nowStr(), a.id, u.id);
+    else await run('INSERT INTO agenda_rsvp(agenda_id,user_id,status,updated_at) VALUES(?,?,?,?)', a.id, u.id, status, nowStr());
+    await audit(req.user, 'UBAH', 'agenda_rsvp', a.judul, { anggota: u.name, status }, req.ip); res.json({ ok: true });
+  });
+
   /* impor konfirmasi massal (admin): cocokkan nama ke anggota; simpan=false hanya pratinjau. Tidak menurunkan 'hadir' menjadi 'tidak'. */
   const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const names = (t) => [...new Set(String(t || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean))];
