@@ -611,3 +611,10 @@ test('domisili luar negeri: validasi, peta luar, filter direktori; anggota shado
   assert.equal((await v.get('/alumni?negara=JP')).body.rows.length, 0);
   assert.equal((await v.get('/alumni/IKB-0202')).body.kota, '', 'domisili luar negeri anggota shadow tidak bocor');
 });
+
+test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {
+  const a = await ensureAdmin(); await a.put('/settings', { alumni_total: '500' }); await a.put('/kelengkapan-total', { totals: { 5: 40 } });
+  const all = (await a.get('/dashboard-stat')).body, s5 = (await a.get('/dashboard-stat?angkatan=5')).body, s9 = (await a.get('/dashboard-stat?angkatan=9')).body;
+  assert.equal(all.total, 500); assert.ok(all.terpetakan >= s5.terpetakan && all.angkatan >= 1);
+  assert.equal(s5.total, 40); assert.equal(s5.angkatan, 1); assert.equal(s9.total, null);
+});
