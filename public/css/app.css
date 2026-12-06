@@ -145,5 +145,8 @@ body.noscroll{overflow:hidden}.pm.full{position:fixed;inset:0;z-index:1000;backg
 .bgrid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .bcard{position:relative;aspect-ratio:4/5}.bph{flex:none}
 .bin{flex:1;justify-content:center;padding:6px 12px;min-width:0}.bin b,.bin span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bdoa{position:absolute;right:10px;bottom:calc(25% + 10px);box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.bdoa{position:absolute;right:10px;bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .badm{position:absolute;top:8px;right:8px;display:flex;gap:6px}
+
+.bcard{aspect-ratio:auto}.bin{flex:none;padding:10px 14px 12px}.bin b,.bin span{white-space:normal;overflow:visible;text-overflow:clip}
+.bph{position:relative}
