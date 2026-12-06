@@ -519,6 +519,7 @@ test('buat akun dari master terpilih', async () => {
   assert.equal((await a.get('/master/daftar?status=belum&q=zzzz')).status, 200);
   assert.equal((await a.post('/master/buat-akun', { password: 'sandi-awal-1', ids: [] })).status, 400);
   assert.equal((await a.post('/master/buat-akun', { password: 'sandi-awal-1', ids: [999999] })).body.dibuat, 0);
+  assert.equal((await a.post('/master/buat-akun', { tanpa_sandi: true, ids: [999999] })).status, 200);
   assert.equal((await a.post('/master/buat-akun', { password: 'pendek', ids: [1] })).status, 400);
   assert.equal((await client().get('/master/daftar')).status, 401);
 });

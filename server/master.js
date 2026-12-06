@@ -74,8 +74,9 @@ function router({ ADMIN, audit, ip, createUser, bcrypt }) {
   });
   /* buat akun pengguna dari data master yang belum punya akun: sandi awal sama, wajib diganti saat masuk pertama */
   r.post('/buat-akun', ADMIN, async (req, res) => {
-    const pw = String(req.body.password || ''); if (pw.length < 8) throw new HttpError(400, 'Sandi awal minimal 8 karakter');
-    const hash = bcrypt.hashSync(pw, 10); let dibuat = 0, tertaut = 0;
+    /* tanpa_sandi: akun hanya untuk tampil di direktori; tidak dapat login sandi, alumni masuk lewat Google (email sama) atau tautan atur sandi lewat email */
+    const tanpa = req.body.tanpa_sandi === true; const pw = String(req.body.password || ''); if (!tanpa && pw.length < 8) throw new HttpError(400, 'Sandi awal minimal 8 karakter');
+    const hash = tanpa ? null : bcrypt.hashSync(pw, 10); let dibuat = 0, tertaut = 0;
     await tx(async () => {
       /* seluruh master belum berakun, atau hanya yang dipilih: ids (dicentang) atau filter (hasil pencarian) */
       let sel = 'SELECT * FROM master_alumni WHERE user_id IS NULL', args = [];
@@ -84,12 +85,12 @@ function router({ ADMIN, audit, ip, createUser, bcrypt }) {
       for (const m of await q(sel + ' ORDER BY id', ...args)) {
         const ada = m.email ? await q1('SELECT id FROM users WHERE lower(email)=?', m.email) : null;
         if (ada) { await run('UPDATE master_alumni SET user_id=? WHERE id=?', ada.id, m.id); tertaut++; continue; }
-        const u = await createUser({ name: m.name, angkatan: m.angkatan, email: m.email, hash, must: true });
+        const u = await createUser({ name: m.name, angkatan: m.angkatan, email: m.email, hash, must: !tanpa });
         await run('INSERT INTO user_profiles(user_id,data,updated_at) VALUES(?,?,?)', u.id, m.data || '{}', nowStr());
         await run('UPDATE master_alumni SET user_id=? WHERE id=?', u.id, m.id); dibuat++;
       }
     });
-    await audit(req.user, 'BUAT_AKUN_MASSAL', 'master_alumni', String(dibuat), { tertaut }, ip(req)); res.json({ dibuat, tertaut });
+    await audit(req.user, 'BUAT_AKUN_MASSAL', 'master_alumni', String(dibuat), { tertaut, tanpa_sandi: tanpa || undefined }, ip(req)); res.json({ dibuat, tertaut });
   });
   r.post('/import', ADMIN, up.single('file'), async (req, res) => {
     if (!req.file) throw new HttpError(400, 'Pilih berkas Excel (.xlsx) terlebih dahulu');
