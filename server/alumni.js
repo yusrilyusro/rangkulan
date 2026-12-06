@@ -146,7 +146,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const ang = /^\d{1,2}$/.test(req.query.angkatan || '') ? Number(req.query.angkatan) : 0; const rows = await cq(SELECT + ' ORDER BY u.id');
     const sel = ang ? rows.filter((x) => x.angkatan === ang) : rows; const num = (v) => { const n = Number(String(v ?? '').replace(/\D/g, '')); return v === '' || v == null || !n ? null : n; };
     let total; if (ang) { let t = {}; try { t = JSON.parse((await q1('SELECT value FROM settings WHERE key=?', 'alumni_total_angkatan'))?.value || '{}'); } catch (_) {} total = num(t[ang]); } else total = num((await q1('SELECT value FROM settings WHERE key=?', 'alumni_total'))?.value);
-    res.json({ total, terpetakan: sel.length, angkatan: ang ? 1 : new Set(rows.map((x) => x.angkatan).filter(Boolean)).size });
+    res.json({ total, terpetakan: sel.length + Number((await q1(`SELECT COUNT(*) n FROM berpulang${ang ? ' WHERE angkatan=?' : ''}`, ...(ang ? [ang] : [])))?.n || 0), angkatan: ang ? 1 : new Set(rows.map((x) => x.angkatan).filter(Boolean)).size });
   });
   r.get('/negara', (req, res) => res.json(NEG.map((c) => ({ kode: c.k, nama: c.n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'))));
   r.get('/peta', async (req, res) => {

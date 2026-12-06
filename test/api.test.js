@@ -616,5 +616,7 @@ test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {
   const a = await ensureAdmin(); await a.put('/settings', { alumni_total: '500' }); await a.put('/kelengkapan-total', { totals: { 5: 40 } });
   const all = (await a.get('/dashboard-stat')).body, s5 = (await a.get('/dashboard-stat?angkatan=5')).body, s9 = (await a.get('/dashboard-stat?angkatan=9')).body;
   assert.equal(all.total, 500); assert.ok(all.terpetakan >= s5.terpetakan && all.angkatan >= 1);
+  const bp = await a.post('/berpulang', { user_id: (await a.get('/users?q=Hans')).body.rows[0].id, angkatan: 5, tanggal: '2026-01-01' }); assert.equal(bp.status, 201, JSON.stringify(bp.body));
+  const s5b = (await a.get('/dashboard-stat?angkatan=5')).body; assert.equal(s5b.terpetakan, s5.terpetakan, 'yang berpulang tetap dihitung (aktif keluar, berpulang masuk)');
   assert.equal(s5.total, 40); assert.equal(s5.angkatan, 1); assert.equal(s9.total, null);
 });
