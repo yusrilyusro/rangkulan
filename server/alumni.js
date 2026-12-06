@@ -14,7 +14,7 @@ const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, u.mod
 /* mode shadow (non-admin yang melihat): hanya nama dan domisili; selebihnya dianggap belum diisi */
 function shade(req, rows) {
   if (req.user.role === 'admin') return rows;
-  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
+  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
 }
 const cqs = async (req, sql) => shade(req, await cq(sql));
 /* kartu kampus/instansi: anggota mode shadow tetap dihitung, tetapi hanya untuk nama yang rahasia (STIN/BIN), agar kartunya tampil (tanpa daftar nama) */
@@ -273,7 +273,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const today = todayStr(); const mon = /^(0?[1-9]|1[0-2])$/.test(req.query.bulan || '') ? String(req.query.bulan).padStart(2, '0') : today.slice(5, 7);
     const out = [];
     for (const x of await cqs(req, SELECT + ' ORDER BY u.name')) {
-      const tl = normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue;
+      const tl = x._tl ?? normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue; /* Shadow: tanggal-bulan lahir tetap dipakai untuk kalender (foto tetap kosong) */
       if (tl.slice(5, 7) !== mon) continue;
       out.push({ ...card(x), id: x.id, tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });
     }
