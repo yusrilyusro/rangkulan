@@ -195,7 +195,7 @@ export default async function (el, { tab } = {}) {
     const er = el.querySelector('#pf-err'); er.hidden = true;
     return busy(btn, async () => {
       try { const r = await api('/profile' + Q, { method: 'PUT', body: collect(draft) }); el.querySelector('#pf-bar').style.width = r.progress.pct + '%'; el.querySelector('#pf-pct').textContent = r.progress.pct + '%'; await refresh(); toast(draft ? 'Draf profil disimpan' : 'Profil disimpan'); if (!draft && own && !state.lock) location.hash = '#/home'; }
-      catch (e) { er.hidden = false; er.textContent = e.message; er.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      catch (e) { er.hidden = false; er.textContent = e.message; const nm = /^Nama lengkap/.test(e.message) && form.querySelector('[name=full_name]'); if (nm) { nm.focus(); nm.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else er.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     });
   }
   form.onsubmit = (e) => { e.preventDefault(); save(false, el.querySelector('#pf-save')); };

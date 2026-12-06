@@ -197,8 +197,8 @@ function clean(b) {
   const kontAda = optEnum(b.kontribusi_ada, ['ya', 'tidak'], 'Kontribusi sosial') || (Array.isArray(b.kontribusi) && b.kontribusi.length ? 'ya' : '');
   const orgsAda = optEnum(b.orgs_ada, ['ya', 'tidak'], 'Organisasi lain') || (Array.isArray(b.orgs) && b.orgs.length ? 'ya' : '');
   const full = str(b.full_name, 100); if (full && full.length < 2) throw bad('Nama lengkap terlalu pendek');
-  if (full && /[-.'’]/.test(full)) throw bad("Nama lengkap tidak boleh memuat tanda hubung (-), titik (.), atau apostrof (')");
-  if (full && full.split(' ').some((w) => !/^\p{Lu}/u.test(w))) throw bad('Nama lengkap: setiap kata harus diawali huruf kapital (mis. Muhammad Arif Febrianto)');
+  if (full) { const ch = full.match(/[-.'’]/); if (ch) throw bad(`Nama lengkap memuat karakter "${ch[0]}" yang tidak diperbolehkan. Hapus tanda hubung (-), titik (.), dan apostrof (').`);
+    const w = full.split(' ').find((x) => !/^\p{Lu}/u.test(x)); if (w) throw bad(`Nama lengkap: kata "${w}" harus diawali huruf kapital (mis. Muhammad Arif Febrianto).`); }
   const hobi = Array.isArray(it.hobi) ? [...new Set(it.hobi.map((x) => str(x, 60)))] : []; for (const h of hobi) if (!OPT.hobi.includes(h)) throw bad('Pilihan hobi tidak valid');
   const minat = Array.isArray(it.minat) ? [...new Set(it.minat.map((x) => str(x, 60)))] : []; for (const m of minat) if (!OPT.minat.includes(m)) throw bad('Pilihan minat tidak valid');
   const email = str(so.email, 120); if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
