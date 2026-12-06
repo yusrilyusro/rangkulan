@@ -63,8 +63,7 @@ function address(a, who) {
   if (!a || typeof a !== 'object') return null;
   const w = chain(a, who);
   const pos = str(a.kode_pos, 5); if (pos && !/^\d{5}$/.test(pos)) throw bad(`Kode pos (${who}) harus 5 digit angka`);
-  const alamat = str(a.alamat, 300);
-  return !w.prov && !pos && !alamat ? null : { ...w, kode_pos: pos, alamat };
+  return !w.prov && !pos ? null : { ...w, kode_pos: pos };
 }
 
 /* Domisili berupa daftar riwayat (mulai/selesai bulan-tahun, satu yang "saat ini"). Data lama (satu domisili) dibaca sebagai satu entri saat ini. */
@@ -72,7 +71,7 @@ const domList = (a) => { a = a || {}; if (Array.isArray(a.domisili_list)) return
 const currentDom = (a) => { const l = domList(a); return l.find((x) => x.saat_ini) || l[l.length - 1] || null; };
 function domisili(v) { // hanya satu domisili terkini (yang bertanda saat_ini pada data lama, atau yang terakhir)
   const l = list(v, 5, 'alamat domisili').filter((e) => e && typeof e === 'object'); const e = l.find((x) => x.saat_ini) || l[l.length - 1]; if (!e) return [];
-  const ad = address(e, 'domisili'); return ad ? [{ prov: null, kab: null, kec: null, kel: null, kode_pos: '', alamat: '', ...ad, saat_ini: true }] : [];
+  const ad = address(e, 'domisili'); return ad ? [{ prov: null, kab: null, kec: null, kel: null, kode_pos: '', ...ad, saat_ini: true }] : [];
 }
 
 /* ---------- validator isian ---------- */
@@ -173,9 +172,9 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   need(d.kontribusi_ada, 'Kontribusi sosial: pilih Ya atau Tidak');
   if (d.kontribusi_ada === 'ya') { need(d.kontribusi.length, 'Kontribusi sosial: isi minimal satu'); d.kontribusi.forEach((o, k) => { const x = (l) => `Kontribusi sosial ${k + 1}: ${l}`; need(o.deskripsi, x('Deskripsi singkat')); need(o.keterangan, x('Keterangan')); need(o.tahun, x('Tahun')); }); }
   d.achievements.forEach((a, k) => { const x = (l) => `Pencapaian ${k + 1}: ${l}`; need(a.detail, x('Detail')); need(a.tahun, x('Tahun')); });
-  const kt = d.address?.ktp || {}; need(kt.kode_pos, 'Alamat asal/KTP: Kode pos'); need(kt.prov, 'Alamat asal/KTP: Provinsi'); need(kt.kab, 'Alamat asal/KTP: Kota/Kabupaten'); need(kt.kec, 'Alamat asal/KTP: Kecamatan'); need(kt.kel, 'Alamat asal/KTP: Kelurahan'); need(kt.alamat, 'Alamat asal/KTP: Alamat lengkap');
+  const kt = d.address?.ktp || {}; need(kt.kode_pos, 'Alamat asal/KTP: Kode pos'); need(kt.prov, 'Alamat asal/KTP: Provinsi'); need(kt.kab, 'Alamat asal/KTP: Kota/Kabupaten'); need(kt.kec, 'Alamat asal/KTP: Kecamatan'); need(kt.kel, 'Alamat asal/KTP: Kelurahan');
   const doms = domList(d.address); need(doms.length, 'Domisili: isi minimal satu alamat'); need(doms.some((x) => x.saat_ini), 'Domisili: tandai satu alamat sebagai "saat ini"');
-  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); need(x.kec, y('Kecamatan')); need(x.kel, y('Kelurahan')); need(x.kode_pos, y('Kode pos')); need(x.alamat, y('Alamat lengkap')); });
+  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); need(x.kec, y('Kecamatan')); need(x.kel, y('Kelurahan')); need(x.kode_pos, y('Kode pos')); });
   need(d.emergency.nama, 'Kontak darurat: Nama'); need(d.emergency.hubungan, 'Kontak darurat: Hubungan'); need(d.emergency.whatsapp, 'Kontak darurat: Nomor WhatsApp');
   need(d.social.email, 'Email'); need(d.social.instagram, 'Instagram');
   need(d.interests.hobi, 'Hobi'); if (d.interests.hobi.includes('Lainnya')) need(d.interests.hobi_lain, 'Hobi lainnya'); need(d.interests.minat, 'Minat'); if (d.interests.minat.includes('Lainnya')) need(d.interests.minat_lain, 'Minat lainnya'); need(d.interests.karir_impian, 'Karir impian'); need(d.interests.motivasi, 'Kalimat motivasi');
