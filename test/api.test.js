@@ -513,3 +513,12 @@ test('agenda: impor konfirmasi massal (admin) mencocokkan nama, pratinjau, tanpa
   const r2 = (await a.post(`/agenda/${ag.id}/impor`, { tidak: 'Budi M.Q. Santoso', simpan: true })).body; assert.deepEqual(r2.tidak.konflik, ['Budi M.Q. Santoso']);
   assert.equal((await a.get(`/agenda/${ag.id}`)).body.hadir, 1);
 });
+
+test('buat akun dari master terpilih', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.get('/master/daftar?status=belum&q=zzzz')).status, 200);
+  assert.equal((await a.post('/master/buat-akun', { password: 'sandi-awal-1', ids: [] })).status, 400);
+  assert.equal((await a.post('/master/buat-akun', { password: 'sandi-awal-1', ids: [999999] })).body.dibuat, 0);
+  assert.equal((await a.post('/master/buat-akun', { password: 'pendek', ids: [1] })).status, 400);
+  assert.equal((await client().get('/master/daftar')).status, 401);
+});

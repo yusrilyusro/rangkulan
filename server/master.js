@@ -3,7 +3,7 @@
 const fs = require('fs'); const path = require('path');
 const express = require('express'); const multer = require('multer'); const ExcelJS = { Workbook: function () { return new (require('exceljs').Workbook)(); } };
 const { q, q1, run, tx, nowStr } = require('./db');
-const { HttpError } = require('./util');
+const { HttpError, like } = require('./util');
 const REF = require('./ref'); const { OPT } = require('./profile');
 
 let NAMES;
@@ -54,15 +54,34 @@ function toMaster(r) {
 
 const findMaster = (email) => q1('SELECT * FROM master_alumni WHERE (lower(email)=? OR lower(email2)=?) ORDER BY (user_id IS NULL) DESC, id LIMIT 1', email, email);
 
+/* filter daftar master: pencarian nama/email, angkatan, status akun (belum|sudah) */
+function whereMaster(o) {
+  let w = 'WHERE 1=1'; const a = [];
+  if (o.q) { const l = like(String(o.q).slice(0, 100)); w += " AND (m.name LIKE ? ESCAPE '\\' OR m.email LIKE ? ESCAPE '\\' OR m.email2 LIKE ? ESCAPE '\\')"; a.push(l, l, l); }
+  if (/^\d{1,2}$/.test(String(o.angkatan || ''))) { w += ' AND m.angkatan=?'; a.push(Number(o.angkatan)); }
+  if (o.status === 'belum') w += ' AND m.user_id IS NULL'; else if (o.status === 'sudah') w += ' AND m.user_id IS NOT NULL';
+  return [w, a];
+}
+
 function router({ ADMIN, audit, ip, createUser, bcrypt }) {
   const r = express.Router(); const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
   r.get('/', ADMIN, async (req, res) => { const c = await q1('SELECT COUNT(*) total, COUNT(user_id) terklaim, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, terklaim: c.terklaim, beremail: c.beremail }); });
+  r.get('/daftar', ADMIN, async (req, res) => {
+    const [w, a] = whereMaster(req.query); const limit = 20, p = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const total = Number((await q1(`SELECT COUNT(*) c FROM master_alumni m ${w}`, ...a)).c);
+    const rows = await q(`SELECT m.id, m.name, m.email, m.angkatan, m.user_id FROM master_alumni m ${w} ORDER BY m.angkatan, m.name LIMIT ${limit} OFFSET ${(p - 1) * limit}`, ...a);
+    res.json({ rows, total, page: p, pages: Math.max(1, Math.ceil(total / limit)) });
+  });
   /* buat akun pengguna dari data master yang belum punya akun: sandi awal sama, wajib diganti saat masuk pertama */
   r.post('/buat-akun', ADMIN, async (req, res) => {
     const pw = String(req.body.password || ''); if (pw.length < 8) throw new HttpError(400, 'Sandi awal minimal 8 karakter');
     const hash = bcrypt.hashSync(pw, 10); let dibuat = 0, tertaut = 0;
     await tx(async () => {
-      for (const m of await q('SELECT * FROM master_alumni WHERE user_id IS NULL ORDER BY id')) {
+      /* seluruh master belum berakun, atau hanya yang dipilih: ids (dicentang) atau filter (hasil pencarian) */
+      let sel = 'SELECT * FROM master_alumni WHERE user_id IS NULL', args = [];
+      if (Array.isArray(req.body.ids)) { const ids = [...new Set(req.body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))]; if (!ids.length || ids.length > 1000) throw new HttpError(400, 'Pilih 1 sampai 1000 alumni'); sel += ` AND id IN (${ids.map(() => '?').join(',')})`; args = ids; }
+      else if (req.body.filter && typeof req.body.filter === 'object') { const [w, a] = whereMaster({ ...req.body.filter, status: 'belum' }); sel = `SELECT m.* FROM master_alumni m ${w}`; args = a; }
+      for (const m of await q(sel + ' ORDER BY id', ...args)) {
         const ada = m.email ? await q1('SELECT id FROM users WHERE lower(email)=?', m.email) : null;
         if (ada) { await run('UPDATE master_alumni SET user_id=? WHERE id=?', ada.id, m.id); tertaut++; continue; }
         const u = await createUser({ name: m.name, angkatan: m.angkatan, email: m.email, hash, must: true });
