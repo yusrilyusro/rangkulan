@@ -536,3 +536,11 @@ test('buat akun dari master terpilih', async () => {
   assert.equal((await a.post('/master/buat-akun', { password: 'pendek', ids: [1] })).status, 400);
   assert.equal((await client().get('/master/daftar')).status, 401);
 });
+
+test('agenda: ekspor Excel hanya admin', async () => {
+  const a = await ensureAdmin(); const ag = (await a.post('/agenda', { judul: 'Ekspor', tanggal: '2099-07-01' })).body;
+  const u = (await a.post('/users', { name: 'Eks Satu', angkatan: 8, email: 'eks1@contoh.id', password: 'sandi-ek-1234' })).body; const c = await login('eks1@contoh.id', 'sandi-ek-1234');
+  assert.equal((await c.get(`/agenda/${ag.id}/ekspor`)).status, 403);
+  const r = await fetch(base + `/agenda/${ag.id}/ekspor`, { headers: { Cookie: a.cookie() } });
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /spreadsheetml/); const b = Buffer.from(await r.arrayBuffer()); assert.equal(b.slice(0, 2).toString(), 'PK');
+});
