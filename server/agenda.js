@@ -97,6 +97,32 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     res.json({ rows });
   });
 
+  /* ekspor Excel (admin): semua anggota yang dihitung pada agenda + status konfirmasi */
+  r.get('/agenda/:id/ekspor', ADMIN, async (req, res) => {
+    const a = await q1('SELECT id,judul,tanggal,angkatan FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
+    const rows = await q(`SELECT u.name,u.angkatan,s.status FROM users u LEFT JOIN agenda_rsvp s ON s.user_id=u.id AND s.agenda_id=? WHERE ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''} ORDER BY u.angkatan, u.name`, a.id);
+    const safe = (v) => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? "'" + t : t; };
+    const wb = new (require('exceljs').Workbook)(), ws = wb.addWorksheet('Konfirmasi');
+    ws.columns = [{ header: 'No', key: 'no', width: 6 }, { header: 'Nama', key: 'nama', width: 40 }, { header: 'Angkatan', key: 'ang', width: 28 }, { header: 'Status Konfirmasi', key: 'st', width: 20 }];
+    ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }; ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF132B52' } }; ws.views = [{ state: 'frozen', ySplit: 1 }];
+    const ST = { hadir: 'Hadir', tidak: 'Tidak hadir' };
+    rows.forEach((x, i) => ws.addRow({ no: i + 1, nama: safe(x.name), ang: ANG.ANGKATAN[x.angkatan - 1] || String(x.angkatan), st: ST[x.status] || 'Belum konfirmasi' }));
+    const buf = await wb.xlsx.writeBuffer(); const fn = ('konfirmasi-' + a.judul + '-' + a.tanggal).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) + '.xlsx';
+    await audit(req.user, 'EKSPOR', 'agenda', a.judul, { baris: rows.length }, req.ip);
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${fn}"` }).send(Buffer.from(buf));
+  });
+
+  /* admin: atur konfirmasi anggota mana pun (hadir / tidak / belum = hapus), tanpa batas kuota atau tanggal */
+  r.put('/agenda/:id/rsvp/:uid', ADMIN, async (req, res) => {
+    const status = req.body?.status; if (!['hadir', 'tidak', 'belum'].includes(status)) throw new HttpError(400, 'Status tidak valid');
+    const a = await q1('SELECT id,judul,angkatan FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
+    const u = await q1(`SELECT u.id,u.name FROM users u WHERE u.id=? AND ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''}`, Number(req.params.uid)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan pada agenda ini');
+    if (status === 'belum') await run('DELETE FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id);
+    else if (await q1('SELECT 1 x FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id)) await run('UPDATE agenda_rsvp SET status=?, updated_at=? WHERE agenda_id=? AND user_id=?', status, nowStr(), a.id, u.id);
+    else await run('INSERT INTO agenda_rsvp(agenda_id,user_id,status,updated_at) VALUES(?,?,?,?)', a.id, u.id, status, nowStr());
+    await audit(req.user, 'UBAH', 'agenda_rsvp', a.judul, { anggota: u.name, status }, req.ip); res.json({ ok: true });
+  });
+
   /* impor konfirmasi massal (admin): cocokkan nama ke anggota; simpan=false hanya pratinjau. Tidak menurunkan 'hadir' menjadi 'tidak'. */
   const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const names = (t) => [...new Set(String(t || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean))];

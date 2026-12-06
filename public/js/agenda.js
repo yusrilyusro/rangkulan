@@ -54,7 +54,7 @@ export default async function (el) {
   }
   /* detail agenda: hadir / tidak hadir / belum konfirmasi, per angkatan, berhalaman (data dari database) */
   async function detail(id, after) {
-    const x = await api('/agenda/' + id); let st = 'hadir', ang = '', page = 1;
+    const x = await api('/agenda/' + id), adm = state.user.role === 'admin'; let st = 'hadir', ang = '', page = 1;
     const m = modal(x.judul, '<div id="dt"></div>', { size: 'lg', onClose: after });
     const box = m.el.querySelector('#dt');
     async function draw() {
@@ -62,14 +62,15 @@ export default async function (el) {
       const T = [['hadir', 'Hadir', x.hadir], ['tidak', 'Tidak hadir', x.tidak], ['belum', 'Belum konfirmasi', x.belum]];
       box.innerHTML = `<div class="small muted">${esc(JN[x.jenis] || JN.reuni)} · ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.angkatan ? ` · Khusus ${esc(angLabel(x.angkatan))}` : ''}</div>
         ${x.tautan ? `<div class="small"><a href="${esc(x.tautan)}" target="_blank" rel="noopener noreferrer">${esc(x.tautan)}</a></div>` : ''}${x.deskripsi ? `<p style="white-space:pre-line;margin:8px 0">${esc(x.deskripsi)}</p>` : ''}
-        <div style="margin:12px 0">${bar(x)}</div>${state.user.role === 'admin' ? '<button class="btn ghost sm" id="imp">Impor konfirmasi</button>' : ''}
+        <div style="margin:12px 0">${bar(x)}</div>${adm ? `<button class="btn ghost sm" id="imp">Impor konfirmasi</button> <a class="btn ghost sm" href="/api/agenda/${id}/ekspor" download>${icon('download')} Ekspor Excel</a>` : ''}
         <div class="tabs" id="dtab">${T.map(([k, l, n]) => `<button data-s="${k}" class="${k === st ? 'on' : ''}">${l} (${n})</button>`).join('')}</div>
-        <div class="ag-chips"><button class="btn ${ang ? 'ghost' : ''} sm" data-a="">Semua angkatan</button>${o.per_angkatan.map((p) => `<button class="btn ${String(p.angkatan) === String(ang) ? '' : 'ghost'} sm" data-a="${p.angkatan}">${esc(angLabel(p.angkatan))} (${p.n})</button>`).join('')}</div>
-        ${o.rows.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Nama</th><th>Angkatan</th></tr></thead><tbody>${o.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(angLabel(r.angkatan))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0">Tidak ada data.</p>'}
+        <div style="margin-top:10px;max-width:320px"><select class="in" id="fa" aria-label="Filter angkatan"><option value="">Semua angkatan (${o.per_angkatan.reduce((t, p) => t + p.n, 0)})</option>${o.per_angkatan.map((p) => `<option value="${p.angkatan}" ${String(p.angkatan) === String(ang) ? 'selected' : ''}>${esc(angLabel(p.angkatan))} (${p.n})</option>`).join('')}</select></div>
+        ${o.rows.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Nama</th><th>Angkatan</th>${adm ? '<th>Konfirmasi</th>' : ''}</tr></thead><tbody>${o.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(angLabel(r.angkatan))}</td>${adm ? `<td><select class="in" data-u="${r.id}" style="min-width:130px">${[['hadir', 'Hadir'], ['tidak', 'Tidak hadir'], ['belum', 'Belum']].map(([k, l]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${l}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0">Tidak ada data.</p>'}
         <div class="ag-pg"><button class="btn ghost sm" data-p="-1" ${page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button><span class="small muted">Halaman ${o.page} dari ${o.pages} · ${o.total} orang</span><button class="btn ghost sm" data-p="1" ${page >= o.pages ? 'disabled' : ''}>Berikutnya ›</button></div>`;
       box.querySelector('#imp')?.addEventListener('click', () => impor(x, async () => { Object.assign(x, await api('/agenda/' + id)); draw(); }));
       box.querySelector('#dtab').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { st = b.dataset.s; ang = ''; page = 1; draw(); } };
-      box.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { ang = b.dataset.a; page = 1; draw(); }; });
+      box.querySelector('#fa').onchange = (e) => { ang = e.target.value; page = 1; draw(); };
+      box.querySelectorAll('[data-u]').forEach((sel) => { sel.onchange = async () => { try { await api(`/agenda/${id}/rsvp/${sel.dataset.u}`, { method: 'PUT', body: { status: sel.value } }); toast('Konfirmasi diperbarui'); Object.assign(x, await api('/agenda/' + id)); draw(); } catch (er) { toast(er.message, 'err'); draw(); } }; });
       box.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { page += +b.dataset.p; draw(); }; });
     }
     draw();

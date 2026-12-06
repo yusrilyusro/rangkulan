@@ -14,11 +14,10 @@ const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, u.mod
 /* mode shadow (non-admin yang melihat): hanya nama dan domisili; selebihnya dianggap belum diisi */
 function shade(req, rows) {
   if (req.user.role === 'admin') return rows;
-  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
+  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
 }
 const cqs = async (req, sql) => shade(req, await cq(sql));
-/* kartu kampus/instansi: anggota mode shadow tetap dihitung, tetapi hanya untuk nama yang rahasia (STIN/BIN), agar kartunya tampil (tanpa daftar nama) */
-const shadowRaw = async (req, ang) => (req.user.role === 'admin' ? [] : angRows((await cq(SELECT + ' ORDER BY u.id')).filter((x) => modeOf(x.mode_override, x.data) === 'shadow'), ang));
+/* statistik (kartu, treemap, ringkasan, peta) menghitung semua anggota termasuk shadow; mode shadow hanya menyembunyikan profil di direktori, daftar nama, dan kontak */
 const status = (r) => r.dir_label || (r.pengurus ? 'Pengurus' : 'Alumni');
 const year = (ym) => (ym ? ym.slice(0, 4) : '');
 /* tiap entri: {t: teks, y: rentang tahun}; "sekarang" hanya bila ditandai masih aktif, tanpa tahun selesai ditulis tahun mulai saja */
@@ -54,6 +53,7 @@ function tally(people, pick) {
 const sections = (people) => [
   { key: 'gender', title: 'Jenis Kelamin', items: tally(people, (d) => [d.identity.jenis_kelamin]) },
   { key: 'agama', title: 'Agama', items: tally(people, (d) => [d.identity.agama]) },
+  { key: 'darah', title: 'Golongan Darah', items: tally(people, (d) => [d.identity.golongan_darah]) },
   { key: 'hobi', title: 'Hobi', items: tally(people, (d) => d.interests.hobi) },
   { key: 'minat', title: 'Minat', items: tally(people, (d) => d.interests.minat) },
 ];
@@ -138,7 +138,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   });
   /* peta persebaran (domisili terkini, per kota/kabupaten) + kampus/sekolah dinas pendidikan lanjut; hanya agregat */
   r.get('/peta', async (req, res) => {
-    const all = await cqs(req, SELECT + ' ORDER BY u.id'); const angkatan = [...new Set(all.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
+    const all = await cq(SELECT + ' ORDER BY u.id'); const angkatan = [...new Set(all.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const rows = /^\d{1,2}$/.test(req.query.angkatan || '') ? all.filter((x) => String(x.angkatan) === req.query.angkatan) : all;
     const pts = new Map(), kmp = new Map();
     for (const x of rows) {
@@ -149,14 +149,13 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     res.json({ total: rows.length, titik: [...pts.values()], kampus: [...kmp.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), angkatan, counts: Object.fromEntries(angkatan.map((g) => [g, all.filter((x) => x.angkatan === g).length])) });
   });
   r.get('/kampus-data', async (req, res) => {
-    const rows = angRows(await cqs(req, SELECT + ' ORDER BY u.id'), req.query.angkatan); const jj = JJ[req.query.jenjang];
+    const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const jj = JJ[req.query.jenjang];
     const km = new Map(), rp = new Map(); const cfg = await rumpunCfg();
     for (const x of rows) {
       const ed = (normData(x.data).education || []).filter((e) => !jj || e.jenjang === jj);
       for (const nm of new Set(ed.map((e) => norm(e.universitas)).filter(Boolean))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; km.set(k, e); }
       for (const g of new Set(ed.map((e) => (e.jurusan ? cfg.of(e.jurusan) : '')).filter(Boolean))) rp.set(g, (rp.get(g) || 0) + 1);
     }
-    for (const x of await shadowRaw(req, req.query.angkatan)) for (const nm of new Set((normData(x.data).education || []).filter((e) => !jj || e.jenjang === jj).map((e) => norm(e.universitas)).filter((n) => n && RAHASIA.test(n)))) { const k = nm.toLowerCase(); const e = km.get(k) || { nama: nm, n: 0, rahasia: true }; e.n++; km.set(k, e); }
     const up = await LOGO.uploaded(); const lg = (o) => { const v = up.get(LOGO.slug(o.nama)); return v ? { ...o, logo: v } : o; };
     res.json({ kampus: [...km.values()].sort(byCount).map(lg), rumpun: [...rp].map(([nama, n]) => ({ nama, n, ikon: cfg.ikon[nama] || 'Lainnya' })).sort(byCount) });
   });
@@ -170,10 +169,9 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     res.json({ nama, rows: out });
   });
   r.get('/pekerjaan-data', async (req, res) => {
-    const rows = angRows(await cqs(req, SELECT + ' ORDER BY u.id'), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
+    const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
     const m = new Map();
     for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
-    for (const x of await shadowRaw(req, req.query.angkatan)) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter((n) => n && RAHASIA.test(n)))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: true }; e.n++; m.set(k, e); }
     const sc = await sektorCfg(), sk = new Map();
     for (const x of rows) for (const g of new Set((normData(x.data).jobs || []).filter((j) => norm(j.perusahaan) && (!kat || j.kategori === kat)).map(sc.ofJob))) sk.set(g, (sk.get(g) || 0) + 1);
     const up = await LOGO.uploaded(); const lg = (o) => { const v = up.get(LOGO.slug(o.nama)); return v ? { ...o, logo: v } : o; };
@@ -190,7 +188,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   });
   r.get('/rumpun-detail', async (req, res) => {
     const nama = norm(req.query.nama); const cfg = await rumpunCfg(); const jj = JJ[req.query.jenjang]; const m = new Map();
-    for (const x of angRows(await cqs(req, SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
+    for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
       const seen = new Set();
       for (const e of normData(x.data).education || []) { const j = norm(e.jurusan); if (!j || (jj && e.jenjang !== jj) || cfg.of(j) !== nama || seen.has(jkey(j))) continue; seen.add(jkey(j)); const k = jkey(j); const o = m.get(k) || { jurusan: j, n: 0 }; o.n++; m.set(k, o); }
     }
@@ -221,7 +219,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   });
   r.get('/sektor-detail', async (req, res) => {
     const nama = norm(req.query.nama); const sc = await sektorCfg(); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const m = new Map();
-    for (const x of angRows(await cqs(req, SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
+    for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
       const seen = new Set();
       for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.ofJob(j) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0 }; o.n++; m.set(jkey(p), o); }
     }
@@ -251,7 +249,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     await audit(req.user, 'UBAH', 'sektor', n, { sektor: tujuan || '(otomatis)' }, req.ip); res.json({ ok: true });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
-    let rows = await cqs(req, SELECT + ' ORDER BY u.member_no');
+    let rows = await cq(SELECT + ' ORDER BY u.member_no');
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
     const angkatan = [...new Set((await q("SELECT DISTINCT angkatan FROM users WHERE active=1 AND angkatan IS NOT NULL AND username<>'admin'")).map((x) => x.angkatan))].sort((a, b) => a - b);
     res.json({ total: rows.length, angkatan, sections: sections(rows.map((x) => (x.data && x.data !== '{}' ? normData(x.data) : null))) });
@@ -273,7 +271,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const today = todayStr(); const mon = /^(0?[1-9]|1[0-2])$/.test(req.query.bulan || '') ? String(req.query.bulan).padStart(2, '0') : today.slice(5, 7);
     const out = [];
     for (const x of await cqs(req, SELECT + ' ORDER BY u.name')) {
-      const tl = normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue;
+      const tl = x._tl ?? normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue; /* Shadow: tanggal-bulan lahir tetap dipakai untuk kalender (foto tetap kosong) */
       if (tl.slice(5, 7) !== mon) continue;
       out.push({ ...card(x), id: x.id, tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });
     }
