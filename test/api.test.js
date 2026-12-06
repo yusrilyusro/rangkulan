@@ -565,3 +565,12 @@ test('berpulang: admin menandai anggota, keluar dari Aktif, doa 1 akun 1 hitunga
   assert.equal((await a.put('/berpulang/' + id, { tanggal: '2024-02-03' })).status, 200); assert.equal((await p.del('/berpulang/' + id)).status, 403);
   assert.equal((await a.del('/berpulang/' + id)).status, 200); assert.ok((await p.get('/alumni?q=IKB-0888')).body.rows.some((x) => x.key === 'IKB-0888'), 'aktif kembali');
 });
+
+test('Shadow: ulang tahun tetap muncul di kalender (tanpa foto), angkatan tampil', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 6, email: e, password: 'sandi-sh-12345' })).body; return { u, c: await login(e, 'sandi-sh-12345') }; };
+  const x = await mk('Bayangan Kal', 'bk@contoh.id'), y = await mk('Pelihat Kal', 'pk@contoh.id');
+  const hi = new Date().toISOString().slice(0, 10); await x.c.put('/profile', { draft: true, identity: { tanggal_lahir: '1991' + hi.slice(4) } });
+  assert.equal((await a.put('/users/' + x.u.id, { mode: 'shadow' })).status, 200);
+  const r = (await y.c.get('/ulang-tahun')).body.rows.find((z) => z.id === x.u.id); assert.ok(r, 'tetap di kalender'); assert.equal(r.photo, null); assert.equal(r.angkatan, 6); assert.equal(r.pekerjaan, '');
+});
