@@ -316,6 +316,7 @@ const shadowAuto = (d) => [...(d.education || []).flatMap((e) => [e.universitas,
 const modeOf = (override, data) => (override === 'shadow' || override === 'show' ? override : shadowAuto(normData(data)) ? 'shadow' : 'show');
 module.exports.modeOf = modeOf;
 module.exports.OPT = OPT;
+module.exports.progressRows = progressRows;
 module.exports.currentDom = currentDom;
 module.exports.normData = normData;
 module.exports.completeness = completeness;

@@ -439,3 +439,11 @@ test('pengguna duplikat dan terakhir login', async () => {
   const r = await a.get('/merge-admin?jenis=pengguna'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.body.pengguna));
   const u = await a.get('/users'); assert.equal(u.status, 200); assert.ok('last_login' in (u.body.rows?.[0] || { last_login: null }));
 });
+
+test('journey kelengkapan: total per angkatan', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.put('/kelengkapan-total', { totals: { 1: '120', 2: '95', 3: 'abc' } })).status, 200);
+  const j = (await a.get('/kelengkapan-journey')).body; assert.equal(j.tahap.length, 5); assert.equal(j.per[0].total, 120); assert.equal(j.per[2].total, null); assert.equal(j.sum_total, 215);
+  assert.equal((await a.get('/kelengkapan-journey?angkatan=1')).body.tahap[0].n, 120);
+  assert.equal((await client().get('/kelengkapan-journey')).status, 401);
+});

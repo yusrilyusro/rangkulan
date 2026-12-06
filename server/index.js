@@ -225,6 +225,7 @@ api.use(require('./alumni')({ ADMIN }));
 const opsi = require('./opsi')({ ADMIN });
 api.use(opsi);
 api.use(require('./logo')({ ADMIN }));
+api.use(require('./journey')({ ADMIN, STAFF: roles('admin', 'pengurus') }));
 api.use(require('./struktur')({ ADMIN }));
 api.use(require('./beranda')({ ADMIN }));
 
