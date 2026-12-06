@@ -52,6 +52,7 @@ const ip = (req) => req.ip;
 function startSession(req, res, u) {
   const token = jwt.sign({ id: u.id }, SECRET, { expiresIn: '12h' });
   res.append('Set-Cookie', `rk_token=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${req.secure ? '; Secure' : ''}`);
+  return run('UPDATE users SET last_login=? WHERE id=?', nowStr(), u.id).catch(() => {}); // terakhir login (untuk admin)
 }
 const throttle = (key, max, ms) => { const f = fails.get(key); return !!(f && f.n >= max && Date.now() - f.t < ms); };
 const strike = (key, ms) => { const f = fails.get(key); fails.set(key, { n: (f && Date.now() - f.t < ms ? f.n : 0) + 1, t: f && Date.now() - f.t < ms ? f.t : Date.now() }); };
@@ -72,7 +73,7 @@ api.post('/auth/login', async (req, res) => {
   if (u.approval === 'Menunggu') return res.status(403).json({ error: 'Pendaftaran Anda masih menunggu persetujuan administrator.' });
   if (u.approval === 'Ditolak') return res.status(403).json({ error: 'Pendaftaran Anda tidak disetujui. Hubungi administrator.' });
   if (!u.active) return res.status(403).json({ error: 'Akun Anda dinonaktifkan. Hubungi administrator.' });
-  fails.delete(key); startSession(req, res, u);
+  fails.delete(key); await startSession(req, res, u);
   await audit(u, 'LOGIN', 'user', u.username, null, ip(req));
   res.json({ user: publicUser(u) });
 });
@@ -184,7 +185,7 @@ api.post('/auth/aktivasi', async (req, res) => {
     return q1('SELECT * FROM users WHERE id=?', u.id);
   });
   if (!user || !user.active) throw new HttpError(403, 'Akun tidak aktif. Hubungi administrator.');
-  startSession(req, res, user); await audit(user, t.purpose === 'reset' ? 'RESET_SANDI' : 'AKTIVASI', 'user', user.username, null, ip(req)); res.json({ user: publicUser(user) });
+  await startSession(req, res, user); await audit(user, t.purpose === 'reset' ? 'RESET_SANDI' : 'AKTIVASI', 'user', user.username, null, ip(req)); res.json({ user: publicUser(user) });
 });
 
 /* halaman publik (tanpa login): hanya data agregat/branding */
@@ -224,6 +225,7 @@ api.use(require('./alumni')({ ADMIN }));
 const opsi = require('./opsi')({ ADMIN });
 api.use(opsi);
 api.use(require('./logo')({ ADMIN }));
+api.use(require('./journey')({ ADMIN, STAFF: roles('admin', 'pengurus') }));
 api.use(require('./struktur')({ ADMIN }));
 api.use(require('./beranda')({ ADMIN }));
 
@@ -249,7 +251,7 @@ api.put('/settings', ADMIN, async (req, res) => {
 });
 
 /* ---------- pengguna (admin) ---------- */
-const USER_COLS = "u.id,u.username,u.email,u.name,u.role,u.active,u.approval,u.member_no,u.angkatan,u.dir_label,u.created_at,u.mode_override,(SELECT photo FROM user_profiles WHERE user_id=u.id) photo,(SELECT data FROM user_profiles WHERE user_id=u.id) pdata";
+const USER_COLS = "u.id,u.username,u.email,u.name,u.role,u.active,u.approval,u.member_no,u.angkatan,u.dir_label,u.created_at,u.mode_override,COALESCE(u.last_login,(SELECT MAX(a.created_at) FROM audit_logs a WHERE a.action='LOGIN' AND a.username=u.username)) last_login,(SELECT photo FROM user_profiles WHERE user_id=u.id) photo,(SELECT data FROM user_profiles WHERE user_id=u.id) pdata";
 api.get('/users', ADMIN, async (req, res) => {
   let w = "WHERE u.username<>'admin'"; const a = [];
   if (req.query.q) { const l = like(req.query.q); w += " AND (u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR u.member_no LIKE ? ESCAPE '\\')"; a.push(l, l, l, l); }
@@ -259,7 +261,7 @@ api.get('/users', ADMIN, async (req, res) => {
   const total = (await q1(`SELECT COUNT(*) c FROM users u ${w}`, ...a)).c;
   const rows = await q(`SELECT ${USER_COLS} FROM users u ${w} ORDER BY (u.approval='Menunggu') DESC, u.angkatan, u.name LIMIT ${limit} OFFSET ${(p - 1) * limit}`, ...a);
   const pending = (await q1("SELECT COUNT(*) c FROM users WHERE approval='Menunggu'")).c;
-  for (const r of rows) { r.mode = modeOf(r.mode_override, r.pdata); delete r.pdata; }
+  for (const r of rows) { r.mode = modeOf(r.mode_override, r.pdata); r.profil_terisi = !!(r.pdata && r.pdata.length > 40); delete r.pdata; }
   res.json({ rows, total, page: p, pages: Math.max(1, Math.ceil(total / limit)), limit, pending });
 });
 api.post('/users', ADMIN, async (req, res) => {
