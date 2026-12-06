@@ -445,3 +445,9 @@ test('journey kelengkapan: total per angkatan', async () => {
   assert.equal((await a.get('/kelengkapan-journey?angkatan=1')).body.tahap[0].n, 120);
   assert.equal((await client().get('/kelengkapan-journey')).status, 401);
 });
+
+test('profil: nama lengkap tanpa - . \' dan tiap kata berawal huruf kapital', async () => {
+  const al = await login('bimasakti', 'sandi-awal-1'); const put = (n) => al.put('/profile', { draft: true, full_name: n });
+  for (const n of ['Budi-Santoso', 'Budi S. Santoso', "D'Arc Putri", 'budi santoso', 'Budi santoso']) assert.equal((await put(n)).status, 400, n);
+  assert.equal((await put('Bima Sakti')).status, 200);
+});
