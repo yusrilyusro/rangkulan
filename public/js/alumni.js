@@ -1,3 +1,4 @@
+import { cropCircle } from './profile.js';
 import { state, api, esc, icon, modal, avatar, badge, empty, qs, opts, angLabel, photoUrl, toast, busy, confirmBox, angOpts, compressImage, MAX_UPLOAD } from './core.js';
 
 const waLink = (n) => 'https://wa.me/' + String(n).replace(/\D/g, '');
@@ -50,8 +51,8 @@ export default async function (el, { tab } = {}) {
     const load = async () => {
       const d = await api('/berpulang');
       pane.querySelector('#bp').innerHTML = d.rows.length ? `<div class="bgrid">${d.rows.map((r) => `<div class="bcard" data-id="${r.id}"><div class="bph">${r.photo ? `<img src="${photoUrl(r.photo)}" alt="${esc(r.nama)}" loading="lazy">` : `<span>${esc(r.nama.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
-        <div class="bin"><b>${esc(r.nama)}</b><span>${esc(angLabel(r.angkatan))}</span><small>Berpulang ${esc(tglID(r.tanggal))}</small>
-        <div class="bact"><button type="button" class="bdoa ${r.saya ? 'on' : ''}" data-doa="${r.id}" title="Doakan almarhum" aria-pressed="${r.saya}">🙏 <span>${r.n}</span></button>${adm ? `<span><button type="button" class="btn ghost sm" data-edit="${r.id}">Ubah</button> <button type="button" class="btn ghost sm" data-del="${r.id}" style="color:var(--danger,#b42318)">Hapus</button></span>` : ''}</div></div></div>`).join('')}</div>` : empty('Belum ada data', adm ? 'Tambahkan alumni yang telah berpulang lewat tombol Tambah Alumni.' : 'Belum ada alumni yang tercatat berpulang.');
+        <div class="bin"><b>${esc(r.nama)}</b><span>${esc(angLabel(r.angkatan))} · Berpulang ${esc(tglID(r.tanggal))}</span></div>
+        <button type="button" class="bdoa ${r.saya ? 'on' : ''}" data-doa="${r.id}" title="Doakan almarhum" aria-pressed="${r.saya}">🙏 <span>${r.n}</span></button>${adm ? `<span class="badm"><button type="button" class="btn sm" data-edit="${r.id}">Ubah</button><button type="button" class="btn sm" data-del="${r.id}">Hapus</button></span>` : ''}</div>`).join('')}</div>` : empty('Belum ada data', adm ? 'Tambahkan alumni yang telah berpulang lewat tombol Tambah Alumni.' : 'Belum ada alumni yang tercatat berpulang.');
       pane._rows = d.rows;
     };
     const form = async (r) => {
@@ -70,7 +71,7 @@ export default async function (el, { tab } = {}) {
           if (!r && !pick) throw new Error('Pilih nama alumni dari daftar'); const body = { angkatan: m.el.querySelector('#ba').value, tanggal: m.el.querySelector('#bt').value };
           if (!body.angkatan) throw new Error('Pilih angkatan'); if (!body.tanggal) throw new Error('Isi tanggal berpulang');
           const id = r ? r.id : (await api('/berpulang', { method: 'POST', body: { ...body, user_id: pick.id } })).id; if (r) await api('/berpulang/' + id, { method: 'PUT', body });
-          if (file) { const fd = new FormData(); fd.append('file', await compressImage(file, 1400), 'foto.jpg'); const x = await fetch('/api/berpulang/' + id + '/foto', { method: 'POST', body: fd, credentials: 'same-origin' }); if (!x.ok) throw new Error((await x.json().catch(() => ({}))).error || 'Unggah foto gagal; data tersimpan, coba unggah ulang lewat Ubah'); }
+          if (file) { const fd = new FormData(); const cr = await cropCircle(await compressImage(file, 1600), true); if (!cr) return; fd.append('file', cr, 'foto.jpg'); const x = await fetch('/api/berpulang/' + id + '/foto', { method: 'POST', body: fd, credentials: 'same-origin' }); if (!x.ok) throw new Error((await x.json().catch(() => ({}))).error || 'Unggah foto gagal; data tersimpan, coba unggah ulang lewat Ubah'); }
           m.close(); toast('Data disimpan'); load();
         } catch (ex) { er.hidden = false; er.textContent = ex.message; }
       });

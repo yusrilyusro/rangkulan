@@ -44,13 +44,13 @@ function wireAddr(root) {
 const getAddr = (root) => ({ ...Object.fromEntries(LV.map((lv) => { const v = root.querySelector(`[data-lv=${lv}]`)?.value; return [lv, v ? { kode: v } : null]; })), kode_pos: root.querySelector('[data-f=kode_pos]')?.value.trim() || '' });
 
 /* ----- crop pas foto: geser + zoom, hasil persegi (tampil bulat) ----- */
-function cropCircle(blob) {
+export function cropCircle(blob, square = false) {
   return new Promise((resolve) => {
     const V = 280, img = new Image(), url = URL.createObjectURL(blob); let out = null;
     img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
     img.onload = () => {
       let z = 1, cx = img.width / 2, cy = img.height / 2; const base = V / Math.min(img.width, img.height);
-      const m = modal('Atur foto profil', `<div class="crop"><canvas width="${V}" height="${V}"></canvas><div class="crop-mask"></div></div><input type="range" class="crop-z" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><p class="small muted" style="margin:6px 0 0;text-align:center">Geser foto untuk memosisikan, geser slider untuk zoom.</p>`,
+      const m = modal('Atur foto profil', `<div class="crop"><canvas width="${V}" height="${V}"></canvas><div class="crop-mask${square ? ' sq' : ''}"></div></div><input type="range" class="crop-z" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><p class="small muted" style="margin:6px 0 0;text-align:center">Geser foto untuk memosisikan, geser slider untuk zoom.</p>`,
         { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="crop-ok">Gunakan foto</button>', onClose: () => { URL.revokeObjectURL(url); resolve(out); } });
       const cv = m.el.querySelector('canvas'), box = m.el.querySelector('.crop');
       const clamp = () => { const h = V / (base * z) / 2; cx = Math.min(img.width - h, Math.max(h, cx)); cy = Math.min(img.height - h, Math.max(h, cy)); };
