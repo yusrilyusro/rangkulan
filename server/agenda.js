@@ -4,6 +4,11 @@ const express = require('express');
 const { q, q1, run, tx, audit, nowStr, todayStr } = require('./db');
 const { HttpError } = require('./util');
 const ANG = require('./ref');
+const JENIS = ['reuni', 'rapat', 'olahraga'];
+/* anggota yang dihitung: aktif, disetujui, punya angkatan (akun admin awal tidak dihitung) */
+const MEMB = "u.active=1 AND u.approval='Disetujui' AND u.angkatan IS NOT NULL";
+const CNT = (st) => `(SELECT COUNT(*) FROM agenda_rsvp s JOIN users u ON u.id=s.user_id WHERE s.agenda_id=a.id AND s.status='${st}' AND ${MEMB})`;
+const TOTAL = `(SELECT COUNT(*) FROM users u WHERE ${MEMB} AND (a.angkatan IS NULL OR u.angkatan=a.angkatan))`;
 
 module.exports = function agendaRouter({ ADMIN } = {}) {
   const r = express.Router();
@@ -18,29 +23,30 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     const tautan = txt(b.tautan, 300, 'Tautan', false); if (tautan && !/^https?:\/\/[^\s]+$/i.test(tautan)) throw new HttpError(400, 'Tautan harus diawali http:// atau https://');
     let angkatan = null; if (b.angkatan !== '' && b.angkatan != null) { angkatan = Number(b.angkatan); if (!Number.isInteger(angkatan) || angkatan < 1 || angkatan > (ANG.ANGKATAN?.length || 11)) throw new HttpError(400, 'Angkatan tidak valid'); }
     let kuota = null; if (b.kuota !== '' && b.kuota != null) { kuota = Number(b.kuota); if (!Number.isInteger(kuota) || kuota < 1 || kuota > 100000) throw new HttpError(400, 'Kuota harus bilangan bulat positif'); }
-    return { judul: txt(b.judul, 120, 'Judul', true), tanggal, jam, jam_selesai, tempat: txt(b.tempat, 150, 'Tempat'), tautan, deskripsi: txt(b.deskripsi, 3000, 'Deskripsi'), angkatan, kuota };
+    const jenis = JENIS.includes(b.jenis) ? b.jenis : 'reuni';
+    return { jenis, judul: txt(b.judul, 120, 'Judul', true), tanggal, jam, jam_selesai, tempat: txt(b.tempat, 150, 'Tempat'), tautan, deskripsi: txt(b.deskripsi, 3000, 'Deskripsi'), angkatan, kuota };
   };
-  const shape = (x, u, mgr) => ({ ...x, hadir: Number(x.hadir), tidak: Number(x.tidak), saya: x.saya || null, milikku: isAdmin(u) || x.author_id === u.id, kelola: mgr });
+  const shape = (x, u, mgr) => ({ ...x, hadir: Number(x.hadir), tidak: Number(x.tidak), total: Number(x.total), belum: Math.max(0, Number(x.total) - Number(x.hadir) - Number(x.tidak)), saya: x.saya || null, milikku: isAdmin(u) || x.author_id === u.id, kelola: mgr });
 
   r.get('/agenda', async (req, res) => {
     const u = req.user, mgr = await boleh(u), past = req.query.when === 'lampau', t = todayStr();
     const lim = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const vis = (isAdmin(u) || u.role === 'pengurus' || mgr) ? '' : ' AND (a.angkatan IS NULL OR a.angkatan=?)';
     const args = [u.id, t, ...(vis ? [u.angkatan] : []), lim];
-    const rows = await q(`SELECT a.*, (SELECT COUNT(*) FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.status='hadir') hadir, (SELECT COUNT(*) FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.status='tidak') tidak,
+    const rows = await q(`SELECT a.*, ${CNT('hadir')} hadir, ${CNT('tidak')} tidak, ${TOTAL} total,
       (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya FROM agenda a WHERE a.tanggal ${past ? '<' : '>='} ?${vis} ORDER BY a.tanggal ${past ? 'DESC' : 'ASC'}, a.jam ${past ? 'DESC' : 'ASC'}, a.id LIMIT ?`, ...args);
     res.json({ boleh: mgr, hari_ini: t, rows: rows.map((x) => shape(x, u, mgr)) });
   });
   r.post('/agenda', WRITE, async (req, res) => {
     const d = body(req.body || {});
-    const x = await q1('INSERT INTO agenda(judul,tanggal,jam,jam_selesai,tempat,tautan,deskripsi,angkatan,kuota,author_id,author_name,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, req.user.id, req.user.name, nowStr());
+    const x = await q1('INSERT INTO agenda(jenis,judul,tanggal,jam,jam_selesai,tempat,tautan,deskripsi,angkatan,kuota,author_id,author_name,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', d.jenis, d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, req.user.id, req.user.name, nowStr());
     await audit(req.user, 'BUAT', 'agenda', d.judul, null, req.ip); res.status(201).json({ id: x?.id });
   });
   const own = async (req) => { const x = await q1('SELECT id,judul,author_id FROM agenda WHERE id=?', Number(req.params.id)); if (!x) throw new HttpError(404, 'Agenda tidak ditemukan'); if (!isAdmin(req.user) && x.author_id !== req.user.id) throw new HttpError(403, 'Hanya pembuat atau admin yang dapat mengubahnya'); return x; };
   r.put('/agenda/:id', WRITE, async (req, res) => {
     const x = await own(req), d = body(req.body || {});
     if (d.kuota) { const n = Number((await q1("SELECT COUNT(*) c FROM agenda_rsvp WHERE agenda_id=? AND status='hadir'", x.id)).c); if (d.kuota < n) throw new HttpError(400, `Kuota tidak boleh di bawah jumlah yang sudah hadir (${n})`); }
-    await run('UPDATE agenda SET judul=?,tanggal=?,jam=?,jam_selesai=?,tempat=?,tautan=?,deskripsi=?,angkatan=?,kuota=? WHERE id=?', d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, x.id);
+    await run('UPDATE agenda SET jenis=?,judul=?,tanggal=?,jam=?,jam_selesai=?,tempat=?,tautan=?,deskripsi=?,angkatan=?,kuota=? WHERE id=?', d.jenis, d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, x.id);
     await audit(req.user, 'UBAH', 'agenda', d.judul, null, req.ip); res.json({ ok: true });
   });
   r.delete('/agenda/:id', WRITE, async (req, res) => {
@@ -65,9 +71,29 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     res.json({ saya: status, hadir: Number(c.h), tidak: Number(c.t) });
   });
   r.delete('/agenda/:id/rsvp', async (req, res) => { await run('DELETE FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', Number(req.params.id), req.user.id); res.json({ ok: true }); });
-  r.get('/agenda/:id/peserta', WRITE, async (req, res) => {
-    const x = await own(req);
-    res.json({ rows: await q('SELECT u.name,u.angkatan,u.member_no,s.status FROM agenda_rsvp s JOIN users u ON u.id=s.user_id WHERE s.agenda_id=? ORDER BY s.status, u.name', x.id) });
+  /* detail + daftar orang per status (hadir/tidak/belum), dikelompokkan per angkatan, berhalaman. Semua anggota boleh melihat. */
+  const seeA = async (req) => {
+    const a = await q1(`SELECT a.*, ${CNT('hadir')} hadir, ${CNT('tidak')} tidak, ${TOTAL} total, (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya FROM agenda a WHERE a.id=?`, req.user.id, Number(req.params.id));
+    if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
+    const mgr = await boleh(req.user); if (a.angkatan && a.angkatan !== req.user.angkatan && !mgr && req.user.role !== 'pengurus') throw new HttpError(403, 'Agenda ini khusus angkatan lain');
+    return shape(a, req.user, mgr);
+  };
+  r.get('/agenda/:id', async (req, res) => res.json(await seeA(req)));
+  r.get('/agenda/:id/orang', async (req, res) => {
+    const a = await seeA(req); const st = ['hadir', 'tidak', 'belum'].includes(req.query.status) ? req.query.status : 'hadir';
+    const ang = Number(req.query.angkatan) || null, limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10)), page = Math.max(1, Number(req.query.page) || 1);
+    const from = st === 'belum' ? `users u WHERE ${MEMB} AND NOT EXISTS (SELECT 1 FROM agenda_rsvp s WHERE s.agenda_id=? AND s.user_id=u.id)` : `users u JOIN agenda_rsvp s ON s.user_id=u.id AND s.agenda_id=? AND s.status='${st}' WHERE ${MEMB}`;
+    const scope = (a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : '') + (ang ? ` AND u.angkatan=${ang}` : ''); // angka sudah dinormalkan
+    const per = await q(`SELECT u.angkatan, COUNT(*) n FROM ${from}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''} GROUP BY u.angkatan ORDER BY u.angkatan`, a.id);
+    const total = Number((await q1(`SELECT COUNT(*) c FROM ${from}${scope}`, a.id)).c);
+    const rows = await q(`SELECT u.id,u.name,u.angkatan,u.member_no FROM ${from}${scope} ORDER BY u.angkatan, u.name LIMIT ? OFFSET ?`, a.id, limit, (page - 1) * limit);
+    res.json({ rows, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), per_angkatan: per.map((x) => ({ angkatan: x.angkatan, n: Number(x.n) })) });
+  });
+
+  /* notifikasi (lonceng): agenda mendatang sesuai angkatan yang belum saya konfirmasi */
+  r.get('/agenda-notif', async (req, res) => {
+    const u = req.user, rows = await q('SELECT a.id,a.judul,a.jenis,a.tanggal,a.jam,a.tempat FROM agenda a WHERE a.tanggal>=? AND (a.angkatan IS NULL OR a.angkatan=?) AND NOT EXISTS (SELECT 1 FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) ORDER BY a.tanggal, a.jam, a.id LIMIT 10', todayStr(), u.angkatan || 0, u.id);
+    res.json({ rows });
   });
 
   /* otorisasi pengelola agenda (admin) */

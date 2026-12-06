@@ -1,14 +1,15 @@
+import { JN as AJN, bar } from './agenda.js';
 import { state, api, esc, icon, avatar, angLabel, modal, toast, busy, confirmBox, fmtDate } from './core.js';
 
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const CAKE = '<svg class="cal-i cake" viewBox="0 0 24 24" aria-label="Ulang tahun"><path d="M12 3c.9 1 .9 1.8 0 2.6-.9-.8-.9-1.6 0-2.6z" fill="#F5A623"/><rect x="11.2" y="5.4" width="1.6" height="3" fill="#B06A8A"/><rect x="5" y="9" width="14" height="4" rx="1.5" fill="#EC6FA7"/><path d="M5 13h14v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19z" fill="#FBD0E3"/><path d="M5 15.2c1.5 1.2 2.5 1.2 3.5 0s2-1.2 3.5 0 2.5 1.2 3.5 0 2-1.2 3.5 0" stroke="#EC6FA7" stroke-width="1.2" fill="none"/></svg>';
 const KI = {
-  reuni: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Reuni Akbar"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>',
+  reuni: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Perkumpulan Besar"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>',
   rapat: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Rapat dan diskusi"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4.5V4.5L7 9H4a1 1 0 0 0-1 1z" fill="#2F6FD0"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" stroke="#2F6FD0" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
   olahraga: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Kegiatan olahraga"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#2E9E5B" stroke-width="1.6"/><path d="M12 7.5l3.8 2.8-1.5 4.4h-4.6l-1.5-4.4z" fill="#2E9E5B"/><path d="M12 7.5V2.8M15.8 10.3l4.5-1.4M14.3 14.7l2.8 3.8M9.7 14.7l-2.8 3.8M8.2 10.3L3.7 8.9" stroke="#2E9E5B" stroke-width="1.4"/></svg>',
 };
-const KN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
+const KN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 const pad = (n) => String(n).padStart(2, '0');
 
 const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -26,7 +27,7 @@ export default async function (el) {
 async function agendaRingkas(box) {
   let d; try { d = await api('/agenda?limit=3'); } catch (e) { return; }
   if (!d.rows.length) return;
-  box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('calendar')} Agenda Mendatang</h3><a class="btn ghost" href="#/agenda">Lihat semua</a></div>${d.rows.map((x) => `<a href="#/agenda" style="display:block;padding:8px 0;border-top:1px solid var(--border);color:inherit;text-decoration:none"><b>${esc(x.judul)}</b><div class="small muted">${fmtDate(x.tanggal)}${x.jam ? ' · ' + esc(x.jam) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.saya === 'hadir' ? ' · Anda hadir' : ''}</div></a>`).join('')}</div>`;
+  box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('calendar')} Agenda Mendatang</h3><a class="btn ghost" href="#/agenda">Lihat semua</a></div>${d.rows.map((x) => `<a href="#/agenda" style="display:block;padding:8px 0;border-top:1px solid var(--border);color:inherit;text-decoration:none"><span class="badge b-gray">${esc(AJN[x.jenis] || AJN.reuni)}</span> <b>${esc(x.judul)}</b><div class="small muted">${fmtDate(x.tanggal)}${x.jam ? ' · ' + esc(x.jam) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''} · ${x.saya === 'hadir' ? 'Anda hadir' : x.saya === 'tidak' ? 'Anda tidak hadir' : '<b>Belum Anda konfirmasi</b>'}</div><div style="margin-top:6px">${bar(x)}</div></a>`).join('')}</div>`;
 }
 
 /* ---------- pengumuman ---------- */

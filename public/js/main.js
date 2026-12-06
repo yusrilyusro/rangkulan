@@ -121,6 +121,7 @@ function layout() {
     <nav class="nav" aria-label="Navigasi utama">${state.lock ? `<a href="#/profile" data-nav="profile">${icon('user')}<span>Lengkapi Profil</span></a>` : NAV.map(link).join('')}</nav>
     <div class="side-foot">${esc(full())}</div></aside><div class="scrim" id="scrim"></div>
     <div class="main"><header class="topbar"><button class="iconbtn burger" id="burger" aria-label="Menu">${icon('menu')}</button><h1 id="title"></h1>
+      <div class="menu-wrap"><button class="iconbtn" id="bl" aria-label="Notifikasi">${icon('bell')}<span class="bdot" id="bc" hidden></span></button><div class="menu" id="bm"><div class="mh">Notifikasi</div><div id="bl-list"></div></div></div>
       <div class="menu-wrap"><button class="userchip" id="uc"><span class="avatar" id="av">${esc(ini)}</span><span class="who"><b>${esc(u.name)}</b><span>${esc(ROLE[u.role])}</span></span></button>
         <div class="menu" id="um"><div class="mh">${esc(u.member_no || u.username)}</div><a href="#/profile">${icon('user')} Profil</a>${u.role === 'admin' ? `<a href="#/settings">${icon('sliders')} Pengaturan</a>` : ''}<button class="mi" id="lo">${icon('logout')} Keluar</button></div></div></header>
       <main class="content" id="view" tabindex="-1"></main></div></div>`;
@@ -128,8 +129,17 @@ function layout() {
   document.getElementById('burger').onclick = () => tog(true); sc.onclick = () => tog(false); sb.onclick = (e) => e.target.closest('a') && tog(false);
   const um = document.getElementById('um'); document.getElementById('uc').onclick = (e) => { e.stopPropagation(); um.classList.toggle('open'); };
   document.addEventListener('click', () => um.classList.remove('open')); um.onclick = (e) => e.target.closest('a') && um.classList.remove('open');
+  const bm = document.getElementById('bm'); document.getElementById('bl').onclick = (e) => { e.stopPropagation(); um.classList.remove('open'); bm.classList.toggle('open'); }; bm.onclick = (e) => e.target.closest('a') && bm.classList.remove('open'); document.addEventListener('click', () => bm.classList.remove('open'));
+  refreshNotif();
   document.getElementById('lo').onclick = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); state.user = null; publicView('landing'); };
   if (state.photo) { const av = document.getElementById('av'); av.innerHTML = `<img src="/uploads/${encodeURIComponent(state.photo)}" alt="">`; }
+}
+
+/* lonceng: ajakan konfirmasi kehadiran agenda mendatang */
+export async function refreshNotif() {
+  const c = document.getElementById('bc'), l = document.getElementById('bl-list'); if (!c || !l || state.lock) return;
+  try { const d = await api('/agenda-notif'); c.hidden = !d.rows.length; c.textContent = d.rows.length;
+    l.innerHTML = d.rows.length ? d.rows.map((x) => `<a href="#/agenda"><span style="color:var(--primary)">${icon('calendar')}</span><span><b class="small">Konfirmasi kehadiran: ${esc(x.judul)}</b><br><span class="small muted">${x.tanggal.slice(8, 10)}/${x.tanggal.slice(5, 7)}/${x.tanggal.slice(0, 4)}${x.jam ? ' · ' + esc(x.jam) : ''} · Hadir atau tidak?</span></span></a>`).join('') : '<div class="small muted" style="padding:14px">Tidak ada notifikasi.</div>'; } catch (_) { /* abaikan */ }
 }
 
 let seq = 0;
@@ -137,7 +147,7 @@ async function route() {
   if (!state.user) return;
   const [, rawId = 'home', tab] = (location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []);
   let id = rawId in PAGES ? rawId : 'home'; if (state.lock && id !== 'profile') id = 'profile'; if (!allowed(id)) id = 'home';
-  const view = document.getElementById('view'); const mine = ++seq; const label = [...NAV, ...HIDDEN].find((x) => x[0] === id)[1];
+  const view = document.getElementById('view'); const mine = ++seq; refreshNotif(); const label = [...NAV, ...HIDDEN].find((x) => x[0] === id)[1];
   document.getElementById('title').textContent = label; document.title = `${label} – Rangkulan Ikasbangsa`;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === id));
   view.innerHTML = '<div class="skeleton">Memuat…</div>';

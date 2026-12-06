@@ -5,7 +5,7 @@ import { IC, ICS, svg } from './home-sec.js';
 
 const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['agenda', 'Agenda'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['angkatan', 'Nama Angkatan'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
-const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
+const JN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
 export default async function (el, { tab } = {}) {
   let cur = TABS.some((t) => t[0] === tab) ? tab : 'pengguna';
