@@ -17,7 +17,7 @@ export default async function (el, { embedded = false } = {}) {
   /* persentase dari total angkatan; warna lembut: merah (rendah) → biru (tinggi) */
   const cell = (n, tot) => { if (!tot) return `<td>${n}</td>`; const p = Math.round((n / tot) * 100), t = Math.min(1, n / tot);
     const bg = t < 0.5 ? `rgba(214,92,92,${(0.06 + 0.16 * (1 - t * 2)).toFixed(2)})` : `rgba(59,130,246,${(0.06 + 0.16 * ((t - 0.5) * 2)).toFixed(2)})`;
-    return `<td style="background:${bg}">${n} <span class="muted small">(${p}%)</span></td>`; };
+    return `<td><span style="background:${bg};padding:2px 10px;border-radius:999px;display:inline-block;white-space:nowrap">${n} <span class="muted small">(${p}%)</span></span></td>`; };
   const journey = async () => {
     const a = el.querySelector('#ak').value, j = await api('/kelengkapan-journey?' + qs({ angkatan: a })), top = j.tahap[0].n || 0;
     el.querySelector('#jf').innerHTML = j.tahap.map((t, i) => { const w = top && t.n != null ? Math.min(100, Math.round((t.n / top) * 100)) : 0; return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${i + 1}. ${esc(t.label)}</span><b>${t.n == null ? '<span class="muted">belum diisi</span>' : t.n}${t.n != null && top ? ` <span class="muted small">(${Math.round((t.n / top) * 100)}%)</span>` : ''}</b></div><div class="pf-bar"><i style="width:${w}%"></i></div></div>`; }).join('');

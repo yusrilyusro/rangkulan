@@ -261,7 +261,7 @@ api.get('/users', ADMIN, async (req, res) => {
   const total = (await q1(`SELECT COUNT(*) c FROM users u ${w}`, ...a)).c;
   const rows = await q(`SELECT ${USER_COLS} FROM users u ${w} ORDER BY (u.approval='Menunggu') DESC, u.angkatan, u.name LIMIT ${limit} OFFSET ${(p - 1) * limit}`, ...a);
   const pending = (await q1("SELECT COUNT(*) c FROM users WHERE approval='Menunggu'")).c;
-  for (const r of rows) { r.mode = modeOf(r.mode_override, r.pdata); delete r.pdata; }
+  for (const r of rows) { r.mode = modeOf(r.mode_override, r.pdata); r.profil_terisi = !!(r.pdata && r.pdata.length > 40); delete r.pdata; }
   res.json({ rows, total, page: p, pages: Math.max(1, Math.ceil(total / limit)), limit, pending });
 });
 api.post('/users', ADMIN, async (req, res) => {
