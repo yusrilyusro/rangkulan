@@ -7,8 +7,8 @@ let escH, dunia;
 const VW = [['eropa', 'Eropa'], ['asia', 'Asia'], ['sea', 'Asia Tenggara dan Oseania'], ['amerika', 'Amerika'], ['afrika', 'Afrika']];
 export default async function (box) {
   const geo = await fetch('/data/indonesia.json').then((r) => r.json());
-  let a = '', showPin = true, view = 'id';
-  const arrows = (host) => { const t = host.querySelector('.toolbar .sp'); if (!t) return; t.insertAdjacentHTML('afterend', `<div class="vsw"><button data-v="id" aria-label="Peta Indonesia" title="Indonesia" ${view === 'id' ? 'disabled' : ''}>‹</button><button data-v="ln" aria-label="Peta luar negeri" title="Luar negeri" ${view === 'ln' ? 'disabled' : ''}>›</button></div>`); host.querySelector('.vsw').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== view) { view = b.dataset.v; load(); } }; };
+  let a = '', showPin = true, vmode = 'id';
+  const arrows = (host) => { const t = host.querySelector('.toolbar .sp'); if (!t) return; t.insertAdjacentHTML('afterend', `<div class="vsw"><button data-v="id" aria-label="Peta Indonesia" title="Indonesia" ${vmode === 'id' ? 'disabled' : ''}>‹</button><button data-v="ln" aria-label="Peta luar negeri" title="Luar negeri" ${vmode === 'ln' ? 'disabled' : ''}>›</button></div>`); host.querySelector('.vsw').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== vmode) { vmode = b.dataset.v; load(); } }; };
   const luar = async (d) => {
     dunia = dunia || await fetch('/data/dunia.json').then((r) => r.json()); const k = dunia.s, tot = d.luar.reduce((m, p) => m + p.n, 0);
     const panel = ([w, nm]) => { const [x0, y0, x1, y1] = dunia.kotak[w], vx = (x0 + 180) * k, vy = (90 - y1) * k, vw = (x1 - x0) * k, vh = (y1 - y0) * k, r0 = Math.max(vw, vh) / 70; const ps = d.luar.filter((p) => p.w === w);
@@ -19,7 +19,7 @@ export default async function (box) {
     box.querySelector('.wgrid').onclick = (e) => { const g = e.target.closest('.wpin'); if (g) location.hash = '#/alumni/negara=' + g.dataset.k; };
   };
   const load = async () => {
-    document.body.classList.remove('noscroll'); const d = await api('/peta' + (a ? `?angkatan=${a}` : '')); if (view === 'ln') return luar(d);
+    document.body.classList.remove('noscroll'); const d = await api('/peta' + (a ? `?angkatan=${a}` : '')); if (vmode === 'ln') return luar(d);
     const px = (p) => [(p.lng - geo.x0) * geo.s, (geo.y0 - p.lat) * geo.s];
     const pins = d.titik.map((p) => { const [x, y] = px(p); return `<g class="pin" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-t="${esc(p.nama)}" data-n="${p.n}" data-k="${esc(p.kode)}"><g class="pi"><circle cy="-6" r="15" fill="transparent"/><path d="${PIN}" fill="#d92d20" stroke="#fff" stroke-width=".8"/><circle cy="-9.6" r="1.9" fill="#fff"/></g></g>`; }).join('');
     const pc = {}; d.titik.forEach((p) => { const k = String(p.kode).slice(0, 2); pc[k] = (pc[k] || 0) + p.n; }); const pm = Math.max(1, ...Object.values(pc));
