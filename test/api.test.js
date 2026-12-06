@@ -526,3 +526,13 @@ test('agenda: admin mengelola konfirmasi anggota', async () => {
   const d = (await a.get(`/agenda/${ag.id}`)).body; assert.equal(d.hadir + d.tidak, 0);
   assert.equal((await a.put(`/agenda/${ag.id}/rsvp/${u.id}`, { status: 'x' })).status, 400);
 });
+
+test('buat akun dari master terpilih', async () => {
+  const a = await ensureAdmin();
+  assert.equal((await a.get('/master/daftar?status=belum&q=zzzz')).status, 200);
+  assert.equal((await a.post('/master/buat-akun', { password: 'sandi-awal-1', ids: [] })).status, 400);
+  assert.equal((await a.post('/master/buat-akun', { password: 'sandi-awal-1', ids: [999999] })).body.dibuat, 0);
+  assert.equal((await a.post('/master/buat-akun', { tanpa_sandi: true, ids: [999999] })).status, 200);
+  assert.equal((await a.post('/master/buat-akun', { password: 'pendek', ids: [1] })).status, 400);
+  assert.equal((await client().get('/master/daftar')).status, 401);
+});
