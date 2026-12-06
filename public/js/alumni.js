@@ -19,11 +19,11 @@ async function detail(no) {
 }
 
 export default async function (el, { tab } = {}) {
-  const openNo = tab && !/^(kab|prov)=/.test(decodeURIComponent(tab)) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
+  const openNo = tab && !/^(kab|prov|negara)=/.test(decodeURIComponent(tab)) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
   el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div class="tabs" id="dtabs"><button data-t="aktif" class="on">Aktif</button><button data-t="berpulang">Berpulang</button></div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   async function direktori() {
-    const pre = /^kab=([\d.]{2,12})$/.exec(decodeURIComponent(tab || '')), prp = /^prov=(.{2,60})$/.exec(decodeURIComponent(tab || '')); const st = { q: '', angkatan: '', provinsi: '', kab: '', page: 1 }; let timer;
+    const pre = /^kab=([\d.]{2,12})$/.exec(decodeURIComponent(tab || '')), prp = /^prov=(.{2,60})$/.exec(decodeURIComponent(tab || '')), prn = /^negara=([A-Za-z]{2})$/.exec(tab || ''); const st = { q: '', angkatan: '', provinsi: '', kab: '', negara: prn ? prn[1].toUpperCase() : '', page: 1 }; let timer;
     pane.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="in" id="q" placeholder="Cari nama, nomor anggota, kota, atau pekerjaan…"></div><div><label class="f">Angkatan</label><select class="in" id="fa"></select></div><div><label class="f">Provinsi</label><select class="in" id="fp"></select></div><div><label class="f">Kota / Kabupaten</label><select class="in" id="fk"></select></div></div><div id="meta" class="small muted" style="margin-bottom:10px"></div><div id="grid"></div><div id="pg"></div>`;
     const load = async () => {
       const d = await api('/alumni?' + qs({ ...st, limit: 24 }));
@@ -32,7 +32,7 @@ export default async function (el, { tab } = {}) {
       const fk = pane.querySelector('#fk'), kl = d.kab_list.filter((k) => !st.provinsi || k.provinsi === st.provinsi);
       fk.innerHTML = `<option value="">Semua</option>` + kl.map((k) => `<option value="${esc(k.kode)}">${esc(k.nama)} (${k.n})</option>`).join(''); fk.value = st.kab;
       pane.querySelector('#fp').value = st.provinsi; pane.querySelector('#fa').value = st.angkatan;
-      pane.querySelector('#meta').textContent = `${d.total} alumni${st.q || st.angkatan || st.provinsi || st.kab ? ' ditemukan' : ''}`;
+      pane.querySelector('#meta').textContent = `${d.total} alumni${st.q || st.angkatan || st.provinsi || st.kab || st.negara ? ' ditemukan' : ''}`;
       pane.querySelector('#grid').innerHTML = d.rows.length ? `<div class="agrid">${d.rows.map((r) => `<a class="acard" href="#/alumni/${esc(r.key)}" data-no="${esc(r.key)}">${avatar(r.photo, r.name, 'lg')}<div class="acard-t"><b>${esc(r.name)}</b><span class="acard-a">${esc(angLabel(r.angkatan))}</span></div>${r.provinsi ? `<span class="acard-p">${esc(r.provinsi)}</span>` : ''}</a>`).join('')}</div>`
         : empty('Alumni tidak ditemukan', 'Coba kata kunci atau filter yang lain.');
       pane.querySelector('#pg').innerHTML = d.pages > 1 ? `<div class="pager" style="border:0"><span>Hal. ${d.page}/${d.pages}</span><span class="sp"></span><button data-p="${d.page - 1}" ${d.page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button><button data-p="${d.page + 1}" ${d.page >= d.pages ? 'disabled' : ''}>Berikutnya ›</button></div>` : '';

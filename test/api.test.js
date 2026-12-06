@@ -594,3 +594,20 @@ test('rapikan nama: pratinjau lalu terapkan', async () => {
   assert.equal((await q1("SELECT name FROM master_alumni WHERE email='rapi1@example.com'")).name, 'Budi Santoso, S.H.');
   assert.equal((await client().post('/master/rapikan-nama', {})).status, 401);
 });
+
+test('domisili luar negeri: validasi, peta luar, filter direktori; anggota shadow disembunyikan', async () => {
+  const a = await ensureAdmin(); await a.put('/settings', { profile_lock: false });
+  for (const [n, no] of [['Hans Jerman', 'IKB-0201'], ['Shin Jepang', 'IKB-0202'], ['Lia Pengamat', 'IKB-0203']]) await a.post('/users', { name: n, angkatan: 5, member_no: no, password: 'sandi-awal-1' });
+  const neg = (await a.get('/negara')).body; assert.ok(neg.length > 200 && neg.some((c) => c.kode === 'DE' && c.nama === 'Jerman') && !neg.some((c) => c.kode === 'ID'));
+  const h = await login('hansjerman', 'sandi-awal-1'), s = await login('shinjepang', 'sandi-awal-1'), v = await login('liapengamat', 'sandi-awal-1');
+  assert.equal((await h.put('/profile', { draft: true, address: { domisili_list: [{ luar_negeri: true, negara: 'XX', kota_ln: 'Berlin' }] } })).status, 400, 'negara tidak valid ditolak');
+  assert.equal((await h.put('/profile', { draft: true, address: { domisili_list: [{ luar_negeri: true, negara: 'DE', kota_ln: 'Berlin' }] } })).status, 200);
+  assert.equal((await s.put('/profile', { draft: true, address: { domisili_list: [{ luar_negeri: true, negara: 'JP', kota_ln: 'Tokyo' }] } })).status, 200);
+  const row = (await a.get('/users?q=Shin')).body.rows[0]; await a.put('/users/' + row.id, { mode: 'shadow' });
+  const la = (await a.get('/peta')).body.luar, lv = (await v.get('/peta')).body.luar;
+  assert.deepEqual(la.filter((p) => ['DE', 'JP'].includes(p.kode)).map((p) => [p.kode, p.n, p.w]).sort(), [['DE', 1, 'eropa'], ['JP', 1, 'asia']], 'admin melihat semua');
+  assert.deepEqual(lv.filter((p) => ['DE', 'JP'].includes(p.kode)).map((p) => p.kode), ['DE'], 'negara anggota shadow tersembunyi bagi non-admin');
+  const dir = (await v.get('/alumni?negara=DE')).body.rows; assert.deepEqual(dir.map((r) => [r.name, r.kota]), [['Hans Jerman', 'Berlin, Jerman']]);
+  assert.equal((await v.get('/alumni?negara=JP')).body.rows.length, 0);
+  assert.equal((await v.get('/alumni/IKB-0202')).body.kota, '', 'domisili luar negeri anggota shadow tidak bocor');
+});

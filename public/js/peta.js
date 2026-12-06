@@ -3,11 +3,23 @@ import { api, esc, angLabel } from './core.js';
 const PIN = 'M0 0C-3.2-4.6-5.2-7-5.2-9.6a5.2 5.2 0 0 1 10.4 0C5.2-7 3.2-4.6 0 0Z';
 
 /* Peta persebaran alumni (domisili terkini) dan kampus pendidikan lanjut; filter angkatan di atas */
-let escH;
+let escH, dunia;
+const VW = [['eropa', 'Eropa'], ['asia', 'Asia'], ['sea', 'Asia Tenggara dan Oseania'], ['amerika', 'Amerika'], ['afrika', 'Afrika']];
 export default async function (box) {
   const geo = await fetch('/data/indonesia.json').then((r) => r.json());
-  let a = '', showPin = true; const load = async () => {
-    document.body.classList.remove('noscroll'); const d = await api('/peta' + (a ? `?angkatan=${a}` : ''));
+  let a = '', showPin = true, view = 'id';
+  const arrows = (host) => { const t = host.querySelector('.toolbar .sp'); if (!t) return; t.insertAdjacentHTML('afterend', `<div class="vsw"><button data-v="id" aria-label="Peta Indonesia" title="Indonesia" ${view === 'id' ? 'disabled' : ''}>‹</button><button data-v="ln" aria-label="Peta luar negeri" title="Luar negeri" ${view === 'ln' ? 'disabled' : ''}>›</button></div>`); host.querySelector('.vsw').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== view) { view = b.dataset.v; load(); } }; };
+  const luar = async (d) => {
+    dunia = dunia || await fetch('/data/dunia.json').then((r) => r.json()); const k = dunia.s, tot = d.luar.reduce((m, p) => m + p.n, 0);
+    const panel = ([w, nm]) => { const [x0, y0, x1, y1] = dunia.kotak[w], vx = (x0 + 180) * k, vy = (90 - y1) * k, vw = (x1 - x0) * k, vh = (y1 - y0) * k, r0 = Math.max(vw, vh) / 70; const ps = d.luar.filter((p) => p.w === w);
+      return `<div class="wp"><div class="wp-t">${nm}</div><svg viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet"><use href="#land"/>${ps.map((p) => { const r = r0 * (1 + Math.min(1.2, 0.3 * Math.sqrt(p.n - 1))); return `<g class="wpin" data-k="${esc(p.kode)}" transform="translate(${((p.lng + 180) * k).toFixed(1)} ${((90 - p.lat) * k).toFixed(1)})"><title>${esc(p.nama)} · ${p.n} alumni</title><circle r="${r.toFixed(1)}"/><text y="${(r * 0.38).toFixed(1)}" font-size="${(r * 1.1).toFixed(1)}">${p.n}</text></g>`; }).join('')}</svg></div>`; };
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Persebaran Alumni</h3><div class="muted small">${tot} alumni di luar Indonesia · domisili terkini${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div><div class="sp"></div><div><label class="f">Angkatan</label><select class="in" id="pa"><option value="">Semua</option>${d.angkatan.map((g) => `<option value="${g}" ${String(g) === a ? 'selected' : ''}>${esc(angLabel(g))}</option>`).join('')}</select></div></div>
+      <section class="card" style="padding:12px"><svg width="0" height="0" style="position:absolute"><defs><path id="land" d="${dunia.d}"/></defs></svg><div class="wgrid">${VW.map(panel).join('')}</div>${d.luar.length ? `<div class="lnl">${d.luar.map((p) => `<a href="#/alumni/negara=${esc(p.kode)}">${esc(p.nama)} <b>${p.n}</b></a>`).join('')}</div>` : '<p class="muted small" style="margin:10px 0 0">Belum ada alumni yang berdomisili di luar Indonesia.</p>'}</section>`;
+    arrows(box); box.querySelector('#pa').onchange = (e) => { a = e.target.value; load(); box.dispatchEvent(new CustomEvent('angkatan', { detail: a, bubbles: true })); };
+    box.querySelector('.wgrid').onclick = (e) => { const g = e.target.closest('.wpin'); if (g) location.hash = '#/alumni/negara=' + g.dataset.k; };
+  };
+  const load = async () => {
+    document.body.classList.remove('noscroll'); const d = await api('/peta' + (a ? `?angkatan=${a}` : '')); if (view === 'ln') return luar(d);
     const px = (p) => [(p.lng - geo.x0) * geo.s, (geo.y0 - p.lat) * geo.s];
     const pins = d.titik.map((p) => { const [x, y] = px(p); return `<g class="pin" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-t="${esc(p.nama)}" data-n="${p.n}" data-k="${esc(p.kode)}"><g class="pi"><circle cy="-6" r="15" fill="transparent"/><path d="${PIN}" fill="#d92d20" stroke="#fff" stroke-width=".8"/><circle cy="-9.6" r="1.9" fill="#fff"/></g></g>`; }).join('');
     const pc = {}; d.titik.forEach((p) => { const k = String(p.kode).slice(0, 2); pc[k] = (pc[k] || 0) + p.n; }); const pm = Math.max(1, ...Object.values(pc));
@@ -18,7 +30,7 @@ export default async function (box) {
     const kota = d.titik.map((p) => ({ nama: p.nama, n: p.n, kode: p.kode })).sort((x, y) => y.n - x.n || x.nama.localeCompare(y.nama, 'id'));
     const rank = (el, list, href) => { let pg = 0; const pages = Math.max(1, Math.ceil(list.length / 5)); const draw = () => { el.querySelector('.rk-b').innerHTML = list.slice(pg * 5, pg * 5 + 5).map((r) => `<a class="rk-r" href="${href(r)}"><span>${esc(r.nama)}</span><b>${r.n}</b></a>`).join('') || '<p class="muted small" style="margin:6px 0">Belum ada data.</p>'; el.querySelector('.rk-p').textContent = `${pg + 1}/${pages}`; el.querySelector('[data-d="-1"]').disabled = pg <= 0; el.querySelector('[data-d="1"]').disabled = pg >= pages - 1; }; el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { pg += +b.dataset.d; draw(); } }; draw(); };
     const rks = box.querySelectorAll('.rk'); rank(rks[0], prov, (r) => '#/alumni/prov=' + encodeURIComponent(r.nama)); rank(rks[1], kota, (r) => '#/alumni/kab=' + encodeURIComponent(r.kode));
-    box.querySelector('#pa').onchange = (e) => { a = e.target.value; load(); box.dispatchEvent(new CustomEvent('angkatan', { detail: a, bubbles: true })); };
+    arrows(box); box.querySelector('#pa').onchange = (e) => { a = e.target.value; load(); box.dispatchEvent(new CustomEvent('angkatan', { detail: a, bubbles: true })); };
     const wrap = box.querySelector('.peta'), tip = box.querySelector('.peta-tip');
     wrap.onmousemove = (e) => { const g = e.target.closest(showPin ? '.pin' : '.pv'); if (!g) { tip.hidden = true; return; } const r = wrap.getBoundingClientRect(); tip.innerHTML = showPin ? `<b>${esc(g.dataset.t)}</b><br>${g.dataset.n} alumni` : `<b>${esc(g.dataset.pn)}</b><br>${g.dataset.pc} alumni`; tip.hidden = false; tip.style.left = e.clientX - r.left + 12 + 'px'; tip.style.top = e.clientY - r.top - 8 + 'px'; };
     const svg = wrap.querySelector('svg'); let z = 1, cx = geo.w / 2, cy = geo.h / 2, moved = false, drag = null;

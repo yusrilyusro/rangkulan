@@ -6,6 +6,7 @@ const { HttpError, like } = require('./util');
 const { normData, currentDom, modeOf } = require('./profile');
 const LOGO = require('./logo');
 const KAB = require('./data/kab.json');
+const NEG = require('./data/negara.json'); const NEGK = Object.fromEntries(NEG.map((c) => [c.k, c]));
 
 const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
 const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, u.mode_override, p.data, p.photo, p.photo2,
@@ -14,7 +15,7 @@ const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, u.mod
 /* mode shadow (non-admin yang melihat): hanya nama dan domisili; selebihnya dianggap belum diisi */
 function shade(req, rows) {
   if (req.user.role === 'admin') return rows;
-  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
+  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom && !dom.luar_negeri ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
 }
 const cqs = async (req, sql) => shade(req, await cq(sql));
 /* statistik (kartu, treemap, ringkasan, peta) menghitung semua anggota termasuk shadow; mode shadow hanya menyembunyikan profil di direktori, daftar nama, dan kontak */
@@ -32,11 +33,12 @@ const organisasi = (l) => ent(l, 'masih', (o) => o.nama, (o) => [o.posisi, o.nam
 const domisili = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.nama : ''; };
 const kabKode = (d) => { const a = currentDom(d.address); return a && a.kab ? a.kab.kode || '' : ''; };
 const provinsi = (d) => { const a = currentDom(d.address); return a && a.prov ? a.prov.nama : ''; };
+const negaraOf = (d) => { const a = currentDom(d.address); return a && a.luar_negeri && NEGK[a.negara] ? a : null; };
 const terkini = (d) => pekerjaan(d.jobs)[0]?.t || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d) };
+  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: negaraOf(d) ? [negaraOf(d).kota_ln, NEGK[negaraOf(d).negara].n].filter(Boolean).join(', ') : domisili(d), negara: negaraOf(d)?.negara || '', kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d) };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
@@ -131,6 +133,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const s = String(req.query.q || '').trim().toLowerCase();
     if (s) rows = rows.filter((x) => x._p.includes(s) || x.kota.toLowerCase().includes(s) || x.pekerjaan.toLowerCase().includes(s));
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
+    if (req.query.negara) rows = rows.filter((x) => x.negara === req.query.negara);
     if (req.query.kab) rows = rows.filter((x) => x.kab === req.query.kab);
     if (req.query.provinsi) rows = rows.filter((x) => x.provinsi === req.query.provinsi);
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
@@ -138,16 +141,18 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, provinsi_list, kab_list, all: total, pengurus });
   });
   /* peta persebaran (domisili terkini, per kota/kabupaten) + kampus/sekolah dinas pendidikan lanjut; hanya agregat */
+  r.get('/negara', (req, res) => res.json(NEG.map((c) => ({ kode: c.k, nama: c.n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'))));
   r.get('/peta', async (req, res) => {
     const all = await cq(SELECT + ' ORDER BY u.id'); const angkatan = [...new Set(all.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const rows = /^\d{1,2}$/.test(req.query.angkatan || '') ? all.filter((x) => String(x.angkatan) === req.query.angkatan) : all;
-    const pts = new Map(), kmp = new Map();
+    const pts = new Map(), kmp = new Map(), neg = new Map(); const admin = req.user.role === 'admin';
     for (const x of rows) {
       const d = normData(x.data); const a = currentDom(d.address);
+      if (a?.luar_negeri && NEGK[a.negara] && (admin || modeOf(x.mode_override, x.data) !== 'shadow')) { const c = NEGK[a.negara]; const p = neg.get(c.k) || { kode: c.k, nama: c.n, w: c.w, lat: c.lat, lng: c.lng, n: 0 }; p.n++; neg.set(c.k, p); }
       if (a?.kab?.kode && KAB[a.kab.kode]) { const p = pts.get(a.kab.kode) || { kode: a.kab.kode, nama: a.kab.nama, provinsi: a.prov?.nama || '', lat: KAB[a.kab.kode][0], lng: KAB[a.kab.kode][1], n: 0 }; p.n++; pts.set(a.kab.kode, p); }
       for (const nm of new Set((d.education || []).map((e) => String(e.universitas || '').trim()).filter(Boolean))) { const e = kmp.get(nm.toLowerCase()) || { nama: nm, n: 0 }; e.n++; kmp.set(nm.toLowerCase(), e); }
     }
-    res.json({ total: rows.length, titik: [...pts.values()], kampus: [...kmp.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), angkatan, counts: Object.fromEntries(angkatan.map((g) => [g, all.filter((x) => x.angkatan === g).length])) });
+    res.json({ total: rows.length, titik: [...pts.values()], luar: [...neg.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), kampus: [...kmp.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), angkatan, counts: Object.fromEntries(angkatan.map((g) => [g, all.filter((x) => x.angkatan === g).length])) });
   });
   r.get('/kampus-data', async (req, res) => {
     const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const jj = JJ[req.query.jenjang];
