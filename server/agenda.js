@@ -30,11 +30,12 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
 
   r.get('/agenda', async (req, res) => {
     const u = req.user, mgr = await boleh(u), past = req.query.when === 'lampau', t = todayStr();
+    const bln = /^\d{4}-\d{2}$/.test(req.query.bulan || '') ? req.query.bulan : null; // untuk kalender Homepage
     const lim = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const vis = (isAdmin(u) || u.role === 'pengurus' || mgr) ? '' : ' AND (a.angkatan IS NULL OR a.angkatan=?)';
-    const args = [u.id, t, ...(vis ? [u.angkatan] : []), lim];
+    const args = [u.id, bln || t, ...(vis ? [u.angkatan] : []), lim];
     const rows = await q(`SELECT a.*, ${CNT('hadir')} hadir, ${CNT('tidak')} tidak, ${TOTAL} total,
-      (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya FROM agenda a WHERE a.tanggal ${past ? '<' : '>='} ?${vis} ORDER BY a.tanggal ${past ? 'DESC' : 'ASC'}, a.jam ${past ? 'DESC' : 'ASC'}, a.id LIMIT ?`, ...args);
+      (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya FROM agenda a WHERE ${bln ? 'substr(a.tanggal,1,7)=?' : `a.tanggal ${past ? '<' : '>='} ?`}${vis} ORDER BY a.tanggal ${past && !bln ? 'DESC' : 'ASC'}, a.jam ${past && !bln ? 'DESC' : 'ASC'}, a.id LIMIT ?`, ...args);
     res.json({ boleh: mgr, hari_ini: t, rows: rows.map((x) => shape(x, u, mgr)) });
   });
   r.post('/agenda', WRITE, async (req, res) => {
@@ -62,6 +63,7 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
       if (a.tanggal < todayStr()) throw new HttpError(400, 'Agenda sudah lewat');
       if (a.angkatan && a.angkatan !== u.angkatan) throw new HttpError(403, 'Agenda ini khusus angkatan lain');
       const cur = await q1('SELECT status FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id);
+      if (cur?.status === 'hadir' && status !== 'hadir') throw new HttpError(409, 'Kehadiran yang sudah dikonfirmasi tidak dapat diubah atau dibatalkan');
       if (status === 'hadir' && a.kuota && cur?.status !== 'hadir' && Number((await q1("SELECT COUNT(*) c FROM agenda_rsvp WHERE agenda_id=? AND status='hadir'", a.id)).c) >= a.kuota) throw new HttpError(409, 'Kuota sudah penuh');
       if (cur) await run('UPDATE agenda_rsvp SET status=?, updated_at=? WHERE agenda_id=? AND user_id=?', status, nowStr(), a.id, u.id);
       else await run('INSERT INTO agenda_rsvp(agenda_id,user_id,status,updated_at) VALUES(?,?,?,?)', a.id, u.id, status, nowStr());
@@ -70,7 +72,6 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     const c = await q1("SELECT (SELECT COUNT(*) FROM agenda_rsvp WHERE agenda_id=? AND status='hadir') h, (SELECT COUNT(*) FROM agenda_rsvp WHERE agenda_id=? AND status='tidak') t", out, out);
     res.json({ saya: status, hadir: Number(c.h), tidak: Number(c.t) });
   });
-  r.delete('/agenda/:id/rsvp', async (req, res) => { await run('DELETE FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', Number(req.params.id), req.user.id); res.json({ ok: true }); });
   /* detail + daftar orang per status (hadir/tidak/belum), dikelompokkan per angkatan, berhalaman. Semua anggota boleh melihat. */
   const seeA = async (req) => {
     const a = await q1(`SELECT a.*, ${CNT('hadir')} hadir, ${CNT('tidak')} tidak, ${TOTAL} total, (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya FROM agenda a WHERE a.id=?`, req.user.id, Number(req.params.id));

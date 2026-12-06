@@ -56,7 +56,7 @@ async function kalender(box) {
   const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1; const todayKey = `${y}-${pad(m)}-${pad(now.getDate())}`; let sel = now.getDate();
   const draw = async () => {
     box.innerHTML = '<div class="card"><div class="skeleton">Memuat kalender…</div></div>';
-    let ul, kg; try { [ul, kg] = await Promise.all([api('/ulang-tahun?bulan=' + m), api(`/kegiatan?bulan=${y}-${pad(m)}`)]); } catch (e) { box.innerHTML = ''; return; }
+    let ul, kg, ag; try { [ul, kg, ag] = await Promise.all([api('/ulang-tahun?bulan=' + m), api(`/kegiatan?bulan=${y}-${pad(m)}`), api(`/agenda?bulan=${y}-${pad(m)}`).catch(() => ({ rows: [] }))]); kg.rows = [...kg.rows, ...ag.rows.map((a) => ({ ...a, keterangan: a.deskripsi }))]; } catch (e) { box.innerHTML = ''; return; }
     const ulBy = {}, kgBy = {}; ul.rows.forEach((r) => { (ulBy[Number(r.tanggal)] ||= []).push(r); }); kg.rows.forEach((r) => { (kgBy[Number(r.tanggal.slice(8))] ||= []).push(r); });
     const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate(); let cells = '';
     for (let i = 0; i < first; i++) cells += '<div class="cal-c off"></div>';

@@ -475,7 +475,10 @@ test('agenda: pengelola ditunjuk admin, target angkatan, RSVP + kuota, agenda le
   assert.equal((await s4.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'hadir' })).body.hadir, 1);
   assert.equal((await p.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'hadir' })).status, 409, 'kuota penuh');
   assert.equal((await p.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'tidak' })).body.tidak, 1);
+  assert.equal((await s4.c.put(`/agenda/${n.body.id}/rsvp`, { status: 'tidak' })).status, 409, 'hadir tidak bisa diganti');
+  assert.equal((await s4.c.del(`/agenda/${n.body.id}/rsvp`)).status, 404, 'tidak ada pembatalan');
   assert.equal((await s4.c.get('/agenda')).body.rows[0].saya, 'hadir');
+  assert.equal((await s4.c.get('/agenda?bulan=2099-01')).body.rows.length, 1, 'untuk kalender Homepage');
   const orang = async (c, st, extra = '') => (await c.get(`/agenda/${n.body.id}/orang?status=${st}${extra}`)).body;
   assert.equal((await s5.c.get(`/agenda/${n.body.id}/orang`)).status, 403, 'angkatan lain tidak boleh membuka detail');
   const dt = (await s4.c.get('/agenda/' + n.body.id)).body; assert.equal(dt.jenis, 'reuni'); assert.ok(dt.total >= 2); assert.equal(dt.belum, dt.total - 2, 'belum = anggota angkatan 4 yang belum mengisi');
