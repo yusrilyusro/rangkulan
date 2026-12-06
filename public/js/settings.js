@@ -3,33 +3,57 @@ import { refreshMe } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
-const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
+const TABS = [['pengguna', 'Pengguna'], ['verifikator', 'Verifikator'], ['master', 'Data Master'], ['kelengkapan', 'Kelengkapan'], ['pengumuman', 'Pengumuman'], ['kegiatan', 'Kegiatan'], ['agenda', 'Agenda'], ['rumpun', 'Rumpun Jurusan'], ['sektor', 'Sektor Industri'], ['angkatan', 'Nama Angkatan'], ['isian', 'Isian Field'], ['logo', 'Logo'], ['merge', 'Merge & Edit'], ['aplikasi', 'Aplikasi'], ['audit', 'Jejak Audit']];
 const yr = new Date().getFullYear();
-const JN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
+const JN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 
 export default async function (el, { tab } = {}) {
   let cur = TABS.some((t) => t[0] === tab) ? tab : 'pengguna';
   el.innerHTML = `<div class="pagehead"><div><h2>Pengaturan</h2><p>Kelola anggota, pendaftaran, dan pengaturan aplikasi.</p></div></div><div class="tabs" id="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; el.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, rumpun, sektor, isian, logo, merge, aplikasi, audit })[cur]();
+  const show = () => ({ pengguna, verifikator, master, kelengkapan: () => kelengkapan(pane, { embedded: true }), pengumuman, kegiatan, agenda, rumpun, sektor, angkatan, isian, logo, merge, aplikasi, audit })[cur]();
 
   async function master() {
     const d = await api('/master');
     pane.innerHTML = `<div class="card"><h3 style="margin:0">Data Master Alumni</h3><p class="small muted" style="margin:4px 0 12px">Unggah Excel alumni (format Rangkulan). Email yang ada di data ini otomatis mendapat tautan aktivasi akun tanpa verifikasi; email yang belum ada masuk antrean verifikasi. Impor ulang menggantikan data yang belum diaktifkan.</p>
       <p style="margin:0 0 14px"><b>${d.total}</b> alumni di data master, <b>${d.beremail}</b> punya email, <b>${d.terklaim}</b> sudah aktivasi akun.</p>
-      <div class="alert err" id="mie" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf" accept=".xlsx"><button class="btn" id="mgo">${icon('plus')} Impor Excel</button></div></div>
-      <div class="card" style="margin-top:16px"><h3 style="margin:0">Buat akun dari data master</h3><p class="small muted" style="margin:4px 0 12px">Membuat akun pengguna untuk semua alumni di data master yang belum punya akun, sehingga langsung tampil di Direktori Alumni. Semua akun memakai sandi awal yang sama dan wajib menggantinya saat masuk pertama. Alumni tanpa email hanya bisa masuk dengan username yang Anda bagikan.</p><div class="alert err" id="bae" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Sandi awal (min. 8 karakter)</label><input class="in" id="bap" type="text" autocomplete="off" minlength="8"></div><button class="btn" id="bago">${icon('plus')} Buat akun</button></div></div>`;
+      <div class="alert err" id="mie" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf" accept=".xlsx"><button class="btn" id="mgo">${icon('plus')} Impor Excel (ganti)</button></div>
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line,#e5e7eb)"><b>Tambah Excel</b><p class="small muted" style="margin:4px 0 10px">Menambahkan alumni dari Excel baru <u>tanpa menghapus</u> data master yang sudah ada. Baris yang emailnya (atau nama dan angkatannya, bila tanpa email) sudah ada dilewati.</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="mf2" accept=".xlsx"><button class="btn" id="mgo2">${icon('plus')} Tambah Excel</button></div></div></div>
+      <div class="card" style="margin-top:16px"><h3 style="margin:0">Buat akun dari data master</h3><p class="small muted" style="margin:4px 0 12px">Membuat akun pengguna untuk semua alumni di data master yang belum punya akun, sehingga langsung tampil di Direktori Alumni. Semua akun memakai sandi awal yang sama dan wajib menggantinya saat masuk pertama. Alumni tanpa email hanya bisa masuk dengan username yang Anda bagikan.</p><div class="alert err" id="bae" hidden></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><div><label class="f">Sandi awal (min. 8 karakter)</label><input class="in" id="bap" type="text" autocomplete="off" minlength="8"></div><button class="btn" id="bago">${icon('plus')} Buat akun</button></div></div>
+      <div class="card" style="margin-top:16px"><h3 style="margin:0">Daftar data master</h3><p class="small muted" style="margin:4px 0 10px">Pilih alumni tertentu agar tampil di Direktori Alumni. Secara bawaan tanpa sandi; hilangkan centang "Tanpa sandi" bila ingin memberi sandi awal yang sama (wajib diganti saat login pertama).</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px"><input class="in" id="dq" placeholder="Cari nama atau email…" style="max-width:260px"><select class="in" id="da" style="max-width:240px"><option value="">Semua angkatan</option>${REF.ANGKATAN.map((l, i) => `<option value="${i + 1}">${esc(l)}</option>`).join('')}</select><select class="in" id="ds" style="max-width:180px"><option value="belum">Belum punya akun</option><option value="sudah">Sudah punya akun</option><option value="">Semua</option></select></div>
+        <div class="alert err" id="de" hidden></div><div id="dl"></div>
+        <label class="chk" style="display:flex;gap:8px;margin-top:12px"><input type="checkbox" id="dtp" checked> Tanpa sandi: cukup tampilkan di Direktori Alumni. Alumni masuk nanti lewat Google (email sama) atau tautan atur sandi lewat email.</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px"><input class="in" id="dp" type="text" autocomplete="off" placeholder="Sandi awal (min. 8 karakter)" style="max-width:240px" hidden><button class="btn" id="dgo">Tampilkan yang dicentang (0)</button><button class="btn ghost" id="dall">Tampilkan semua hasil filter</button></div></div>`;
     pane.querySelector('#bago').onclick = (e) => busy(e.currentTarget, async () => {
       const er = pane.querySelector('#bae'); er.hidden = true; const pw = pane.querySelector('#bap').value;
       if (!(await confirmBox({ title: 'Buat akun massal', message: `Buat akun untuk ${d.total - d.terklaim} alumni dengan sandi awal yang sama?`, confirmText: 'Buat akun' }))) return;
       try { const r = await api('/master/buat-akun', { method: 'POST', body: { password: pw } }); toast(`${r.dibuat} akun dibuat, ${r.tertaut} ditautkan ke akun yang sudah ada`); master(); } catch (x) { er.hidden = false; er.textContent = x.message; }
     });
-    pane.querySelector('#mgo').onclick = (e) => busy(e.currentTarget, async () => {
-      const er = pane.querySelector('#mie'); er.hidden = true; const f = pane.querySelector('#mf').files[0]; if (!f) { er.hidden = false; er.textContent = 'Pilih berkas Excel (.xlsx) dulu'; return; }
-      try { const fd = new FormData(); fd.append('file', f); const r = await fetch('/api/master/import', { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Impor gagal'); toast(`${j.total} alumni diimpor (${j.dilewati} baris dilewati)`); master(); }
+
+    /* daftar master: cari, filter angkatan/status, centang, buat akun untuk yang dipilih */
+    let dpg = 1, dtot = 0; const dsel = new Set(); const dl = pane.querySelector('#dl'), dgo = pane.querySelector('#dgo'), dall = pane.querySelector('#dall'), de = pane.querySelector('#de'); let dt;
+    const dfil = () => ({ q: pane.querySelector('#dq').value.trim(), angkatan: pane.querySelector('#da').value, status: pane.querySelector('#ds').value });
+    const dcount = () => { dgo.textContent = `Tampilkan yang dicentang (${dsel.size})`; };
+    const dmuat = async () => { const x = await api('/master/daftar?' + new URLSearchParams({ ...dfil(), page: dpg })); dtot = x.total;
+      dl.innerHTML = `${x.rows.length ? `<table class="t"><thead><tr><th></th><th>Nama</th><th>Email</th><th>Angkatan</th><th>Akun</th></tr></thead><tbody>${x.rows.map((r) => `<tr><td>${r.user_id ? '' : `<input type="checkbox" data-d="${r.id}" ${dsel.has(r.id) ? 'checked' : ''}>`}</td><td>${esc(r.name)}</td><td>${esc(r.email || '–')}</td><td>${esc(angLabel(r.angkatan))}</td><td>${r.user_id ? badge('Aktif') : '<span class="muted small">Belum</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Tidak ada data.</p>'}<div style="display:flex;gap:10px;align-items:center;margin-top:8px"><button class="btn ghost sm" data-dp="-1" ${dpg <= 1 ? 'disabled' : ''}>‹</button><span class="small muted">${dpg}/${x.pages} · ${x.total} alumni</span><button class="btn ghost sm" data-dp="1" ${dpg >= x.pages ? 'disabled' : ''}>›</button><button class="btn ghost sm" data-pg>Centang semua di halaman ini</button></div>`; };
+    const tp = pane.querySelector('#dtp'); tp.onchange = () => { pane.querySelector('#dp').hidden = tp.checked; };
+    const bikin = (btn, body, n) => busy(btn, async () => { de.hidden = true; const pw = pane.querySelector('#dp').value, tanpa = tp.checked;
+      try { if (!tanpa && pw.length < 8) throw new Error('Sandi awal minimal 8 karakter'); if (!(await confirmBox({ title: tanpa ? 'Tampilkan di direktori' : 'Buat akun', message: tanpa ? `Tampilkan ${n} alumni di Direktori Alumni tanpa sandi?` : `Buat akun untuk ${n} alumni dengan sandi awal yang sama?`, confirmText: tanpa ? 'Tampilkan' : 'Buat akun' }))) return;
+        const r = await api('/master/buat-akun', { method: 'POST', body: { ...body, password: pw, tanpa_sandi: tanpa } }); toast(`${r.dibuat} akun dibuat, ${r.tertaut} ditautkan ke akun yang sudah ada`); dsel.clear(); dcount(); master(); } catch (x) { de.hidden = false; de.textContent = x.message; } });
+    dl.onclick = (e) => { const p = e.target.closest('[data-dp]'); if (p && !p.disabled) { dpg += +p.dataset.dp; dmuat(); return; } if (e.target.closest('[data-pg]')) { dl.querySelectorAll('[data-d]').forEach((c) => { c.checked = true; dsel.add(+c.dataset.d); }); dcount(); } };
+    dl.onchange = (e) => { const c = e.target.closest('[data-d]'); if (!c) return; c.checked ? dsel.add(+c.dataset.d) : dsel.delete(+c.dataset.d); dcount(); };
+    pane.querySelector('#dq').oninput = () => { clearTimeout(dt); dt = setTimeout(() => { dpg = 1; dmuat(); }, 300); }; pane.querySelector('#da').onchange = pane.querySelector('#ds').onchange = () => { dpg = 1; dmuat(); };
+    dgo.onclick = (e) => { if (!dsel.size) { de.hidden = false; de.textContent = 'Centang alumni terlebih dahulu'; return; } bikin(e.currentTarget, { ids: [...dsel] }, dsel.size); };
+    dall.onclick = (e) => bikin(e.currentTarget, { filter: { q: dfil().q, angkatan: dfil().angkatan } }, 'semua alumni hasil filter yang belum punya akun'); dmuat();
+    const kirim = (btn, inputId, mode) => busy(btn, async () => {
+      const er = pane.querySelector('#mie'); er.hidden = true; const f = pane.querySelector(inputId).files[0]; if (!f) { er.hidden = false; er.textContent = 'Pilih berkas Excel (.xlsx) dulu'; return; }
+      try { const fd = new FormData(); fd.append('mode', mode); fd.append('file', f); const r = await fetch('/api/master/import', { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Impor gagal');
+        toast(mode === 'tambah' ? `${j.ditambah} alumni ditambahkan (${j.dilewati} baris dilewati), total ${j.total}` : `${j.total} alumni diimpor (${j.dilewati} baris dilewati)`); master(); }
       catch (x) { er.hidden = false; er.textContent = x.message; }
     });
+    pane.querySelector('#mgo').onclick = (e) => kirim(e.currentTarget, '#mf', 'ganti');
+    pane.querySelector('#mgo2').onclick = (e) => kirim(e.currentTarget, '#mf2', 'tambah');
   }
 
   async function verifikator() {
@@ -111,6 +135,16 @@ export default async function (el, { tab } = {}) {
     pane.querySelectorAll('[data-pdel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Cabut hak', message: 'Cabut hak membuat pengumuman?', confirmText: 'Cabut', danger: true }))) return; await api('/pengumuman-penulis/' + b.dataset.pdel, { method: 'DELETE' }); toast('Hak dicabut'); pengumuman(); }; });
   }
 
+  async function agenda() {
+    const d = await api('/agenda-penulis');
+    pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Pengelola Agenda</h3><p class="small muted" style="margin:4px 0 0">Anggota yang ditunjuk dapat menambah agenda di menu Agenda. Admin selalu berhak. Pengelola hanya dapat mengubah atau menghapus agendanya sendiri.</p></div><button class="btn" id="ag-add">${icon('plus')} Tambah pengelola</button></div>
+      ${d.rows.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Anggota</th><th>Angkatan</th><th></th></tr></thead><tbody>${d.rows.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.member_no || r.username)}</div></td><td>${esc(angLabel(r.angkatan))}</td><td style="text-align:right"><button class="btn ghost sm" data-adel="${r.id}">Cabut</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0 0">Belum ada pengelola selain admin.</p>'}</div>`;
+    pane.querySelector('#ag-add').onclick = () => { const m = modal('Tambah pengelola agenda', `<div class="alert err" id="pe" hidden></div>${field('Cari anggota', '<input class="in" id="pq" placeholder="Ketik nama atau nomor anggota…" autocomplete="off">', { req: true })}<div style="height:10px"></div>${field('Pilih anggota', '<select class="in" id="pu"><option value="">Ketik untuk mencari…</option></select>', { req: true })}`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="ps">Simpan</button>' });
+      let t; const qi = m.el.querySelector('#pq'); qi.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const x = await api('/users?' + new URLSearchParams({ q: qi.value, approval: 'Disetujui', limit: 20 })); m.el.querySelector('#pu').innerHTML = '<option value="">Pilih anggota…</option>' + x.rows.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(angLabel(u.angkatan))}</option>`).join(''); }, 250); };
+      m.el.querySelector('#ps').onclick = (e) => busy(e.currentTarget, async () => { const id = m.el.querySelector('#pu').value; try { if (!id) throw new Error('Pilih anggota'); await api('/agenda-penulis/' + id, { method: 'PUT' }); m.close(); toast('Pengelola ditambahkan'); agenda(); } catch (er) { const z = m.el.querySelector('#pe'); z.hidden = false; z.textContent = er.message; } }); };
+    pane.querySelectorAll('[data-adel]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Cabut hak', message: 'Cabut hak mengelola agenda?', confirmText: 'Cabut', danger: true }))) return; await api('/agenda-penulis/' + b.dataset.adel, { method: 'DELETE' }); toast('Hak dicabut'); agenda(); }; });
+  }
+
   async function kegiatan() {
     const d = await api('/kegiatan');
     pane.innerHTML = `<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3 style="margin:0">Kegiatan Ikasbangsa</h3><p class="small muted" style="margin:4px 0 0">Tampil sebagai bintang emas di kalender Homepage, dan nanti di halaman Agenda.</p></div><button class="btn" id="kg-add">${icon('plus')} Tambah kegiatan</button></div>
@@ -147,6 +181,14 @@ export default async function (el, { tab } = {}) {
   }
   function rumpun() { return kelompok({ ep: '/rumpun', adm: '/rumpun-admin', mv: '/rumpun-jurusan', t: 'Rumpun Jurusan', k: 'Rumpun', u: 'Jurusan', ic: IC, d: 'Pengelompokan jurusan kuliah pada treemap Dashboard. Buat rumpun baru, lalu pindahkan jurusan ke rumpun yang diinginkan.' }); }
   function sektor() { return kelompok({ ep: '/sektor', adm: '/sektor-admin', mv: '/sektor-instansi', t: 'Sektor Industri', k: 'Sektor', u: 'Instansi', ic: ICS, d: 'Pengelompokan instansi tempat alumni bekerja pada treemap Sektor Industri di Dashboard. Pengelompokan awal otomatis dari nama instansi; buat sektor baru atau pindahkan instansi sesuai kebutuhan.' }); }
+
+  /* ---- Nama Angkatan: admin mengganti nama tiap angkatan (nomor tetap, data anggota tidak berubah) ---- */
+  async function angkatan() {
+    const d = await api('/angkatan-admin');
+    pane.innerHTML = `<div class="card" style="max-width:720px"><h3 style="margin:0">Nama Angkatan</h3><p class="small muted" style="margin:4px 0 12px">Ganti nama tampilan tiap angkatan. Nomor angkatan dan data anggota tidak berubah; nama baru langsung tampil di seluruh aplikasi. Kosongkan kolom untuk kembali ke nama bawaan.</p><div class="alert err" id="ae2" hidden></div><div style="display:grid;gap:8px">${d.rows.map((r) => `<div style="display:flex;gap:10px;align-items:center"><b style="width:28px;text-align:right">${r.no}</b><input class="in" data-n="${r.no}" maxlength="80" value="${esc(r.nama)}" placeholder="${esc(r.bawaan)}" style="flex:1"></div>`).join('')}</div><div style="margin-top:16px"><button class="btn" id="asv">Simpan</button></div></div>`;
+    pane.querySelector('#asv').onclick = (e) => busy(e.currentTarget, async () => { const names = {}; pane.querySelectorAll('[data-n]').forEach((x) => { names[x.dataset.n] = x.value; }); const er = pane.querySelector('#ae2'); er.hidden = true;
+      try { const r = await api('/angkatan-nama', { method: 'PUT', body: { names } }); REF.ANGKATAN.splice(0, REF.ANGKATAN.length, ...r.names); toast('Nama angkatan disimpan'); angkatan(); } catch (x) { er.hidden = false; er.textContent = x.message; } });
+  }
 
   /* ---- Isian Field: tambah pilihan pada isian profil (bawaan tidak dapat dihapus) ---- */
   async function isian() {

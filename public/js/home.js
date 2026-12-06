@@ -4,11 +4,11 @@ const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Ag
 const HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const CAKE = '<svg class="cal-i cake" viewBox="0 0 24 24" aria-label="Ulang tahun"><path d="M12 3c.9 1 .9 1.8 0 2.6-.9-.8-.9-1.6 0-2.6z" fill="#F5A623"/><rect x="11.2" y="5.4" width="1.6" height="3" fill="#B06A8A"/><rect x="5" y="9" width="14" height="4" rx="1.5" fill="#EC6FA7"/><path d="M5 13h14v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19z" fill="#FBD0E3"/><path d="M5 15.2c1.5 1.2 2.5 1.2 3.5 0s2-1.2 3.5 0 2.5 1.2 3.5 0 2-1.2 3.5 0" stroke="#EC6FA7" stroke-width="1.2" fill="none"/></svg>';
 const KI = {
-  reuni: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Reuni Akbar"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>',
+  reuni: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Perkumpulan Besar"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z" fill="#E8B923" stroke="#B8860B" stroke-width="1"/></svg>',
   rapat: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Rapat dan diskusi"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4.5V4.5L7 9H4a1 1 0 0 0-1 1z" fill="#2F6FD0"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" stroke="#2F6FD0" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
   olahraga: '<svg class="cal-i" viewBox="0 0 24 24" aria-label="Kegiatan olahraga"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#2E9E5B" stroke-width="1.6"/><path d="M12 7.5l3.8 2.8-1.5 4.4h-4.6l-1.5-4.4z" fill="#2E9E5B"/><path d="M12 7.5V2.8M15.8 10.3l4.5-1.4M14.3 14.7l2.8 3.8M9.7 14.7l-2.8 3.8M8.2 10.3L3.7 8.9" stroke="#2E9E5B" stroke-width="1.4"/></svg>',
 };
-const KN = { reuni: 'Reuni Akbar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
+const KN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 const pad = (n) => String(n).padStart(2, '0');
 
 const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -47,7 +47,7 @@ async function kalender(box) {
   const now = new Date(); let y = now.getFullYear(), m = now.getMonth() + 1; const todayKey = `${y}-${pad(m)}-${pad(now.getDate())}`; let sel = now.getDate();
   const draw = async () => {
     box.innerHTML = '<div class="card"><div class="skeleton">Memuat kalender…</div></div>';
-    let ul, kg; try { [ul, kg] = await Promise.all([api('/ulang-tahun?bulan=' + m), api(`/kegiatan?bulan=${y}-${pad(m)}`)]); } catch (e) { box.innerHTML = ''; return; }
+    let ul, kg, ag; try { [ul, kg, ag] = await Promise.all([api('/ulang-tahun?bulan=' + m), api(`/kegiatan?bulan=${y}-${pad(m)}`), api(`/agenda?bulan=${y}-${pad(m)}`).catch(() => ({ rows: [] }))]); kg.rows = [...kg.rows, ...ag.rows.map((a) => ({ ...a, keterangan: a.deskripsi }))]; } catch (e) { box.innerHTML = ''; return; }
     const ulBy = {}, kgBy = {}; ul.rows.forEach((r) => { (ulBy[Number(r.tanggal)] ||= []).push(r); }); kg.rows.forEach((r) => { (kgBy[Number(r.tanggal.slice(8))] ||= []).push(r); });
     const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate(); let cells = '';
     for (let i = 0; i < first; i++) cells += '<div class="cal-c off"></div>';
