@@ -84,6 +84,19 @@ const listModal = async (title, url, line) => {
   try { const d = await api(url); m.body.innerHTML = d.rows.length ? `<div class="dl">${d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${line(r)}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; m.body.onclick = (e) => { if (e.target.closest('a')) m.close(); }; }
   catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 };
+/* popup berkelompok: tiap baris punya ikon v yang membuka daftar nama alumni (klik nama -> kartu alumni di Direktori); baris rahasia tidak bisa dibuka non-admin */
+function groupModal(title, head, items, line) {
+  const adm = state.user.role === 'admin';
+  const m = modal(title, `<p class="small muted" style="margin-top:0">${head}</p><div class="dl">${items.map((r, i) => { const lock = r.rahasia && !adm; return `<div class="gx" data-i="${i}"><div class="dl-r${lock ? '' : ' gx-h'}"${lock ? '' : ' role="button" tabindex="0" aria-expanded="false"'}><span>${esc(r.label)}</span><span class="dl-y">${r.n} alumni${lock ? '' : ` <i class="gx-c">${svg('<path d="m6 9 6 6 6-6"/>')}</i>`}</span></div><div class="gx-b" hidden></div></div>`; }).join('')}</div>`, { size: 'lg' });
+  const toggle = async (h) => {
+    const g = h.parentElement, b = g.querySelector('.gx-b'), open = b.hidden; b.hidden = !open; h.setAttribute('aria-expanded', open); g.classList.toggle('open', open);
+    if (!open || b.dataset.ok) return; b.innerHTML = '<div class="skeleton">Memuat…</div>';
+    try { const d = await api(items[+g.dataset.i].url); b.innerHTML = d.rows.length ? d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${esc(line(r))}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('') : '<p class="muted small">Tidak ada data.</p>'; b.dataset.ok = 1; }
+    catch (er) { b.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
+  };
+  m.body.onclick = (e) => { if (e.target.closest('a')) { m.close(); return; } const h = e.target.closest('.gx-h'); if (h) toggle(h); };
+  m.body.onkeydown = (e) => { const h = e.target.closest('.gx-h'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(h); } };
+}
 /* kartu berhalaman: 5 baris per halaman (jumlah kolom mengikuti lebar) */
 function pager(el, items, onPick) {
   let pg = 0, lw = 0; el.innerHTML = '<div class="kg"></div><div class="kpg"></div>'; const g = el.firstChild, p = el.lastChild;
@@ -109,7 +122,7 @@ export function kampus(box) {
       ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div data-nm="${esc(r.nama)}" aria-label="${esc(r.nama)}: ${r.n} alumni" role="button" tabindex="0" class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.ikon || r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
     box.querySelector('.tm')?.addEventListener('click', async (e) => {
       const b = e.target.closest('.tm-b'); if (!b) return; const nm = b.dataset.nm; const m = modal('Rumpun ' + nm, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
-      try { const x = await api('/rumpun-detail?' + qs({ nama: nm, angkatan: a, jenjang: f })); m.body.innerHTML = x.rows.length ? `<p class="small muted" style="margin-top:0">${x.rows.length} jurusan</p><div class="dl">${x.rows.map((r) => `<div class="dl-r"><span>${esc(r.jurusan)}</span><span class="dl-y">${r.n} alumni</span></div>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; }
+      try { const x = await api('/rumpun-detail?' + qs({ nama: nm, angkatan: a, jenjang: f })); m.close(); if (!x.rows.length) return modal('Rumpun ' + nm, '<p class="muted">Tidak ada data.</p>', { size: 'lg' }); groupModal('Rumpun ' + nm, x.rows.length + ' jurusan', x.rows.map((r) => ({ label: r.jurusan, n: r.n, rahasia: r.rahasia, url: '/jurusan-detail?' + qs({ nama: r.jurusan, angkatan: a, jenjang: f }) })), (r) => [r.jenjang, r.universitas].filter(Boolean).join(' · ') || 'Pendidikan'); }
       catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
     });
     box.querySelector('#kj').onchange = (e) => { f = e.target.value; load(a); };
@@ -128,7 +141,7 @@ export function pekerjaan(box) {
       ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div data-nm="${esc(r.nama)}" aria-label="${esc(r.nama)}: ${r.n} alumni" role="button" tabindex="0" class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(ICS[r.ikon || r.nama] || IC[r.ikon] || ICS.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : ''}`;
     box.querySelector('.tm')?.addEventListener('click', async (e) => {
       const b = e.target.closest('.tm-b'); if (!b) return; const m = modal('Sektor ' + b.dataset.nm, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
-      try { const x = await api('/sektor-detail?' + qs({ nama: b.dataset.nm, angkatan: a, kategori: f })); m.body.innerHTML = x.rows.length ? `<p class="small muted" style="margin-top:0">${x.rows.length} instansi</p><div class="dl">${x.rows.map((r) => `<div class="dl-r"><span>${esc(r.instansi)}</span><span class="dl-y">${r.n} alumni</span></div>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; }
+      try { const x = await api('/sektor-detail?' + qs({ nama: b.dataset.nm, angkatan: a, kategori: f })); m.close(); if (!x.rows.length) return modal('Sektor ' + b.dataset.nm, '<p class="muted">Tidak ada data.</p>', { size: 'lg' }); groupModal('Sektor ' + b.dataset.nm, x.rows.length + ' instansi', x.rows.map((r) => ({ label: r.instansi, n: r.n, rahasia: r.rahasia, url: '/pekerjaan-detail?' + qs({ nama: r.instansi, angkatan: a, kategori: f }) })), (r) => r.jabatan || 'Bekerja'); }
       catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
     });
     box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };

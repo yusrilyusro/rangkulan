@@ -59,7 +59,8 @@ const sections = (people) => [
 ];
 
 /* Kampus / pekerjaan: agregat untuk semua anggota; daftar nama hanya lewat endpoint detail (STIN dan BIN: khusus admin) */
-const RAHASIA = /intelijen negara|\b(BIN|STIN)\b/i;
+const RAHASIA = /intelijen|\b(BIN|STIN)\b/i;
+const JUR_RAHASIA = /intelijen|\bagen\b|\b(BIN|STIN)\b/i; // jurusan yang daftar namanya tidak dibuka untuk non-admin
 const JJ = { Diploma: 'Diploma', Sarjana: 'Sarjana atau Setara', Master: 'Magister', Doktor: 'Doktor', Profesi: 'Profesi' };
 const KATEGORI_KERJA = require('./profile').OPT.kategori_kerja; // sama dengan isian profil (admin bisa menambah)
 const RUMPUN = [
@@ -190,9 +191,19 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const nama = norm(req.query.nama); const cfg = await rumpunCfg(); const jj = JJ[req.query.jenjang]; const m = new Map();
     for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
       const seen = new Set();
-      for (const e of normData(x.data).education || []) { const j = norm(e.jurusan); if (!j || (jj && e.jenjang !== jj) || cfg.of(j) !== nama || seen.has(jkey(j))) continue; seen.add(jkey(j)); const k = jkey(j); const o = m.get(k) || { jurusan: j, n: 0 }; o.n++; m.set(k, o); }
+      for (const e of normData(x.data).education || []) { const j = norm(e.jurusan); if (!j || (jj && e.jenjang !== jj) || cfg.of(j) !== nama || seen.has(jkey(j))) continue; seen.add(jkey(j)); const k = jkey(j); const o = m.get(k) || { jurusan: j, n: 0, rahasia: JUR_RAHASIA.test(j) }; o.n++; m.set(k, o); }
     }
     res.json({ nama, rows: [...m.values()].sort((a, b) => b.n - a.n || a.jurusan.localeCompare(b.jurusan, 'id')) });
+  });
+  /* daftar alumni satu jurusan (membuka ikon v di popup rumpun); anggota shadow tidak muncul */
+  r.get('/jurusan-detail', async (req, res) => {
+    const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Jurusan wajib diisi');
+    if (JUR_RAHASIA.test(nama) && req.user.role !== 'admin') throw new HttpError(403, 'Daftar nama untuk jurusan ini tidak dapat dilihat');
+    const jj = JJ[req.query.jenjang]; const out = [];
+    for (const x of angRows(await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+      for (const e of normData(x.data).education || []) if (jkey(e.jurusan) === jkey(nama) && (!jj || e.jenjang === jj)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jenjang: e.jenjang || '', universitas: e.universitas || '', y: span(e, 'saat_ini') });
+    }
+    res.json({ nama, rows: out });
   });
   /* admin: kelola rumpun jurusan */
   r.get('/rumpun-admin', ADMIN, async (req, res) => {
@@ -221,7 +232,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const nama = norm(req.query.nama); const sc = await sektorCfg(); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const m = new Map();
     for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
       const seen = new Set();
-      for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.ofJob(j) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0 }; o.n++; m.set(jkey(p), o); }
+      for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.ofJob(j) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0, rahasia: RAHASIA.test(p) }; o.n++; m.set(jkey(p), o); }
     }
     res.json({ nama, rows: [...m.values()].sort((a, b) => b.n - a.n || a.instansi.localeCompare(b.instansi, 'id')) });
   });
