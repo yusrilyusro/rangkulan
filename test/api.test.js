@@ -505,7 +505,8 @@ test('agenda: impor konfirmasi massal (admin) mencocokkan nama, pratinjau, tanpa
   const ag = (await a.post('/agenda', { judul: 'Perkumpulan', tanggal: '2099-05-01', angkatan: 6 })).body;
   const c1 = await login('bi1@contoh.id', 'sandi-im-1234'); assert.equal((await c1.post(`/agenda/${ag.id}/impor`, { hadir: 'x' })).status, 403);
   const pv = (await a.post(`/agenda/${ag.id}/impor`, { hadir: 'budi mq santoso, Tidak Ada', tidak: 'CITRA LESTARI' })).body;
-  assert.equal(pv.hadir.cocok, 1); assert.deepEqual(pv.hadir.tidak_ditemukan, ['Tidak Ada']); assert.equal(pv.disimpan, false);
+  assert.equal(pv.hadir.cocok, 1); assert.deepEqual(pv.hadir.tidak_ditemukan, ['Tidak Ada']); assert.equal(pv.disimpan, false); assert.ok(Array.isArray(pv.saran['Tidak Ada']));
+  assert.deepEqual((await a.post(`/agenda/${ag.id}/impor`, { hadir: 'Budi MQ Santosa' })).body.saran['Budi MQ Santosa'], ['Budi M.Q. Santoso'], 'saran ejaan mirip');
   assert.equal((await a.get(`/agenda/${ag.id}`)).body.hadir, 0, 'pratinjau tidak menyimpan');
   await a.post(`/agenda/${ag.id}/impor`, { hadir: 'budi mq santoso', tidak: 'Citra Lestari', simpan: true });
   const d = (await a.get(`/agenda/${ag.id}`)).body; assert.equal(d.hadir, 1); assert.equal(d.tidak, 1);
