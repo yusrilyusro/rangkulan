@@ -4,7 +4,7 @@ import { state, api, esc, icon, toast, modal, busy, confirmBox, field, empty, fm
 const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const hari = (t) => `${HR[new Date(t + 'T00:00:00').getDay()]}, ${fmtDate(t)}`;
 export const JN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
-export const bar = (x) => { const t = x.total || 0, pc = (n) => (t ? (n / t) * 100 : 0); return `<div class="ag-bar" role="img" aria-label="${x.hadir} hadir, ${x.tidak} tidak hadir, ${x.belum} belum konfirmasi dari ${t}"><i class="y" style="width:${pc(x.hadir)}%"></i><i class="n" style="width:${pc(x.tidak)}%"></i></div><div class="small muted ag-leg"><span><b class="gy">●</b> Hadir ${x.hadir}</span><span><b class="gn">●</b> Tidak hadir ${x.tidak}</span><span><b class="gb">●</b> Belum ${x.belum}</span><span>dari ${t} anggota</span></div>`; };
+export const bar = (x) => { const t = x.total || 0, pc = (n) => (t ? (n / t) * 100 : 0); return `<div class="ag-bar" role="img" aria-label="${x.hadir} hadir, ${x.tidak} tidak hadir, ${x.belum} belum konfirmasi dari ${t}"><i class="y" style="width:${pc(x.hadir)}%"></i><i class="n" style="width:${pc(x.tidak)}%"></i></div><div class="small muted ag-leg"><span><b class="ag-y">●</b> Hadir ${x.hadir}</span><span><b class="ag-n">●</b> Tidak hadir ${x.tidak}</span><span><b class="ag-b">●</b> Belum ${x.belum}</span><span>dari ${t} anggota</span></div>`; };
 const jamTxt = (x) => (x.jam ? `${x.jam}${x.jam_selesai ? '–' + x.jam_selesai : ''} WIB` : '');
 
 export default async function (el) {
