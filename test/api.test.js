@@ -550,3 +550,18 @@ test('agenda: ekspor Excel hanya admin', async () => {
   const r = await fetch(base + `/agenda/${ag.id}/ekspor`, { headers: { Cookie: a.cookie() } });
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /spreadsheetml/); const b = Buffer.from(await r.arrayBuffer()); assert.equal(b.slice(0, 2).toString(), 'PK');
 });
+
+test('berpulang: admin menandai anggota, keluar dari Aktif, doa 1 akun 1 hitungan, hapus mengaktifkan kembali', async () => {
+  const a = await ensureAdmin(); await a.post('/users', { name: 'Almarhum Contoh', angkatan: 6, member_no: 'IKB-0888', password: 'sandi-awal-1' }); await a.post('/users', { name: 'Pendoa Satu', angkatan: 6, member_no: 'IKB-0889', password: 'sandi-awal-1' });
+  const p = await login('pendoasatu', 'sandi-awal-1'); const uid = (await a.get('/users?q=IKB-0888')).body.rows[0].id;
+  assert.equal((await p.get('/berpulang/kandidat')).status, 403); assert.equal((await p.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2024-01-02' })).status, 403, 'hanya admin');
+  assert.ok((await a.get('/berpulang/kandidat')).body.rows.some((u) => u.id === uid));
+  assert.equal((await a.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2999-01-01' })).status, 400, 'tanggal masa depan');
+  const r = await a.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2024-01-02' }); assert.equal(r.status, 201); const id = r.body.id;
+  assert.equal((await a.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2024-01-02' })).status, 409);
+  assert.ok(!(await p.get('/alumni?q=IKB-0888')).body.rows.some((x) => x.key === 'IKB-0888'), 'hilang dari Aktif');
+  assert.deepEqual((await p.post(`/berpulang/${id}/doa`)).body, { saya: true, n: 1 }); const l = (await p.get('/berpulang')).body.rows[0]; assert.equal(l.nama, 'Almarhum Contoh'); assert.equal(l.n, 1); assert.equal(l.saya, true);
+  assert.deepEqual((await p.post(`/berpulang/${id}/doa`)).body, { saya: false, n: 0 });
+  assert.equal((await a.put('/berpulang/' + id, { tanggal: '2024-02-03' })).status, 200); assert.equal((await p.del('/berpulang/' + id)).status, 403);
+  assert.equal((await a.del('/berpulang/' + id)).status, 200); assert.ok((await p.get('/alumni?q=IKB-0888')).body.rows.some((x) => x.key === 'IKB-0888'), 'aktif kembali');
+});

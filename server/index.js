@@ -222,6 +222,7 @@ api.post('/auth/password', async (req, res) => {
 
 api.use(require('./profile')());
 api.use(require('./alumni')({ ADMIN }));
+api.use(require('./berpulang')({ ADMIN }));
 const opsi = require('./opsi')({ ADMIN });
 api.use(opsi);
 api.use(require('./logo')({ ADMIN }));
