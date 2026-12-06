@@ -44,6 +44,14 @@ export default async function (el) {
       try { await api(r ? '/agenda/' + r.id : '/agenda', { method: r ? 'PUT' : 'POST', body: { jenis: v('#aje'), judul: v('#aj'), tanggal: v('#at'), angkatan: v('#aa'), jam: v('#am'), jam_selesai: v('#as'), tempat: v('#ap'), tautan: v('#al'), kuota: v('#ak'), deskripsi: v('#ad') } }); m.close(); toast('Agenda disimpan'); load(); }
       catch (er) { const x = m.el.querySelector('#ae'); x.hidden = false; x.textContent = er.message; } });
   }
+  function impor(x, done) {
+    const m = modal('Impor konfirmasi: ' + x.judul, `<div class="alert err" id="ie" hidden></div><p class="small muted" style="margin-top:0">Tempel nama dipisah koma atau baris baru. Nama dicocokkan dengan data anggota (tanpa peka huruf/tanda baca). Kehadiran yang sudah “hadir” tidak diturunkan.</p>${field('Hadir', '<textarea class="in" id="ih" rows="5"></textarea>')}<div style="height:10px"></div>${field('Tidak hadir', '<textarea class="in" id="it" rows="5"></textarea>')}<div id="ir" class="small" style="margin-top:10px"></div>`, { footer: '<button class="btn ghost" data-close>Tutup</button><button class="btn ghost" id="ik">Periksa</button><button class="btn" id="is" disabled>Simpan</button>' });
+    const run = async (simpan) => { const z = m.el.querySelector('#ie'); z.hidden = true; try { const r = await api(`/agenda/${x.id}/impor`, { method: 'POST', body: { hadir: m.el.querySelector('#ih').value, tidak: m.el.querySelector('#it').value, simpan } });
+      const L = (t, o) => `<b>${t}</b>: ${o.cocok} cocok${o.tidak_ditemukan.length ? `<br>Tidak ditemukan (${o.tidak_ditemukan.length}): ${o.tidak_ditemukan.map(esc).join(', ')}` : ''}${o.ganda.length ? `<br>Nama ganda, dilewati (${o.ganda.length}): ${o.ganda.map(esc).join(', ')}` : ''}${o.konflik?.length ? `<br>Sudah hadir, dilewati (${o.konflik.length}): ${o.konflik.map(esc).join(', ')}` : ''}`;
+      m.el.querySelector('#ir').innerHTML = (r.disimpan ? '<b>Tersimpan.</b><br>' : '') + L('Hadir', r.hadir) + '<br>' + L('Tidak hadir', r.tidak); m.el.querySelector('#is').disabled = r.disimpan; if (r.disimpan) { toast('Konfirmasi diimpor'); done(); } } catch (er) { z.hidden = false; z.textContent = er.message; } };
+    m.el.querySelector('#ik').onclick = (e) => busy(e.currentTarget, async () => { await run(false); m.el.querySelector('#is').disabled = false; });
+    m.el.querySelector('#is').onclick = (e) => busy(e.currentTarget, () => run(true));
+  }
   /* detail agenda: hadir / tidak hadir / belum konfirmasi, per angkatan, berhalaman (data dari database) */
   async function detail(id, after) {
     const x = await api('/agenda/' + id); let st = 'hadir', ang = '', page = 1;
@@ -54,11 +62,12 @@ export default async function (el) {
       const T = [['hadir', 'Hadir', x.hadir], ['tidak', 'Tidak hadir', x.tidak], ['belum', 'Belum konfirmasi', x.belum]];
       box.innerHTML = `<div class="small muted">${esc(JN[x.jenis] || JN.reuni)} · ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.angkatan ? ` · Khusus ${esc(angLabel(x.angkatan))}` : ''}</div>
         ${x.tautan ? `<div class="small"><a href="${esc(x.tautan)}" target="_blank" rel="noopener noreferrer">${esc(x.tautan)}</a></div>` : ''}${x.deskripsi ? `<p style="white-space:pre-line;margin:8px 0">${esc(x.deskripsi)}</p>` : ''}
-        <div style="margin:12px 0">${bar(x)}</div>
+        <div style="margin:12px 0">${bar(x)}</div>${state.user.role === 'admin' ? '<button class="btn ghost sm" id="imp">Impor konfirmasi</button>' : ''}
         <div class="tabs" id="dtab">${T.map(([k, l, n]) => `<button data-s="${k}" class="${k === st ? 'on' : ''}">${l} (${n})</button>`).join('')}</div>
         <div class="ag-chips"><button class="btn ${ang ? 'ghost' : ''} sm" data-a="">Semua angkatan</button>${o.per_angkatan.map((p) => `<button class="btn ${String(p.angkatan) === String(ang) ? '' : 'ghost'} sm" data-a="${p.angkatan}">${esc(angLabel(p.angkatan))} (${p.n})</button>`).join('')}</div>
         ${o.rows.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Nama</th><th>Angkatan</th></tr></thead><tbody>${o.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(angLabel(r.angkatan))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0">Tidak ada data.</p>'}
         <div class="ag-pg"><button class="btn ghost sm" data-p="-1" ${page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button><span class="small muted">Halaman ${o.page} dari ${o.pages} · ${o.total} orang</span><button class="btn ghost sm" data-p="1" ${page >= o.pages ? 'disabled' : ''}>Berikutnya ›</button></div>`;
+      box.querySelector('#imp')?.addEventListener('click', () => impor(x, async () => { Object.assign(x, await api('/agenda/' + id)); draw(); }));
       box.querySelector('#dtab').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { st = b.dataset.s; ang = ''; page = 1; draw(); } };
       box.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { ang = b.dataset.a; page = 1; draw(); }; });
       box.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { page += +b.dataset.p; draw(); }; });

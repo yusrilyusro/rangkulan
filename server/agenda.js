@@ -97,6 +97,26 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     res.json({ rows });
   });
 
+  /* impor konfirmasi massal (admin): cocokkan nama ke anggota; simpan=false hanya pratinjau. Tidak menurunkan 'hadir' menjadi 'tidak'. */
+  const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const names = (t) => [...new Set(String(t || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean))];
+  r.post('/agenda/:id/impor', ADMIN, async (req, res) => {
+    const a = await q1('SELECT id,angkatan,judul FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
+    const users = await q(`SELECT u.id,u.name FROM users u WHERE ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''}`);
+    const idx = new Map(); for (const u of users) { const k = norm(u.name); (idx.get(k) || idx.set(k, []).get(k)).push(u); }
+    const out = { hadir: { cocok: 0, tidak_ditemukan: [], ganda: [] }, tidak: { cocok: 0, tidak_ditemukan: [], ganda: [], konflik: [] } }, todo = [], seen = new Set();
+    for (const st of ['hadir', 'tidak']) for (const n of names(req.body?.[st])) {
+      const m = idx.get(norm(n)) || []; if (!m.length) { out[st].tidak_ditemukan.push(n); continue; } if (m.length > 1) { out[st].ganda.push(n); continue; }
+      if (seen.has(m[0].id)) continue; seen.add(m[0].id); todo.push([m[0].id, st, n]);
+    }
+    const cur = new Map((await q('SELECT user_id,status FROM agenda_rsvp WHERE agenda_id=?', a.id)).map((x) => [x.user_id, x.status]));
+    const apply = [];
+    for (const [uid, st, n] of todo) { if (st === 'tidak' && cur.get(uid) === 'hadir') { out.tidak.konflik.push(n); continue; } out[st].cocok++; apply.push([uid, st]); }
+    if (req.body?.simpan) await tx(async () => { for (const [uid, st] of apply) { if (cur.has(uid)) await run('UPDATE agenda_rsvp SET status=?, updated_at=? WHERE agenda_id=? AND user_id=?', st, nowStr(), a.id, uid); else await run('INSERT INTO agenda_rsvp(agenda_id,user_id,status,updated_at) VALUES(?,?,?,?)', a.id, uid, st, nowStr()); } });
+    if (req.body?.simpan) await audit(req.user, 'IMPOR', 'agenda_rsvp', a.judul, { hadir: out.hadir.cocok, tidak: out.tidak.cocok }, req.ip);
+    res.json({ ...out, disimpan: !!req.body?.simpan });
+  });
+
   /* otorisasi pengelola agenda (admin) */
   r.get('/agenda-penulis', ADMIN, async (req, res) => res.json({ rows: await q('SELECT u.id,u.name,u.username,u.member_no,u.angkatan FROM agenda_penulis w JOIN users u ON u.id=w.user_id ORDER BY u.name') }));
   r.put('/agenda-penulis/:id', ADMIN, async (req, res) => {
