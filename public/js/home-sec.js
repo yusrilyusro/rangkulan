@@ -77,19 +77,20 @@ function squarify(items, W, H) {
   return out;
 }
 
-const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="${k.logo ? `/uploads/logo-${slug(k.nama)}.webp?v=${k.logo}` : `/logos/${slug(k.nama)}.png`}" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
-const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); i.complete ? ok() : i.addEventListener('load', ok); });
+const DEF_INSTANSI = '/logos/default-instansi.png'; // logo bawaan untuk instansi yang belum diunggah logonya
+const cards = (items, off = 0, def = '') => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="${k.logo ? `/uploads/logo-${slug(k.nama)}.webp?v=${k.logo}` : `/logos/${slug(k.nama)}.png`}" ${def ? `data-def="${def}"` : ''} alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
+const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); const bad = () => { if (i.dataset.def && !i.src.endsWith(i.dataset.def)) i.src = i.dataset.def; }; i.addEventListener('error', bad); i.complete ? (i.naturalWidth ? ok() : bad()) : i.addEventListener('load', ok); });
 const listModal = async (title, url, line) => {
   const m = modal(title, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
   try { const d = await api(url); m.body.innerHTML = d.rows.length ? `<div class="dl">${d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${line(r)}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; m.body.onclick = (e) => { if (e.target.closest('a')) m.close(); }; }
   catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 };
 /* kartu berhalaman: 5 baris per halaman (jumlah kolom mengikuti lebar) */
-function pager(el, items, onPick) {
+function pager(el, items, onPick, def = '') {
   let pg = 0, lw = 0; el.innerHTML = '<div class="kg"></div><div class="kpg"></div>'; const g = el.firstChild, p = el.lastChild;
   const draw = () => {
     const cols = Math.max(1, Math.floor(((el.clientWidth || 600) + 10) / 260)), size = cols * 5, pages = Math.max(1, Math.ceil(items.length / size)); pg = Math.min(pg, pages - 1);
-    g.innerHTML = cards(items.slice(pg * size, pg * size + size), pg * size); logos(g);
+    g.innerHTML = cards(items.slice(pg * size, pg * size + size), pg * size, def); logos(g);
     p.innerHTML = pages > 1 ? `<button data-d="-1" ${pg <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${pg + 1}/${pages}</span><button data-d="1" ${pg >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button>` : '';
   };
   el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { pg += +b.dataset.d; draw(); return; } const c = e.target.closest('.kc.click'); if (c) onPick(items[+c.dataset.i]); };
@@ -132,7 +133,7 @@ export function pekerjaan(box) {
       catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
     });
     box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
-    if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')));
+    if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')), DEF_INSTANSI);
   })('');
 }
 
