@@ -349,7 +349,7 @@ test('homepage: otorisasi penulis pengumuman, kegiatan, dan Rayakan (satu kali, 
 test('sektor industri + ringkasan hobi/minat: admin kelola sektor', async () => {
   const a = await ensureAdmin();
   const d = await a.get('/pekerjaan-data'); assert.equal(d.status, 200); assert.ok(Array.isArray(d.body.sektor));
-  const s = await a.get('/alumni-ringkasan'); assert.deepEqual(s.body.sections.map((x) => x.key), ['gender', 'agama', 'hobi', 'minat']);
+  const s = await a.get('/alumni-ringkasan'); assert.deepEqual(s.body.sections.map((x) => x.key), ['gender', 'agama', 'darah', 'hobi', 'minat']);
   assert.equal((await a.post('/sektor', { nama: 'Pertahanan Siber', ikon: 'Lainnya' })).status, 200);
   assert.equal((await a.post('/sektor', { nama: 'Pertahanan Siber', ikon: 'Lainnya' })).status, 409);
   assert.equal((await a.put('/sektor-instansi', { jurusan: 'PT Contoh Abadi', rumpun: 'Pertahanan Siber' })).status, 200);
@@ -372,6 +372,14 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
   assert.equal(s.profil_terisi, false); assert.equal(s.name, 'Alumni Contoh'); assert.equal(s.kota, 'Kota Bandar Lampung'); assert.deepEqual(s.pekerjaan, []); assert.deepEqual(s.pendidikan, []); assert.equal(s.kontak.email, '');
   const kd = (await v.get('/kampus-data')).body.kampus; assert.deepEqual(kd.map((k) => [k.nama, k.n, k.rahasia]), [['Sekolah Tinggi Intelijen Negara (STIN)', 1, true]], 'kartu STIN tampil untuk non-admin, kampus lain anggota shadow tidak dihitung');
   const pd = (await v.get('/pekerjaan-data')).body.instansi; assert.deepEqual(pd.map((k) => [k.nama, k.n, k.rahasia]), [['Badan Intelijen Negara (BIN)', 1, true]]);
+  assert.equal((await v.get('/jurusan-detail?nama=' + encodeURIComponent('Intelijen Negara'))).status, 403, 'jurusan intelijen tidak bisa dibuka non-admin');
+  assert.equal((await v.get('/jurusan-detail?nama=' + encodeURIComponent('Agen'))).status, 403);
+  const jd = await a.get('/jurusan-detail?nama=' + encodeURIComponent('Intelijen Negara')); assert.equal(jd.status, 200); assert.equal(jd.body.rows[0].key, 'IKB-0101', 'admin melihat nama alumni jurusan');
+  const rd = (await v.get('/rumpun-detail?nama=' + encodeURIComponent('Hukum dan Pemerintahan'))).body.rows; assert.ok(rd.some((r) => r.jurusan === 'Intelijen Negara' && r.rahasia), 'jurusan intelijen ditandai rahasia');
+  assert.equal((await v.get('/ringkasan-detail?bagian=ngawur&nilai=O')).status, 400);
+  assert.ok((await a.get('/ringkasan-detail?bagian=darah&nilai=O')).body.rows.some((r) => r.key === 'IKB-0101'), 'admin melihat nama pada popup golongan darah');
+  assert.ok(!(await v.get('/ringkasan-detail?bagian=darah&nilai=O')).body.rows.some((r) => r.key === 'IKB-0101'), 'anggota shadow tidak disebut namanya bagi non-admin');
+  const rg = (await v.get('/alumni-ringkasan')).body; assert.ok(rg.sections.find((x) => x.key === 'darah').items.some((i) => i.label === 'O' && i.n >= 1), 'anggota shadow ikut dihitung di statistik (golongan darah)');
   assert.equal((await v.get('/kampus-detail?nama=' + encodeURIComponent('Sekolah Tinggi Intelijen Negara (STIN)'))).status, 403, 'daftar nama tetap terkunci');
   const ad = (await a.get('/alumni/IKB-0101')).body; assert.equal(ad.profil_terisi, true); assert.equal(ad.pekerjaan.length, 1, 'admin melihat semuanya');
   const row = (await a.get('/users?q=Xena')).body.rows[0]; assert.equal(row.mode, 'shadow'); assert.equal(row.mode_override, null);
@@ -444,6 +452,12 @@ test('journey kelengkapan: total per angkatan', async () => {
   const j = (await a.get('/kelengkapan-journey')).body; assert.equal(j.tahap.length, 5); assert.equal(j.per[0].total, 120); assert.equal(j.per[2].total, null); assert.equal(j.sum_total, 215);
   assert.equal((await a.get('/kelengkapan-journey?angkatan=1')).body.tahap[0].n, 120);
   assert.equal((await client().get('/kelengkapan-journey')).status, 401);
+});
+
+test('profil: nama lengkap tanpa - . \' dan tiap kata berawal huruf kapital', async () => {
+  const ad = await ensureAdmin(); await ad.put('/settings', { profile_lock: false }); await ad.post('/users', { name: 'Nama Uji', angkatan: 2, member_no: 'IKB-0777', password: 'sandi-awal-1' }); const al = await login('namauji', 'sandi-awal-1'); const put = (n) => al.put('/profile', { draft: true, full_name: n });
+  for (const n of ['Budi-Santoso', 'Budi S. Santoso', "D'Arc Putri", 'budi santoso', 'Budi santoso']) assert.equal((await put(n)).status, 400, n);
+  const ok = await put('Bima Sakti'); assert.equal(ok.status, 200, JSON.stringify(ok.body));
 });
 
 test('admin mengganti nama angkatan', async () => {
@@ -545,4 +559,66 @@ test('agenda: ekspor Excel hanya admin', async () => {
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /spreadsheetml/); const b = Buffer.from(await r.arrayBuffer()); assert.equal(b.slice(0, 2).toString(), 'PK');
   const wb = new (require('exceljs').Workbook)(); await wb.xlsx.load(b); const ws = wb.worksheets[0]; assert.equal(ws.getRow(1).getCell(4).value, 'Domisili (Kota/Kabupaten)'); assert.equal(ws.getRow(1).getCell(5).value, 'Status Konfirmasi'); assert.equal(ws.getRow(2).getCell(4).value, '-', 'tanpa profil → -');
   const kab = require('../server/profile').normData(JSON.stringify({ address: { ktp: { kab: { kode: '18.71', nama: 'Kota Bandar Lampung' } }, domisili_list: [{ saat_ini: true, kab: { kode: '31.74', nama: 'Kota Jakarta Selatan' } }] } })).address; assert.ok(kab, 'normData memuat address');
+});
+
+test('berpulang: admin menandai anggota, keluar dari Aktif, doa 1 akun 1 hitungan, hapus mengaktifkan kembali', async () => {
+  const a = await ensureAdmin(); await a.post('/users', { name: 'Almarhum Contoh', angkatan: 6, member_no: 'IKB-0888', password: 'sandi-awal-1' }); await a.post('/users', { name: 'Pendoa Satu', angkatan: 6, member_no: 'IKB-0889', password: 'sandi-awal-1' });
+  const p = await login('pendoasatu', 'sandi-awal-1'); const uid = (await a.get('/users?q=IKB-0888')).body.rows[0].id;
+  assert.equal((await p.get('/berpulang/kandidat')).status, 403); assert.equal((await p.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2024-01-02' })).status, 403, 'hanya admin');
+  assert.ok((await a.get('/berpulang/kandidat')).body.rows.some((u) => u.id === uid));
+  assert.equal((await a.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2999-01-01' })).status, 400, 'tanggal masa depan');
+  const r = await a.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2024-01-02' }); assert.equal(r.status, 201); const id = r.body.id;
+  assert.equal((await a.post('/berpulang', { user_id: uid, angkatan: 6, tanggal: '2024-01-02' })).status, 409);
+  assert.ok(!(await p.get('/alumni?q=IKB-0888')).body.rows.some((x) => x.key === 'IKB-0888'), 'hilang dari Aktif');
+  assert.deepEqual((await p.post(`/berpulang/${id}/doa`)).body, { saya: true, n: 1 }); const l = (await p.get('/berpulang')).body.rows[0]; assert.equal(l.nama, 'Almarhum Contoh'); assert.equal(l.n, 1); assert.equal(l.saya, true);
+  assert.deepEqual((await p.post(`/berpulang/${id}/doa`)).body, { saya: false, n: 0 });
+  assert.equal((await a.put('/berpulang/' + id, { tanggal: '2024-02-03' })).status, 200); assert.equal((await p.del('/berpulang/' + id)).status, 403);
+  assert.equal((await a.del('/berpulang/' + id)).status, 200); assert.ok((await p.get('/alumni?q=IKB-0888')).body.rows.some((x) => x.key === 'IKB-0888'), 'aktif kembali');
+});
+
+test('Shadow: ulang tahun tetap muncul di kalender (tanpa foto), angkatan tampil', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 6, email: e, password: 'sandi-sh-12345' })).body; return { u, c: await login(e, 'sandi-sh-12345') }; };
+  const x = await mk('Bayangan Kal', 'bk@contoh.id'), y = await mk('Pelihat Kal', 'pk@contoh.id');
+  const hi = new Date().toISOString().slice(0, 10); await x.c.put('/profile', { draft: true, identity: { tanggal_lahir: '1991' + hi.slice(4) } });
+  assert.equal((await a.put('/users/' + x.u.id, { mode: 'shadow' })).status, 200);
+  const r = (await y.c.get('/ulang-tahun')).body.rows.find((z) => z.id === x.u.id); assert.ok(r, 'tetap di kalender'); assert.equal(r.photo, null); assert.equal(r.angkatan, 6); assert.equal(r.pekerjaan, '');
+});
+
+test('rapikan nama: pratinjau lalu terapkan', async () => {
+  const a = await ensureAdmin();
+  const { run, q1 } = require('../server/db');
+  await run("INSERT INTO master_alumni(email,name,created_at) VALUES(?,?,?)", 'rapi1@example.com', 'BUDI SANTOSO, S.H.', '2026-01-01');
+  const p = await a.post('/master/rapikan-nama', { apply: false });
+  assert.equal(p.status, 200); assert.ok(p.body.daftar.some((c) => c.lama === 'BUDI SANTOSO, S.H.' && c.baru === 'Budi Santoso, S.H.'));
+  assert.equal((await q1("SELECT name FROM master_alumni WHERE email='rapi1@example.com'")).name, 'BUDI SANTOSO, S.H.', 'pratinjau tidak mengubah');
+  assert.equal((await a.post('/master/rapikan-nama', { apply: true })).body.diterapkan, true);
+  assert.equal((await q1("SELECT name FROM master_alumni WHERE email='rapi1@example.com'")).name, 'Budi Santoso, S.H.');
+  assert.equal((await client().post('/master/rapikan-nama', {})).status, 401);
+});
+
+test('domisili luar negeri: validasi, peta luar, filter direktori; anggota shadow disembunyikan', async () => {
+  const a = await ensureAdmin(); await a.put('/settings', { profile_lock: false });
+  for (const [n, no] of [['Hans Jerman', 'IKB-0201'], ['Shin Jepang', 'IKB-0202'], ['Lia Pengamat', 'IKB-0203']]) await a.post('/users', { name: n, angkatan: 5, member_no: no, password: 'sandi-awal-1' });
+  const neg = (await a.get('/negara')).body; assert.ok(neg.length > 200 && neg.some((c) => c.kode === 'DE' && c.nama === 'Jerman') && !neg.some((c) => c.kode === 'ID'));
+  const h = await login('hansjerman', 'sandi-awal-1'), s = await login('shinjepang', 'sandi-awal-1'), v = await login('liapengamat', 'sandi-awal-1');
+  assert.equal((await h.put('/profile', { draft: true, address: { domisili_list: [{ luar_negeri: true, negara: 'XX', kota_ln: 'Berlin' }] } })).status, 400, 'negara tidak valid ditolak');
+  assert.equal((await h.put('/profile', { draft: true, address: { domisili_list: [{ luar_negeri: true, negara: 'DE', kota_ln: 'Berlin' }] } })).status, 200);
+  assert.equal((await s.put('/profile', { draft: true, address: { domisili_list: [{ luar_negeri: true, negara: 'JP', kota_ln: 'Tokyo' }] } })).status, 200);
+  const row = (await a.get('/users?q=Shin')).body.rows[0]; await a.put('/users/' + row.id, { mode: 'shadow' });
+  const la = (await a.get('/peta')).body.luar, lv = (await v.get('/peta')).body.luar;
+  assert.deepEqual(la.filter((p) => ['DE', 'JP'].includes(p.kode)).map((p) => [p.kode, p.n, p.w]).sort(), [['DE', 1, 'eropa'], ['JP', 1, 'asia']], 'admin melihat semua');
+  assert.deepEqual(lv.filter((p) => ['DE', 'JP'].includes(p.kode)).map((p) => p.kode), ['DE'], 'negara anggota shadow tersembunyi bagi non-admin');
+  const dir = (await v.get('/alumni?negara=DE')).body.rows; assert.deepEqual(dir.map((r) => [r.name, r.kota]), [['Hans Jerman', 'Berlin, Jerman']]);
+  assert.equal((await v.get('/alumni?negara=JP')).body.rows.length, 0);
+  assert.equal((await v.get('/alumni/IKB-0202')).body.kota, '', 'domisili luar negeri anggota shadow tidak bocor');
+});
+
+test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {
+  const a = await ensureAdmin(); await a.put('/settings', { alumni_total: '500' }); await a.put('/kelengkapan-total', { totals: { 5: 40 } });
+  const all = (await a.get('/dashboard-stat')).body, s5 = (await a.get('/dashboard-stat?angkatan=5')).body, s9 = (await a.get('/dashboard-stat?angkatan=9')).body;
+  assert.equal(all.total, 500); assert.ok(all.terpetakan >= s5.terpetakan && all.angkatan >= 1);
+  const bp = await a.post('/berpulang', { user_id: (await a.get('/users?q=Hans')).body.rows[0].id, angkatan: 5, tanggal: '2026-01-01' }); assert.equal(bp.status, 201, JSON.stringify(bp.body));
+  const s5b = (await a.get('/dashboard-stat?angkatan=5')).body; assert.equal(s5b.terpetakan, s5.terpetakan, 'yang berpulang tetap dihitung (aktif keluar, berpulang masuk)');
+  assert.equal(s5.total, 40); assert.equal(s5.angkatan, 1); assert.equal(s9.total, null);
 });

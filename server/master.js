@@ -4,7 +4,7 @@ const fs = require('fs'); const path = require('path');
 const express = require('express'); const multer = require('multer'); const ExcelJS = { Workbook: function () { return new (require('exceljs').Workbook)(); } };
 const { q, q1, run, tx, nowStr } = require('./db');
 const { HttpError, like } = require('./util');
-const REF = require('./ref'); const { OPT } = require('./profile');
+const REF = require('./ref'); const { rapikan } = require('./nama'); const { OPT } = require('./profile');
 
 let NAMES;
 const wilayah = () => (NAMES ||= JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'wilayah.json'), 'utf8')));
@@ -66,6 +66,12 @@ function whereMaster(o) {
 function router({ ADMIN, audit, ip, createUser, bcrypt }) {
   const r = express.Router(); const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
   r.get('/', ADMIN, async (req, res) => { const c = await q1('SELECT COUNT(*) total, COUNT(user_id) terklaim, COUNT(email) beremail FROM master_alumni'); res.json({ total: c.total, terklaim: c.terklaim, beremail: c.beremail }); });
+  r.post('/rapikan-nama', ADMIN, async (req, res) => {
+    const apply = req.body && req.body.apply === true, list = [];
+    for (const tbl of ['users', 'master_alumni']) for (const x of await q(`SELECT id, name FROM ${tbl}`)) { const baru = rapikan(x.name); if (baru !== x.name) list.push({ tbl, id: x.id, lama: x.name, baru }); }
+    if (apply && list.length) { await tx(async () => { for (const c of list) await run(`UPDATE ${c.tbl} SET name=? WHERE id=?`, c.baru, c.id); }); await audit(req.user, 'RAPIKAN_NAMA', 'master_alumni', String(list.length), {}, ip(req)); }
+    res.json({ diubah: list.length, diterapkan: apply, daftar: list.slice(0, 300) });
+  });
   r.get('/daftar', ADMIN, async (req, res) => {
     const [w, a] = whereMaster(req.query); const limit = 20, p = Math.max(1, parseInt(req.query.page, 10) || 1);
     const total = Number((await q1(`SELECT COUNT(*) c FROM master_alumni m ${w}`, ...a)).c);
