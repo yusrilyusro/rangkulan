@@ -4,6 +4,8 @@ const express = require('express');
 const { q, q1, run, tx, audit, nowStr, todayStr } = require('./db');
 const { HttpError } = require('./util');
 const ANG = require('./ref');
+const { fotoBaru } = require('./flyer');
+const storage = require('./storage');
 const JENIS = ['reuni', 'rapat', 'olahraga'];
 /* anggota yang dihitung: aktif, disetujui, punya angkatan (akun admin awal tidak dihitung) */
 const MEMB = "u.active=1 AND u.approval='Disetujui' AND u.angkatan IS NOT NULL";
@@ -39,19 +41,20 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     res.json({ boleh: mgr, hari_ini: t, rows: rows.map((x) => shape(x, u, mgr)) });
   });
   r.post('/agenda', WRITE, async (req, res) => {
-    const d = body(req.body || {});
-    const x = await q1('INSERT INTO agenda(jenis,judul,tanggal,jam,jam_selesai,tempat,tautan,deskripsi,angkatan,kuota,author_id,author_name,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', d.jenis, d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, req.user.id, req.user.name, nowStr());
+    const d = body(req.body || {}); const f = await fotoBaru(req.body.foto, null);
+    const x = await q1('INSERT INTO agenda(jenis,judul,tanggal,jam,jam_selesai,tempat,tautan,deskripsi,angkatan,kuota,foto,author_id,author_name,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', d.jenis, d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, f.nilai, req.user.id, req.user.name, nowStr());
     await audit(req.user, 'BUAT', 'agenda', d.judul, null, req.ip); res.status(201).json({ id: x?.id });
   });
-  const own = async (req) => { const x = await q1('SELECT id,judul,author_id FROM agenda WHERE id=?', Number(req.params.id)); if (!x) throw new HttpError(404, 'Agenda tidak ditemukan'); if (!isAdmin(req.user) && x.author_id !== req.user.id) throw new HttpError(403, 'Hanya pembuat atau admin yang dapat mengubahnya'); return x; };
+  const own = async (req) => { const x = await q1('SELECT id,judul,foto,author_id FROM agenda WHERE id=?', Number(req.params.id)); if (!x) throw new HttpError(404, 'Agenda tidak ditemukan'); if (!isAdmin(req.user) && x.author_id !== req.user.id) throw new HttpError(403, 'Hanya pembuat atau admin yang dapat mengubahnya'); return x; };
   r.put('/agenda/:id', WRITE, async (req, res) => {
     const x = await own(req), d = body(req.body || {});
     if (d.kuota) { const n = Number((await q1("SELECT COUNT(*) c FROM agenda_rsvp WHERE agenda_id=? AND status='hadir'", x.id)).c); if (d.kuota < n) throw new HttpError(400, `Kuota tidak boleh di bawah jumlah yang sudah hadir (${n})`); }
-    await run('UPDATE agenda SET jenis=?,judul=?,tanggal=?,jam=?,jam_selesai=?,tempat=?,tautan=?,deskripsi=?,angkatan=?,kuota=? WHERE id=?', d.jenis, d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, x.id);
+    const f = await fotoBaru(req.body.foto, x.foto);
+    await run('UPDATE agenda SET jenis=?,judul=?,tanggal=?,jam=?,jam_selesai=?,tempat=?,tautan=?,deskripsi=?,angkatan=?,kuota=?,foto=? WHERE id=?', d.jenis, d.judul, d.tanggal, d.jam, d.jam_selesai, d.tempat, d.tautan, d.deskripsi, d.angkatan, d.kuota, f.nilai, x.id); if (f.hapus) await storage.remove(f.hapus);
     await audit(req.user, 'UBAH', 'agenda', d.judul, null, req.ip); res.json({ ok: true });
   });
   r.delete('/agenda/:id', WRITE, async (req, res) => {
-    const x = await own(req); await run('DELETE FROM agenda_rsvp WHERE agenda_id=?', x.id); await run('DELETE FROM agenda WHERE id=?', x.id);
+    const x = await own(req); await run('DELETE FROM agenda_rsvp WHERE agenda_id=?', x.id); await run('DELETE FROM agenda WHERE id=?', x.id); if (x.foto) await storage.remove(x.foto);
     await audit(req.user, 'HAPUS', 'agenda', x.judul, null, req.ip); res.json({ ok: true });
   });
 
