@@ -543,4 +543,6 @@ test('agenda: ekspor Excel hanya admin', async () => {
   assert.equal((await c.get(`/agenda/${ag.id}/ekspor`)).status, 403);
   const r = await fetch(base + `/agenda/${ag.id}/ekspor`, { headers: { Cookie: a.cookie() } });
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /spreadsheetml/); const b = Buffer.from(await r.arrayBuffer()); assert.equal(b.slice(0, 2).toString(), 'PK');
+  const wb = new (require('exceljs').Workbook)(); await wb.xlsx.load(b); const ws = wb.worksheets[0]; assert.equal(ws.getRow(1).getCell(4).value, 'Domisili (Kota/Kabupaten)'); assert.equal(ws.getRow(1).getCell(5).value, 'Status Konfirmasi'); assert.equal(ws.getRow(2).getCell(4).value, '-', 'tanpa profil → -');
+  const kab = require('../server/profile').normData(JSON.stringify({ address: { ktp: { kab: { kode: '18.71', nama: 'Kota Bandar Lampung' } }, domisili_list: [{ saat_ini: true, kab: { kode: '31.74', nama: 'Kota Jakarta Selatan' } }] } })).address; assert.ok(kab, 'normData memuat address');
 });
