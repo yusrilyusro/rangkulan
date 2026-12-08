@@ -4,6 +4,8 @@ const express = require('express');
 const { q, q1, run, audit, nowStr, todayStr } = require('./db');
 const { HttpError } = require('./util');
 const { normData } = require('./profile');
+const { fotoBaru } = require('./flyer');
+const storage = require('./storage');
 const JENIS = ['reuni', 'rapat', 'olahraga'];
 
 module.exports = function berandaRouter({ ADMIN } = {}) {
@@ -19,22 +21,22 @@ module.exports = function berandaRouter({ ADMIN } = {}) {
       await run("INSERT OR IGNORE INTO counters(name,val) VALUES('seed_pengumuman',1)");
       if (!(await q1('SELECT 1 x FROM pengumuman LIMIT 1'))) await run('INSERT INTO pengumuman(judul,isi,sematkan,author_name,created_at) VALUES(?,?,?,?,?)', 'Reuni Akbar Coming Soon', 'Reuni Akbar Ikasbangsa segera hadir! Pantau terus Homepage ini untuk tanggal, tempat, dan cara pendaftarannya. Siapkan diri untuk berkumpul kembali dalam satu rangkulan.', 1, 'Admin Ikasbangsa', nowStr());
     }
-    const rows = await q('SELECT id,judul,isi,sematkan,author_id,author_name,created_at FROM pengumuman ORDER BY sematkan DESC, id DESC LIMIT 30');
+    const rows = await q('SELECT id,judul,isi,sematkan,foto,author_id,author_name,created_at FROM pengumuman ORDER BY sematkan DESC, id DESC LIMIT 30');
     const b = await boleh(req.user);
     res.json({ boleh: b, rows: rows.map((x) => ({ ...x, sematkan: !!x.sematkan, milikku: isAdmin(req.user) || x.author_id === req.user.id })) });
   });
   const body = (b) => ({ judul: txt(b.judul, 120, 'Judul', true), isi: txt(b.isi, 3000, 'Isi', true), sematkan: b.sematkan ? 1 : 0 });
   r.post('/pengumuman', POST, async (req, res) => {
-    const d = body(req.body || {});
-    const x = await q1('INSERT INTO pengumuman(judul,isi,sematkan,author_id,author_name,created_at) VALUES(?,?,?,?,?,?)', d.judul, d.isi, d.sematkan, req.user.id, req.user.name, nowStr());
+    const d = body(req.body || {}); const f = await fotoBaru(req.body.foto, null);
+    const x = await q1('INSERT INTO pengumuman(judul,isi,sematkan,foto,author_id,author_name,created_at) VALUES(?,?,?,?,?,?,?)', d.judul, d.isi, d.sematkan, f.nilai, req.user.id, req.user.name, nowStr());
     await audit(req.user, 'BUAT', 'pengumuman', d.judul, null, req.ip); res.status(201).json({ id: x?.id });
   });
-  const own = async (req) => { const x = await q1('SELECT id,judul,author_id FROM pengumuman WHERE id=?', Number(req.params.id)); if (!x) throw new HttpError(404, 'Pengumuman tidak ditemukan'); if (!isAdmin(req.user) && x.author_id !== req.user.id) throw new HttpError(403, 'Hanya pembuat atau admin yang dapat mengubahnya'); return x; };
+  const own = async (req) => { const x = await q1('SELECT id,judul,foto,author_id FROM pengumuman WHERE id=?', Number(req.params.id)); if (!x) throw new HttpError(404, 'Pengumuman tidak ditemukan'); if (!isAdmin(req.user) && x.author_id !== req.user.id) throw new HttpError(403, 'Hanya pembuat atau admin yang dapat mengubahnya'); return x; };
   r.put('/pengumuman/:id', POST, async (req, res) => {
-    const x = await own(req); const d = body(req.body || {});
-    await run('UPDATE pengumuman SET judul=?,isi=?,sematkan=? WHERE id=?', d.judul, d.isi, d.sematkan, x.id); await audit(req.user, 'UBAH', 'pengumuman', d.judul, null, req.ip); res.json({ ok: true });
+    const x = await own(req); const d = body(req.body || {}); const f = await fotoBaru(req.body.foto, x.foto);
+    await run('UPDATE pengumuman SET judul=?,isi=?,sematkan=?,foto=? WHERE id=?', d.judul, d.isi, d.sematkan, f.nilai, x.id); if (f.hapus) await storage.remove(f.hapus); await audit(req.user, 'UBAH', 'pengumuman', d.judul, null, req.ip); res.json({ ok: true });
   });
-  r.delete('/pengumuman/:id', POST, async (req, res) => { const x = await own(req); await run('DELETE FROM pengumuman WHERE id=?', x.id); await audit(req.user, 'HAPUS', 'pengumuman', x.judul, null, req.ip); res.json({ ok: true }); });
+  r.delete('/pengumuman/:id', POST, async (req, res) => { const x = await own(req); await run('DELETE FROM pengumuman WHERE id=?', x.id); if (x.foto) await storage.remove(x.foto); await audit(req.user, 'HAPUS', 'pengumuman', x.judul, null, req.ip); res.json({ ok: true }); });
 
   /* otorisasi penulis pengumuman (admin) */
   r.get('/pengumuman-penulis', ADMIN, async (req, res) => res.json({ rows: await q('SELECT u.id,u.name,u.username,u.member_no,u.angkatan FROM pengumuman_penulis w JOIN users u ON u.id=w.user_id ORDER BY u.name') }));

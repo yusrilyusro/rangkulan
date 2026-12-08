@@ -3,11 +3,25 @@ import { api, esc, angLabel } from './core.js';
 const PIN = 'M0 0C-3.2-4.6-5.2-7-5.2-9.6a5.2 5.2 0 0 1 10.4 0C5.2-7 3.2-4.6 0 0Z';
 
 /* Peta persebaran alumni (domisili terkini) dan kampus pendidikan lanjut; filter angkatan di atas */
-let escH;
+let escH, dunia;
 export default async function (box) {
   const geo = await fetch('/data/indonesia.json').then((r) => r.json());
-  let a = '', showPin = true; const load = async () => {
-    document.body.classList.remove('noscroll'); const d = await api('/peta' + (a ? `?angkatan=${a}` : ''));
+  let a = '', showPin = true, vmode = 'id';
+  const arrows = (host) => { const w = host.querySelector('.peta,.wm'); if (!w) return; w.insertAdjacentHTML('beforeend', `<div class="vsw"><button data-v="id" aria-label="Peta Indonesia" title="Indonesia" ${vmode === 'id' ? 'disabled' : ''}>‹</button><button data-v="ln" aria-label="Peta dunia" title="Dunia" ${vmode === 'ln' ? 'disabled' : ''}>›</button></div>`); w.querySelector('.vsw').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== vmode) { vmode = b.dataset.v; load(); } }; };
+  const luar = async (d) => {
+    dunia = dunia || await fetch('/data/dunia.json').then((r) => r.json()); const k = dunia.s, tot = d.luar.reduce((m, p) => m + p.n, 0), vh = 138 * k, r0 = 1440 / 105;
+    const cnt = Object.fromEntries(d.luar.map((p) => [p.kode, p])), pm = Math.max(1, ...d.luar.map((p) => p.n));
+    const land = Object.entries(dunia.p).map(([c, dd]) => { const x = cnt[c]; return `<path class="cn" ${x ? `data-k="${c}" data-t="${esc(x.nama)}" data-n="${x.n}" style="fill:#1f4e8c;fill-opacity:${(0.22 + 0.78 * Math.sqrt(x.n / pm)).toFixed(2)};cursor:pointer"` : ''} d="${dd}"/>`; }).join('');
+    const pins = d.luar.map((p) => `<g class="wpin" data-k="${esc(p.kode)}" data-t="${esc(p.nama)}" data-n="${p.n}" transform="translate(${((p.lng + 180) * k).toFixed(1)} ${((80 - p.lat) * k).toFixed(1)}) scale(${(1440 / geo.w).toFixed(3)})"><circle cy="-6" r="9" fill="transparent"/><path d="${PIN}" fill="#d92d20" stroke="#fff" stroke-width=".8"/><circle cy="-9.6" r="1.9" fill="#fff"/></g>`).join('');
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Persebaran Alumni</h3><div class="muted small">${tot} alumni di luar Indonesia · domisili terkini${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div><div class="sp"></div><div><label class="f">Angkatan</label><select class="in" id="pa"><option value="">Semua</option>${d.angkatan.map((g) => `<option value="${g}" ${String(g) === a ? 'selected' : ''}>${esc(angLabel(g))}</option>`).join('')}</select></div></div>
+      <section class="card" style="padding:12px"><div class="wm"><div class="peta-tip" hidden></div><svg viewBox="0 0 1440 ${vh}" preserveAspectRatio="xMidYMid meet"><g transform="translate(0 ${-10 * k})">${land}</g>${pins}</svg></div>${d.luar.length ? `<div class="lnl">${d.luar.map((p) => `<a href="#/alumni/negara=${esc(p.kode)}">${esc(p.nama)} <b>${p.n}</b></a>`).join('')}</div>` : '<p class="muted small" style="margin:10px 0 0">Belum ada alumni yang berdomisili di luar Indonesia.</p>'}</section>`;
+    arrows(box); box.querySelector('#pa').onchange = (e) => { a = e.target.value; load(); box.dispatchEvent(new CustomEvent('angkatan', { detail: a, bubbles: true })); };
+    const wm = box.querySelector('.wm'), tp = wm.querySelector('.peta-tip');
+    wm.onmousemove = (e) => { const g = e.target.closest('.wpin,.cn[data-n]'); if (!g) { tp.hidden = true; return; } const r = wm.getBoundingClientRect(); tp.innerHTML = `<b>${esc(g.dataset.t)}</b><br>${g.dataset.n} alumni`; tp.hidden = false; tp.style.left = e.clientX - r.left + 12 + 'px'; tp.style.top = e.clientY - r.top + 12 + 'px'; }; wm.onmouseleave = () => { tp.hidden = true; };
+    box.querySelector('.wm').onclick = (e) => { const g = e.target.closest('.wpin,.cn[data-n]'); if (g) location.hash = '#/alumni/negara=' + g.dataset.k; };
+  };
+  const load = async () => {
+    document.body.classList.remove('noscroll'); const d = await api('/peta' + (a ? `?angkatan=${a}` : '')); if (vmode === 'ln') return luar(d);
     const px = (p) => [(p.lng - geo.x0) * geo.s, (geo.y0 - p.lat) * geo.s];
     const pins = d.titik.map((p) => { const [x, y] = px(p); return `<g class="pin" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" data-t="${esc(p.nama)}" data-n="${p.n}" data-k="${esc(p.kode)}"><g class="pi"><circle cy="-6" r="15" fill="transparent"/><path d="${PIN}" fill="#d92d20" stroke="#fff" stroke-width=".8"/><circle cy="-9.6" r="1.9" fill="#fff"/></g></g>`; }).join('');
     const pc = {}; d.titik.forEach((p) => { const k = String(p.kode).slice(0, 2); pc[k] = (pc[k] || 0) + p.n; }); const pm = Math.max(1, ...Object.values(pc));
@@ -18,7 +32,7 @@ export default async function (box) {
     const kota = d.titik.map((p) => ({ nama: p.nama, n: p.n, kode: p.kode })).sort((x, y) => y.n - x.n || x.nama.localeCompare(y.nama, 'id'));
     const rank = (el, list, href) => { let pg = 0; const pages = Math.max(1, Math.ceil(list.length / 5)); const draw = () => { el.querySelector('.rk-b').innerHTML = list.slice(pg * 5, pg * 5 + 5).map((r) => `<a class="rk-r" href="${href(r)}"><span>${esc(r.nama)}</span><b>${r.n}</b></a>`).join('') || '<p class="muted small" style="margin:6px 0">Belum ada data.</p>'; el.querySelector('.rk-p').textContent = `${pg + 1}/${pages}`; el.querySelector('[data-d="-1"]').disabled = pg <= 0; el.querySelector('[data-d="1"]').disabled = pg >= pages - 1; }; el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { pg += +b.dataset.d; draw(); } }; draw(); };
     const rks = box.querySelectorAll('.rk'); rank(rks[0], prov, (r) => '#/alumni/prov=' + encodeURIComponent(r.nama)); rank(rks[1], kota, (r) => '#/alumni/kab=' + encodeURIComponent(r.kode));
-    box.querySelector('#pa').onchange = (e) => { a = e.target.value; load(); box.dispatchEvent(new CustomEvent('angkatan', { detail: a, bubbles: true })); };
+    arrows(box); box.querySelector('#pa').onchange = (e) => { a = e.target.value; load(); box.dispatchEvent(new CustomEvent('angkatan', { detail: a, bubbles: true })); };
     const wrap = box.querySelector('.peta'), tip = box.querySelector('.peta-tip');
     wrap.onmousemove = (e) => { const g = e.target.closest(showPin ? '.pin' : '.pv'); if (!g) { tip.hidden = true; return; } const r = wrap.getBoundingClientRect(); tip.innerHTML = showPin ? `<b>${esc(g.dataset.t)}</b><br>${g.dataset.n} alumni` : `<b>${esc(g.dataset.pn)}</b><br>${g.dataset.pc} alumni`; tip.hidden = false; tip.style.left = e.clientX - r.left + 12 + 'px'; tip.style.top = e.clientY - r.top - 8 + 'px'; };
     const svg = wrap.querySelector('svg'); let z = 1, cx = geo.w / 2, cy = geo.h / 2, moved = false, drag = null;

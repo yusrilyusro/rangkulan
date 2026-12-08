@@ -14,8 +14,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /* ----- wilayah berantai (provinsi → kota/kab → kecamatan → kelurahan); depth = jumlah tingkat yang dipakai ----- */
 const addrHtml = (id, title, a, { depth = 4, extra = '', req = false, detail = true, all = false } = {}) => `<fieldset class="addr" data-addr="${id}" data-depth="${depth}"><legend>${esc(title)}</legend>${extra}
-  <div class="fgrid">${LV.slice(0, depth).map((lv) => f(LBL[lv] + (req && (all || (lv !== 'kec' && lv !== 'kel')) ? ' *' : ''), `<select class="in" data-lv="${lv}"><option value="">Pilih ${LBL[lv].toLowerCase()}…</option></select>`)).join('')}
-  ${detail ? `${f('Kode Pos' + (all ? ' *' : ''), inp('', a?.kode_pos || '', { d: 'kode_pos', max: 5, mode: 'numeric', ph: '5 digit' }))}${f('Alamat Lengkap' + (all ? ' *' : ''), `<textarea class="in" data-f="alamat" maxlength="300" placeholder="Nama jalan, nomor, RT/RW, patokan">${esc(a?.alamat || '')}</textarea>`, 'full')}` : ''}</div></fieldset>`;
+  <div class="fgrid" data-lvgrid>${LV.slice(0, depth).map((lv) => f(LBL[lv] + (req && (all || (lv !== 'kec' && lv !== 'kel')) ? ' *' : ''), `<select class="in" data-lv="${lv}"><option value="">Pilih ${LBL[lv].toLowerCase()}…</option></select>`)).join('')}
+  ${detail ? `${f('Kode Pos' + (all ? ' *' : ''), inp('', a?.kode_pos || '', { d: 'kode_pos', max: 5, mode: 'numeric', ph: '5 digit' }))}` : ''}</div></fieldset>`;
 /* kolom ketik + daftar saring; nilai tetap disimpan di <select> tersembunyi, hanya pilihan dari daftar yang sah */
 function cbSync(s) { const c = s._cb; if (!c) return; const o = s.selectedOptions[0]; c.input.value = s.value && o ? o.textContent : ''; c.input.disabled = s.disabled; c.input.placeholder = s.options[0]?.textContent || ''; }
 function cbEnhance(s) {
@@ -35,22 +35,22 @@ async function setAddr(root, a) {
   const depth = +root.dataset.depth || 4;
   await fillLevel(root, 'prov', '', a?.prov?.kode);
   for (let i = 1; i < depth; i++) { const par = a?.[LV[i - 1]]?.kode; if (par) await fillLevel(root, LV[i], par, a?.[LV[i]]?.kode); else resetFrom(root, i); }
-  const kp = root.querySelector('[data-f=kode_pos]'), al = root.querySelector('[data-f=alamat]'); if (kp) kp.value = a?.kode_pos || ''; if (al) al.value = a?.alamat || '';
+  const kp = root.querySelector('[data-f=kode_pos]'); if (kp) kp.value = a?.kode_pos || '';
 }
 function wireAddr(root) {
   const depth = +root.dataset.depth || 4; root.querySelectorAll('[data-lv]').forEach(cbEnhance);
   LV.slice(0, depth).forEach((lv, i) => root.querySelector(`[data-lv=${lv}]`).addEventListener('change', async (e) => { resetFrom(root, i + 1); if (e.target.value && i < depth - 1) await fillLevel(root, LV[i + 1], e.target.value); }));
 }
-const getAddr = (root) => ({ ...Object.fromEntries(LV.map((lv) => { const v = root.querySelector(`[data-lv=${lv}]`)?.value; return [lv, v ? { kode: v } : null]; })), kode_pos: root.querySelector('[data-f=kode_pos]')?.value.trim() || '', alamat: root.querySelector('[data-f=alamat]')?.value.trim() || '' });
+const getAddr = (root) => ({ ...Object.fromEntries(LV.map((lv) => { const v = root.querySelector(`[data-lv=${lv}]`)?.value; return [lv, v ? { kode: v } : null]; })), kode_pos: root.querySelector('[data-f=kode_pos]')?.value.trim() || '' });
 
 /* ----- crop pas foto: geser + zoom, hasil persegi (tampil bulat) ----- */
-function cropCircle(blob) {
+export function cropCircle(blob, square = false) {
   return new Promise((resolve) => {
     const V = 280, img = new Image(), url = URL.createObjectURL(blob); let out = null;
     img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
     img.onload = () => {
       let z = 1, cx = img.width / 2, cy = img.height / 2; const base = V / Math.min(img.width, img.height);
-      const m = modal('Atur foto profil', `<div class="crop"><canvas width="${V}" height="${V}"></canvas><div class="crop-mask"></div></div><input type="range" class="crop-z" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><p class="small muted" style="margin:6px 0 0;text-align:center">Geser foto untuk memosisikan, geser slider untuk zoom.</p>`,
+      const m = modal('Atur foto profil', `<div class="crop"><canvas width="${V}" height="${V}"></canvas><div class="crop-mask${square ? ' sq' : ''}"></div></div><input type="range" class="crop-z" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><p class="small muted" style="margin:6px 0 0;text-align:center">Geser foto untuk memosisikan, geser slider untuk zoom.</p>`,
         { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="crop-ok">Gunakan foto</button>', onClose: () => { URL.revokeObjectURL(url); resolve(out); } });
       const cv = m.el.querySelector('canvas'), box = m.el.querySelector('.crop');
       const clamp = () => { const h = V / (base * z) / 2; cx = Math.min(img.width - h, Math.max(h, cx)); cy = Math.min(img.height - h, Math.max(h, cy)); };
@@ -98,7 +98,7 @@ export default async function (el, { tab } = {}) {
     <div class="pf-prog"><div class="small muted">Kelengkapan profil</div><div class="pf-bar"><i id="pf-bar" style="width:${d.progress.pct}%"></i></div><div class="small" id="pf-pct">${d.progress.pct}%</div></div></div>
   <div class="pf-photos">${photoCard('photo', 'Pas Foto', 'Foto wajah yang jelas (jadi foto profil), disarankan rasio 4:5. Maksimal 3 MB (foto lebih besar dikompres otomatis).')}${photoCard('seremoni', 'Foto Seremoni (Full Body)', 'Foto seluruh badan berpakaian seremoni, tampak depan. Maksimal 3 MB (foto lebih besar dikompres otomatis).', true)}</div>
   <form id="pf" novalidate><div class="alert err" id="pf-err" hidden></div>
-  ${sec('Identitas', `<div class="fgrid">${f('Nama Lengkap *', inp('full_name', d.account.name, { max: 100 }), '', 'Tulis nama saja, tanpa gelar.')}${f('Nama Panggilan *', inp('identity.nama_panggilan', val('identity.nama_panggilan'), { max: 50 }))}
+  ${sec('Identitas', `<div class="fgrid">${f('Nama Lengkap *', inp('full_name', d.account.name, { max: 100 }), '', 'Tulis nama saja, tanpa gelar. Setiap kata diawali huruf kapital; tanpa tanda hubung (-), titik (.), atau apostrof (\').')}${f('Nama Panggilan *', inp('identity.nama_panggilan', val('identity.nama_panggilan'), { max: 50 }))}
     ${f('Gelar Depan', inp('identity.gelar_depan', val('identity.gelar_depan'), { max: 30, ph: 'mis. Dr., Ir., drg.' }))}${f('Gelar Belakang', inp('identity.gelar_belakang', val('identity.gelar_belakang'), { max: 50, ph: 'mis. S.Kom., M.T.' }))}
     ${f('Nomor Anggota', `<input class="in" value="${esc(d.account.member_no || '')}" placeholder="Belum diberikan" disabled>`, '', 'Diberikan oleh administrator.')}${f('Angkatan *', `<select class="in" name="angkatan">${angOpts(d.account.angkatan, 'Pilih angkatan…')}</select>`)}
     ${f('Jenis Kelamin *', radios('identity.jenis_kelamin', O.jenis_kelamin.map((x) => [x, x]), val('identity.jenis_kelamin')))}${f('Agama *', sel('identity.agama', O.agama, val('identity.agama'), 'Pilih agama…'))}${f('Golongan Darah *', radios('identity.golongan_darah', O.golongan_darah.map((x) => [x, x]), val('identity.golongan_darah')))}
@@ -110,7 +110,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5); bila ditambahkan, detail dan tahun wajib diisi.</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
   ${sec('Kontribusi Sosial', `<label class="f">Apakah pernah melakukan kontribusi sosial? <span class="req">*</span></label>${radios('kontribusi_ada', YN, P.kontribusi_ada || (P.kontribusi?.length ? 'ya' : ''))}<div id="kon-w" hidden style="margin-top:14px"><div id="kon"></div><button type="button" class="btn ghost sm" id="kon-add" style="margin-top:12px">${icon('plus')} Tambah kontribusi sosial</button></div>`)}
-  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<div style="height:16px"></div>${addrHtml('dom', 'Alamat domisili terkini', null, { req: true, all: true })}`)}
+  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<div style="height:16px"></div>${addrHtml('dom', 'Alamat domisili terkini', null, { req: true, all: true, extra: `<div class="fgrid">${f('Lokasi domisili *', '<select class="in" data-dloc><option value="id">Di Indonesia</option><option value="ln">Di luar Indonesia</option></select>')}</div><div class="fgrid" data-ln hidden>${f('Negara *', '<select class="in" data-f="negara"><option value="">Pilih negara…</option></select>')}${f('Kota *', inp('', '', { d: 'kota_ln', max: 60, ph: 'mis. Berlin' }))}</div>` })}`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak *', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan *', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp *', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
   ${sec('Minat', `<label class="f">Hobi <span class="req">*</span></label><div class="chips" id="hobi">${O.hobi.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.hobi || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
@@ -171,6 +171,10 @@ export default async function (el, { tab } = {}) {
   const A = P.address || {}, legacy = A.same_as_ktp ? A.ktp : A.domisili;
   const domL = A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : []); const domCur = domL.find((x) => x.saat_ini) || domL[domL.length - 1] || null;
   const dom = form.querySelector('[data-addr=dom]'); wireAddr(dom); await setAddr(dom, domCur);
+  { const loc = dom.querySelector('[data-dloc]'), ln = dom.querySelector('[data-ln]'), grid = dom.querySelector('[data-lvgrid]'), ns = dom.querySelector('[data-f=negara]');
+    cbEnhance(ns); try { for (const c of await api('/negara')) ns.add(new Option(c.nama, c.kode)); } catch {}
+    const tog = () => { const x = loc.value === 'ln'; ln.hidden = !x; grid.hidden = x; };
+    loc.onchange = tog; if (domCur?.luar_negeri) { loc.value = 'ln'; ns.value = domCur.negara || ''; cbSync(ns); dom.querySelector('[data-f=kota_ln]').value = domCur.kota_ln || ''; } tog(); }
   const ktp = form.querySelector('[data-addr=ktp]'); wireAddr(ktp); await setAddr(ktp, val('address.ktp', null));
 
   /* tampilkan/sembunyikan bagian bersyarat */
@@ -187,7 +191,7 @@ export default async function (el, { tab } = {}) {
     });
     b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value); b.interests.minat = [...minat.querySelectorAll('input:checked')].map((x) => x.value);
     b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get(); b.kontribusi = KON.get();
-    b.address = { ktp: getAddr(ktp), domisili_list: [{ ...getAddr(dom), saat_ini: true }] };
+    b.address = { ktp: getAddr(ktp), domisili_list: [dom.querySelector('[data-dloc]').value === 'ln' ? { luar_negeri: true, negara: dom.querySelector('[data-f=negara]').value, kota_ln: dom.querySelector('[data-f=kota_ln]').value.trim(), saat_ini: true } : { ...getAddr(dom), saat_ini: true }] };
     return b;
   }
   const refresh = async () => { if (!own) return; await refreshMe(); };
@@ -195,7 +199,7 @@ export default async function (el, { tab } = {}) {
     const er = el.querySelector('#pf-err'); er.hidden = true;
     return busy(btn, async () => {
       try { const r = await api('/profile' + Q, { method: 'PUT', body: collect(draft) }); el.querySelector('#pf-bar').style.width = r.progress.pct + '%'; el.querySelector('#pf-pct').textContent = r.progress.pct + '%'; await refresh(); toast(draft ? 'Draf profil disimpan' : 'Profil disimpan'); if (!draft && own && !state.lock) location.hash = '#/home'; }
-      catch (e) { er.hidden = false; er.textContent = e.message; er.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      catch (e) { er.hidden = false; er.textContent = e.message; const nm = /^Nama lengkap/.test(e.message) && form.querySelector('[name=full_name]'); if (nm) { nm.focus(); nm.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else er.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     });
   }
   form.onsubmit = (e) => { e.preventDefault(); save(false, el.querySelector('#pf-save')); };
