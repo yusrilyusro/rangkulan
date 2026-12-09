@@ -12,7 +12,8 @@ const MEMB = "u.active=1 AND u.approval='Disetujui' AND u.angkatan IS NOT NULL";
 const CNT = (st) => `(SELECT COUNT(*) FROM agenda_rsvp s JOIN users u ON u.id=s.user_id WHERE s.agenda_id=a.id AND s.status='${st}' AND ${MEMB})`;
 const TOTAL = `(SELECT COUNT(*) FROM users u WHERE ${MEMB} AND (a.angkatan IS NULL OR u.angkatan=a.angkatan))`;
 
-module.exports = function agendaRouter({ ADMIN } = {}) {
+const crypto = require('crypto');
+module.exports = function agendaRouter({ ADMIN, SECRET } = {}) {
   const r = express.Router();
   const isAdmin = (u) => u.role === 'admin';
   const boleh = async (u) => isAdmin(u) || !!(await q1('SELECT 1 x FROM agenda_penulis WHERE user_id=?', u.id));
@@ -28,16 +29,16 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     const jenis = JENIS.includes(b.jenis) ? b.jenis : 'reuni';
     return { jenis, judul: txt(b.judul, 120, 'Judul', true), tanggal, jam, jam_selesai, tempat: txt(b.tempat, 150, 'Tempat'), tautan, deskripsi: txt(b.deskripsi, 3000, 'Deskripsi'), angkatan, kuota };
   };
-  const shape = (x, u, mgr) => ({ ...x, hadir: Number(x.hadir), tidak: Number(x.tidak), total: Number(x.total), belum: Math.max(0, Number(x.total) - Number(x.hadir) - Number(x.tidak)), saya: x.saya || null, milikku: isAdmin(u) || x.author_id === u.id, butuh_transport: x.jenis === 'reuni' && x.saya === 'hadir' && !x.t_moda, kelola: mgr });
+  const shape = (x, u, mgr) => ({ ...x, hadir: Number(x.hadir), tidak: Number(x.tidak), total: Number(x.total), belum: Math.max(0, Number(x.total) - Number(x.hadir) - Number(x.tidak)), saya: x.saya || null, milikku: isAdmin(u) || x.author_id === u.id, pic: isAdmin(u) || !!x.is_pic, presensi_at: x.presensi_at || null, butuh_transport: x.jenis === 'reuni' && x.saya === 'hadir' && !x.t_moda, kelola: mgr });
 
   r.get('/agenda', async (req, res) => {
     const u = req.user, mgr = await boleh(u), past = req.query.when === 'lampau', t = todayStr();
     const bln = /^\d{4}-\d{2}$/.test(req.query.bulan || '') ? req.query.bulan : null; // untuk kalender Homepage
     const lim = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const vis = (isAdmin(u) || u.role === 'pengurus' || mgr) ? '' : ' AND (a.angkatan IS NULL OR a.angkatan=?)';
-    const args = [u.id, u.id, bln || t, ...(vis ? [u.angkatan] : []), lim];
+    const args = [u.id, u.id, u.id, u.id, bln || t, ...(vis ? [u.angkatan] : []), lim];
     const rows = await q(`SELECT a.*, ${CNT('hadir')} hadir, ${CNT('tidak')} tidak, ${TOTAL} total,
-      (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya, (SELECT t.moda FROM agenda_transport t WHERE t.agenda_id=a.id AND t.user_id=?) t_moda FROM agenda a WHERE ${bln ? 'substr(a.tanggal,1,7)=?' : `a.tanggal ${past ? '<' : '>='} ?`}${vis} ORDER BY a.tanggal ${past && !bln ? 'DESC' : 'ASC'}, a.jam ${past && !bln ? 'DESC' : 'ASC'}, a.id LIMIT ?`, ...args);
+      (SELECT s.status FROM agenda_rsvp s WHERE s.agenda_id=a.id AND s.user_id=?) saya, (SELECT t.moda FROM agenda_transport t WHERE t.agenda_id=a.id AND t.user_id=?) t_moda, (SELECT 1 FROM agenda_pic c WHERE c.agenda_id=a.id AND c.user_id=?) is_pic, (SELECT p.scan_at FROM agenda_presensi p WHERE p.agenda_id=a.id AND p.user_id=?) presensi_at FROM agenda a WHERE ${bln ? 'substr(a.tanggal,1,7)=?' : `a.tanggal ${past ? '<' : '>='} ?`}${vis} ORDER BY a.tanggal ${past && !bln ? 'DESC' : 'ASC'}, a.jam ${past && !bln ? 'DESC' : 'ASC'}, a.id LIMIT ?`, ...args);
     res.json({ boleh: mgr, hari_ini: t, rows: rows.map((x) => shape(x, u, mgr)) });
   });
   r.post('/agenda', WRITE, async (req, res) => {
@@ -54,7 +55,7 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     await audit(req.user, 'UBAH', 'agenda', d.judul, null, req.ip); res.json({ ok: true });
   });
   r.delete('/agenda/:id', WRITE, async (req, res) => {
-    const x = await own(req); await run('DELETE FROM agenda_rsvp WHERE agenda_id=?', x.id); await run('DELETE FROM agenda WHERE id=?', x.id); if (x.foto) await storage.remove(x.foto);
+    const x = await own(req); await run('DELETE FROM agenda_rsvp WHERE agenda_id=?', x.id); await run('DELETE FROM agenda_presensi WHERE agenda_id=?', x.id); await run('DELETE FROM agenda_pic WHERE agenda_id=?', x.id); await run('DELETE FROM agenda WHERE id=?', x.id); if (x.foto) await storage.remove(x.foto);
     await audit(req.user, 'HAPUS', 'agenda', x.judul, null, req.ip); res.json({ ok: true });
   });
 
@@ -84,13 +85,13 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
   };
   r.get('/agenda/:id', async (req, res) => res.json(await seeA(req)));
   r.get('/agenda/:id/orang', async (req, res) => {
-    const a = await seeA(req); const st = ['hadir', 'tidak', 'belum'].includes(req.query.status) ? req.query.status : 'hadir';
+    const a = await seeA(req); const st = ['hadir', 'tidak', 'belum', 'presensi'].includes(req.query.status) ? req.query.status : 'hadir';
     const ang = Number(req.query.angkatan) || null, limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10)), page = Math.max(1, Number(req.query.page) || 1);
-    const from = st === 'belum' ? `users u WHERE ${MEMB} AND NOT EXISTS (SELECT 1 FROM agenda_rsvp s WHERE s.agenda_id=? AND s.user_id=u.id)` : `users u JOIN agenda_rsvp s ON s.user_id=u.id AND s.agenda_id=? AND s.status='${st}' WHERE ${MEMB}`;
+    const from = st === 'presensi' ? `users u JOIN agenda_presensi s ON s.user_id=u.id AND s.agenda_id=? WHERE ${MEMB}` : st === 'belum' ? `users u WHERE ${MEMB} AND NOT EXISTS (SELECT 1 FROM agenda_rsvp s WHERE s.agenda_id=? AND s.user_id=u.id)` : `users u JOIN agenda_rsvp s ON s.user_id=u.id AND s.agenda_id=? AND s.status='${st}' WHERE ${MEMB}`;
     const scope = (a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : '') + (ang ? ` AND u.angkatan=${ang}` : ''); // angka sudah dinormalkan
     const per = await q(`SELECT u.angkatan, COUNT(*) n FROM ${from}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''} GROUP BY u.angkatan ORDER BY u.angkatan`, a.id);
     const total = Number((await q1(`SELECT COUNT(*) c FROM ${from}${scope}`, a.id)).c);
-    const rows = await q(`SELECT u.id,u.name,u.angkatan,u.member_no FROM ${from}${scope} ORDER BY u.angkatan, u.name LIMIT ? OFFSET ?`, a.id, limit, (page - 1) * limit);
+    const rows = await q(`SELECT u.id,u.name,u.angkatan,u.member_no${st === 'presensi' ? ',s.scan_at' : ''} FROM ${from}${scope} ORDER BY ${st === 'presensi' ? 's.scan_at' : 'u.angkatan, u.name'} LIMIT ? OFFSET ?`, a.id, limit, (page - 1) * limit);
     res.json({ rows, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), per_angkatan: per.map((x) => ({ angkatan: x.angkatan, n: Number(x.n) })) });
   });
 
@@ -101,6 +102,38 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
     const tr = await q("SELECT a.id,a.judul,a.jenis,a.tanggal,a.jam,a.tempat,'transport' aksi FROM agenda a JOIN agenda_rsvp s ON s.agenda_id=a.id AND s.user_id=? AND s.status='hadir' WHERE a.jenis='reuni' AND a.tanggal>=? AND NOT EXISTS (SELECT 1 FROM agenda_transport x WHERE x.agenda_id=a.id AND x.user_id=?) ORDER BY a.tanggal, a.id LIMIT 10", u.id, t, u.id);
     res.json({ rows: [...tr, ...rows] });
   });
+
+  /* presensi QR: PIC/admin menampilkan QR yang berganti tiap 8 detik; anggota memindai pada hari H */
+  const SLOT = 8000, nowSlot = () => Math.floor(Date.now() / SLOT);
+  const sign = (id, slot) => crypto.createHmac('sha256', SECRET || 'rk').update(`RP1.${id}.${slot}`).digest('hex').slice(0, 32);
+  const tokenOf = (id, slot = nowSlot()) => `RP1.${id}.${slot}.${sign(id, slot)}`;
+  const okToken = (id, tok) => { const m = /^RP1\.(\d+)\.(\d+)\.([a-f0-9]{32})$/.exec(String(tok || '')); if (!m || Number(m[1]) !== id) return false; const sl = Number(m[2]), now = nowSlot(); if (sl > now || sl < now - 2) return false; const a = Buffer.from(m[3]), b = Buffer.from(sign(id, sl)); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+  const isPic = async (u, id) => isAdmin(u) || !!(await q1('SELECT 1 x FROM agenda_pic WHERE agenda_id=? AND user_id=?', id, u.id));
+  const hariH = async (id) => { const a = await q1('SELECT id,judul,tanggal,angkatan FROM agenda WHERE id=?', id); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan'); return a; };
+  r.get('/agenda/:id/qr', async (req, res) => {
+    const id = Number(req.params.id), a = await hariH(id); if (!(await isPic(req.user, id))) throw new HttpError(403, 'Hanya admin atau PIC agenda ini yang dapat menampilkan QR');
+    if (a.tanggal !== todayStr()) throw new HttpError(400, 'QR presensi hanya tersedia pada hari pelaksanaan agenda');
+    const token = tokenOf(id), svg = await require('qrcode').toString(token, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    res.set('Cache-Control', 'no-store'); res.json({ token, svg, ms_next: SLOT - (Date.now() % SLOT), jumlah: Number((await q1('SELECT COUNT(*) c FROM agenda_presensi WHERE agenda_id=?', id)).c) });
+  });
+  r.post('/agenda/:id/presensi', async (req, res) => {
+    const id = Number(req.params.id), a = await hariH(id), u = req.user;
+    if (a.tanggal !== todayStr()) throw new HttpError(400, 'Presensi hanya dapat dilakukan pada hari pelaksanaan agenda');
+    if (a.angkatan && a.angkatan !== u.angkatan && !isAdmin(u) && u.role !== 'pengurus') throw new HttpError(403, 'Agenda ini khusus angkatan lain');
+    if (!isAdmin(u)) { const g = await require('./profile').completeness(u); if (!g.complete) throw new HttpError(403, 'Lengkapi profil Anda hingga 100% sebelum presensi.'); }
+    const out = (at, sudah) => ({ ok: true, sudah, nama: u.name, angkatan: ANG.ANGKATAN[u.angkatan - 1] || '', acara: a.judul, jam: String(at).slice(11, 16) });
+    const cur = await q1('SELECT scan_at FROM agenda_presensi WHERE agenda_id=? AND user_id=?', id, u.id); if (cur) return res.json(out(cur.scan_at, true));
+    if (!okToken(id, req.body?.token)) throw new HttpError(400, 'QR tidak valid atau sudah kedaluwarsa. Pindai ulang QR yang sedang tampil.');
+    const at = nowStr(); await run('INSERT OR IGNORE INTO agenda_presensi(agenda_id,user_id,scan_at) VALUES(?,?,?)', id, u.id, at);
+    await audit(u, 'PRESENSI', 'agenda', a.judul, { jam: at.slice(11, 16) }, req.ip); res.json(out(at, false));
+  });
+  /* PIC presensi per agenda (admin menugaskan) */
+  r.get('/agenda/:id/pic', ADMIN, async (req, res) => res.json({ rows: await q('SELECT u.id,u.name,u.angkatan FROM agenda_pic c JOIN users u ON u.id=c.user_id WHERE c.agenda_id=? ORDER BY u.name', Number(req.params.id)) }));
+  r.put('/agenda/:id/pic/:uid', ADMIN, async (req, res) => {
+    const a = await hariH(Number(req.params.id)), u = await q1('SELECT id,name FROM users WHERE id=?', Number(req.params.uid)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
+    await run('INSERT OR IGNORE INTO agenda_pic(agenda_id,user_id) VALUES(?,?)', a.id, u.id); await audit(req.user, 'UBAH', 'agenda_pic', a.judul, { pic: u.name, izin: true }, req.ip); res.json({ ok: true });
+  });
+  r.delete('/agenda/:id/pic/:uid', ADMIN, async (req, res) => { await run('DELETE FROM agenda_pic WHERE agenda_id=? AND user_id=?', Number(req.params.id), Number(req.params.uid)); await audit(req.user, 'UBAH', 'agenda_pic', req.params.id, { uid: req.params.uid, izin: false }, req.ip); res.json({ ok: true }); });
 
   /* kebutuhan transportasi: khusus Perkumpulan Besar (jenis 'reuni'), wajib diisi setelah konfirmasi hadir */
   const MODA = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_lampung: 'Bus dari Bandar Lampung', pribadi: 'Kendaraan pribadi', menumpang: 'Menumpang teman' };

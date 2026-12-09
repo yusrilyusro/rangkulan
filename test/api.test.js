@@ -669,3 +669,27 @@ test('agenda: menumpang teman + titik kumpul kendaraan pribadi', async () => {
   assert.equal((await a.get(`/agenda/${ag.id}/transport-rekap`)).body.menumpang, 1);
   assert.equal((await a.get(`/agenda/${ag.id}/ekspor`)).status, 200);
 });
+
+test('agenda: presensi QR (PIC/admin tampil QR, anggota pindai di hari H, profil 100%)', async () => {
+  const a = await ensureAdmin(); const hari = new Date().toLocaleDateString('sv-SE');
+  const pic = (await a.post('/users', { name: 'Pic Presensi', angkatan: 3, email: 'pic1@contoh.id', password: 'sandi-pc-1234' })).body, pc = await login('pic1@contoh.id', 'sandi-pc-1234');
+  const inc = await login('pic1@contoh.id', 'sandi-pc-1234');
+  const ag = (await a.post('/agenda', { judul: 'Hari Ini', tanggal: hari, jenis: 'rapat' })).body, nanti = (await a.post('/agenda', { judul: 'Nanti', tanggal: '2099-12-01', jenis: 'rapat' })).body;
+  assert.equal((await pc.get(`/agenda/${ag.id}/qr`)).status, 403, 'belum jadi PIC');
+  assert.equal((await pc.put(`/agenda/${ag.id}/pic/${pic.id}`, {})).status, 403, 'hanya admin menugaskan');
+  assert.equal((await a.put(`/agenda/${ag.id}/pic/${pic.id}`, {})).status, 200);
+  const q1r = (await pc.get(`/agenda/${ag.id}/qr`)).body; assert.match(q1r.token, /^RP1\.\d+\.\d+\.[a-f0-9]{32}$/); assert.match(q1r.svg, /<svg/); assert.ok(q1r.ms_next > 0 && q1r.ms_next <= 8000);
+  assert.equal((await a.get(`/agenda/${nanti.id}/qr`)).status, 400, 'QR hanya di hari H');
+  assert.equal((await pc.post(`/agenda/${ag.id}/presensi`, { token: q1r.token })).status, 403, 'profil belum 100%');
+  const cici = await login('ciciparamita', 'sandi-baru-1');
+  if ((await cici.get('/profile')).body.progress.pct < 100) { const png = await require('sharp')({ create: { width: 64, height: 96, channels: 3, background: '#335' } }).png().toBuffer(); for (const kind of ['photo', 'seremoni']) { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'f.png'); await fetch(`${base}/profile/photo?kind=${kind}`, { method: 'POST', headers: { Cookie: cici.cookie() }, body: fd }); } }
+  assert.equal((await cici.get('/profile')).body.progress.pct, 100, 'syarat: profil 100%');
+  assert.equal((await cici.post(`/agenda/${ag.id}/presensi`, { token: 'RP1.1.1.' + 'a'.repeat(32) })).status, 400, 'token palsu');
+  assert.equal((await cici.post(`/agenda/${nanti.id}/presensi`, { token: q1r.token })).status, 400, 'bukan hari H');
+  const ok = (await cici.post(`/agenda/${ag.id}/presensi`, { token: (await pc.get(`/agenda/${ag.id}/qr`)).body.token })).body;
+  assert.equal(ok.ok, true); assert.equal(ok.sudah, false); assert.equal(ok.acara, 'Hari Ini'); assert.match(ok.jam, /^\d{2}:\d{2}$/); assert.ok(ok.nama && ok.angkatan);
+  assert.equal((await cici.post(`/agenda/${ag.id}/presensi`, { token: 'x' })).body.sudah, true, 'satu kali per orang');
+  assert.equal((await cici.get('/agenda')).body.rows.find((r) => r.id === ag.id).presensi_at != null, true);
+  assert.equal((await a.get(`/agenda/${ag.id}/orang?status=presensi`)).body.total, 1);
+  assert.equal((await a.del(`/agenda/${ag.id}/pic/${pic.id}`)).status, 200); assert.equal((await pc.get(`/agenda/${ag.id}/qr`)).status, 403);
+});

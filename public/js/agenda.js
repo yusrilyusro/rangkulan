@@ -11,11 +11,11 @@ export const TM = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_la
 const jamTxt = (x) => (x.jam ? `${x.jam}${x.jam_selesai ? '–' + x.jam_selesai : ''} WIB` : '');
 
 export default async function (el) {
-  let when = 'mendatang', prompted = false;
+  let when = 'mendatang', prompted = false, today = '';
   async function load() {
     el.innerHTML = '<div class="skeleton">Memuat agenda…</div>';
     const d = await api('/agenda?when=' + (when === 'lampau' ? 'lampau' : 'mendatang'));
-    const past = when === 'lampau';
+    const past = when === 'lampau'; today = d.hari_ini;
     el.innerHTML = `<div class="pagehead"><div><h2>Agenda</h2><p>Kegiatan Ikasbangsa. Konfirmasi kehadiran Anda agar panitia dapat menyiapkan acara.</p></div></div>
       <div class="toolbar"><div class="tabs" id="tg" style="margin:0;border:0"><button data-w="mendatang" class="${past ? '' : 'on'}">Mendatang</button><button data-w="lampau" class="${past ? 'on' : ''}">Sudah lewat</button></div><div class="sp"></div>${d.boleh ? `<button class="btn" id="add">${icon('plus')} Tambah agenda</button>` : ''}</div>
       ${d.rows.length ? `<div class="ag-grid">${d.rows.map(card(past)).join('')}</div>` : empty(past ? 'Belum ada agenda yang lewat' : 'Belum ada agenda mendatang', d.boleh ? 'Klik “Tambah agenda” untuk membuat agenda pertama.' : 'Agenda akan tampil di sini setelah dibuat pengelola.')}`;
@@ -26,8 +26,11 @@ export default async function (el) {
     el.querySelectorAll('[data-dl]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Hapus agenda', message: 'Hapus agenda ini beserta data kehadirannya?', confirmText: 'Hapus', danger: true }))) return; await api('/agenda/' + b.dataset.dl, { method: 'DELETE' }); toast('Agenda dihapus'); load(); }; });
     el.querySelectorAll('[data-tr]').forEach((b) => { b.onclick = async () => { await transport(+b.dataset.tr, b.dataset.j, !!b.dataset.new); load(); }; });
     if (!past && !prompted) { const w = d.rows.find((x) => x.butuh_transport); if (w) { prompted = true; transport(w.id, w.judul, true).then(load); } }
+    el.querySelectorAll('[data-qr]').forEach((b) => { b.onclick = () => showQr(+b.dataset.qr, b.dataset.j); });
+    el.querySelectorAll('[data-sc]').forEach((b) => { b.onclick = async () => { await scan(+b.dataset.sc, b.dataset.j); load(); }; });
     el.querySelectorAll('[data-open]').forEach((c) => { c.onclick = (e) => { if (!e.target.closest('button,a')) detail(+c.dataset.open, load); }; });
   }
+  const presBtn = (x) => `${x.pic ? `<button class="btn sm ag-hadir" data-qr="${x.id}" data-j="${esc(x.judul)}">${icon('grid')} Tampilkan QR Presensi</button>` : ''}${x.presensi_at ? `<span class="badge b-ok">✓ Presensi ${esc(x.presensi_at.slice(11, 16))}</span>` : `<button class="btn sm ag-hadir" data-sc="${x.id}" data-j="${esc(x.judul)}">Presensi</button>`}`;
   const card = (past) => (x) => {
     const penuh = x.kuota && x.hadir >= x.kuota && x.saya !== 'hadir';
     const rv = past ? (x.saya ? `<span class="small muted">Anda: ${x.saya === 'hadir' ? 'hadir' : 'tidak hadir'}</span>` : '') : x.saya === 'hadir' ? `<span class="badge b-ok">✓ Anda hadir</span>${x.jenis === 'reuni' ? (x.butuh_transport ? ` <button class="btn sm ag-hadir" data-tr="${x.id}" data-j="${esc(x.judul)}" data-new="1">Isi kebutuhan transportasi</button>` : ` <span class="small muted">${esc(TM[x.t_moda] || '')}</span> <button class="btn ghost sm" data-tr="${x.id}" data-j="${esc(x.judul)}">Ubah transportasi</button>`) : ''}` : `<button class="btn sm ag-hadir" data-rv="hadir" data-id="${x.id}" data-j="${esc(x.judul)}" data-k="${x.jenis}" ${penuh ? 'disabled title="Kuota penuh"' : ''}>Hadir</button>${x.saya === 'tidak' ? '<span class="badge b-gray">Anda: tidak hadir</span>' : `<button class="btn ghost sm" data-rv="tidak" data-id="${x.id}">Tidak hadir</button>`}`;
@@ -56,6 +59,29 @@ export default async function (el) {
       m.el.querySelector('#ir').innerHTML = (r.disimpan ? '<b>Tersimpan.</b><br>' : '') + L('Hadir', r.hadir) + '<br>' + L('Tidak hadir', r.tidak); m.el.querySelector('#is').disabled = r.disimpan; if (r.disimpan) { toast('Konfirmasi diimpor'); done(); } } catch (er) { z.hidden = false; z.textContent = er.message; } };
     m.el.querySelector('#ik').onclick = (e) => busy(e.currentTarget, async () => { await run(false); m.el.querySelector('#is').disabled = false; });
     m.el.querySelector('#is').onclick = (e) => busy(e.currentTarget, () => run(true));
+  }
+  /* layar PIC/admin: QR berganti tiap 8 detik */
+  function showQr(id, judul) {
+    let t, stop = false; const m = modal('QR Presensi', `<p class="small muted" style="margin-top:0">${esc(judul)}. Tunjukkan layar ini kepada tamu. QR berganti otomatis tiap 8 detik.</p><div id="qb" style="max-width:340px;margin:0 auto"><div class="skeleton">Memuat QR…</div></div><p class="small" id="qc" style="text-align:center;margin:10px 0 0"></p>`, { onClose: () => { stop = true; clearTimeout(t); } });
+    const tick = async () => { if (stop) return; try { const r = await api(`/agenda/${id}/qr`); m.el.querySelector('#qb').innerHTML = r.svg; m.el.querySelector('#qb svg').style.cssText = 'width:100%;height:auto;display:block'; m.el.querySelector('#qc').innerHTML = `<b>${r.jumlah}</b> orang sudah presensi`; t = setTimeout(tick, Math.max(500, r.ms_next)); } catch (er) { m.el.querySelector('#qb').innerHTML = `<div class="alert err">${esc(er.message)}</div>`; } };
+    tick();
+  }
+  /* layar anggota: pindai QR lewat kamera, lalu tampilkan hasil presensi */
+  async function scan(id, judul) {
+    if (state.user.role !== 'admin' && state.progress && !state.progress.complete) { const m = modal('Lengkapi profil dahulu', '<p>Presensi hanya dapat dilakukan setelah profil Anda 100% lengkap.</p>', { footer: '<button class="btn ghost" data-close>Tutup</button><a class="btn" href="#/profile" data-close>Lengkapi profil</a>' }); return new Promise((r) => { m.el.addEventListener('close', r); }); }
+    return new Promise((resolve) => {
+      let stream, stop = false; const m = modal('Presensi: ' + judul, `<div id="sb"><p class="small muted" style="margin-top:0">Arahkan kamera ke QR yang ditampilkan panitia.</p><video id="sv" playsinline muted style="width:100%;border-radius:12px;background:#000;min-height:220px"></video><canvas id="sc" hidden></canvas><div class="alert err" id="se" hidden style="margin-top:10px"></div></div>`, { onClose: () => { stop = true; stream?.getTracks().forEach((x) => x.stop()); resolve(); } });
+      const $ = (i) => m.el.querySelector(i), err = (t) => { $('#se').hidden = false; $('#se').textContent = t; };
+      const done = (r) => { stop = true; stream?.getTracks().forEach((x) => x.stop()); $('#sb').innerHTML = `<div style="text-align:center"><div style="font-size:44px;color:#2E9E5B">✓</div><h3 style="margin:4px 0">${r.sudah ? 'Anda sudah presensi' : 'Berhasil presensi'}</h3><table class="t" style="text-align:left;margin-top:10px"><tbody><tr><td class="muted">Nama</td><td><b>${esc(r.nama)}</b></td></tr><tr><td class="muted">Angkatan</td><td>${esc(r.angkatan)}</td></tr><tr><td class="muted">Acara</td><td>${esc(r.acara)}</td></tr><tr><td class="muted">Jam presensi</td><td>${esc(r.jam)} WIB</td></tr></tbody></table></div>`; m.el.querySelector('.mf')?.remove(); };
+      (async () => {
+        try {
+          if (!window.jsQR) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/vendor/jsQR.js'; sc.onload = ok; sc.onerror = () => no(new Error('Pemindai gagal dimuat')); document.head.append(sc); });
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); const v = $('#sv'); v.srcObject = stream; await v.play(); const cv = $('#sc'), cx = cv.getContext('2d', { willReadFrequently: true });
+          let busyPost = false; const loop = async () => { if (stop) return; if (!busyPost && v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0); const c = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height); if (c && c.data.startsWith('RP1.')) { busyPost = true; try { done(await api(`/agenda/${id}/presensi`, { method: 'POST', body: { token: c.data } })); return; } catch (er) { err(er.message); setTimeout(() => { busyPost = false; }, 2500); } } } requestAnimationFrame(loop); };
+          loop();
+        } catch (er) { err(er.name === 'NotAllowedError' ? 'Izin kamera ditolak. Aktifkan izin kamera pada browser lalu coba lagi.' : (er.message || 'Kamera tidak tersedia. Gunakan HP dengan kamera dan koneksi HTTPS.')); }
+      })();
+    });
   }
   /* form kebutuhan transportasi; wajib (tidak bisa ditutup) sampai tersimpan bila belum pernah diisi */
   async function transport(id, judul, wajib) {
@@ -95,16 +121,22 @@ export default async function (el) {
     async function draw() {
       const rk = adm && x.jenis === 'reuni' ? await api(`/agenda/${id}/transport-rekap`) : null;
       const rekap = rk ? `<div class="card" style="margin:12px 0;background:var(--bg)"><b>Kebutuhan transportasi</b><div class="small" style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap"><span>Bus Bakauheni: <b>${rk.bakauheni}</b></span><span>Bus Bandar Lampung: <b>${rk.bandar_lampung}</b></span><span>Menumpang teman: <b>${rk.menumpang}</b></span><span>Kendaraan pribadi: <b>${rk.pribadi}</b> (motor ${rk.motor}, mobil ${rk.mobil})</span><span>Bersedia ditumpangi: <b>${rk.bersedia}</b> (kapasitas ${rk.kapasitas})</span><span>Hadir belum mengisi: <b>${rk.belum_mengisi}</b></span></div></div>` : '';
+      const pics = adm ? (await api(`/agenda/${id}/pic`)).rows : null;
+      const picBox = pics ? `<div class="card" style="margin:12px 0;background:var(--bg)"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">PIC Presensi (penampil QR)</b><button class="btn ghost sm" id="pic-add">${icon('plus')} Tambah PIC</button></div>${pics.length ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${pics.map((p) => `<span class="badge b-gray">${esc(p.name)} <a href="#" data-pd="${p.id}" aria-label="Hapus" style="margin-left:4px">✕</a></span>`).join('')}</div>` : '<div class="small muted" style="margin-top:6px">Belum ada PIC. Admin selalu dapat menampilkan QR.</div>'}</div>` : '';
       const o = await api(`/agenda/${id}/orang?` + new URLSearchParams({ status: st, angkatan: ang, page, limit: 10 }));
-      const T = [['hadir', 'Hadir', x.hadir], ['tidak', 'Tidak hadir', x.tidak], ['belum', 'Belum konfirmasi', x.belum]];
+      const T = [['hadir', 'Hadir', x.hadir], ['tidak', 'Tidak hadir', x.tidak], ['belum', 'Belum konfirmasi', x.belum], ['presensi', 'Presensi (scan QR)', st === 'presensi' ? o.total : '']];
       box.innerHTML = `${x.foto ? `<button class="ag-dposter" id="dpo" aria-label="Perbesar poster"><img src="${photoUrl(x.foto)}" alt="Poster ${esc(x.judul)}"></button>` : ''}<div class="small muted">${esc(JN[x.jenis] || JN.reuni)} · ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.angkatan ? ` · Khusus ${esc(angLabel(x.angkatan))}` : ''}</div>
         ${x.tautan ? `<div class="small"><a href="${esc(x.tautan)}" target="_blank" rel="noopener noreferrer">${esc(x.tautan)}</a></div>` : ''}${x.deskripsi ? `<p style="white-space:pre-line;margin:8px 0">${esc(x.deskripsi)}</p>` : ''}
-        <div style="margin:12px 0">${bar(x)}</div>${rekap}${adm ? `<button class="btn ghost sm" id="imp">Impor konfirmasi</button> <a class="btn ghost sm" href="/api/agenda/${id}/ekspor" download>${icon('download')} Ekspor Excel</a>` : ''}
-        <div class="tabs" id="dtab">${T.map(([k, l, n]) => `<button data-s="${k}" class="${k === st ? 'on' : ''}">${l} (${n})</button>`).join('')}</div>
+        <div style="margin:12px 0">${bar(x)}</div>${rekap}${picBox}${adm ? `<button class="btn ghost sm" id="imp">Impor konfirmasi</button> <a class="btn ghost sm" href="/api/agenda/${id}/ekspor" download>${icon('download')} Ekspor Excel</a>` : ''}
+        <div class="tabs" id="dtab">${T.map(([k, l, n]) => `<button data-s="${k}" class="${k === st ? 'on' : ''}">${l}${n === '' ? '' : ` (${n})`}</button>`).join('')}</div>
         <div style="margin-top:10px;max-width:320px"><select class="in" id="fa" aria-label="Filter angkatan"><option value="">Semua angkatan (${o.per_angkatan.reduce((t, p) => t + p.n, 0)})</option>${o.per_angkatan.map((p) => `<option value="${p.angkatan}" ${String(p.angkatan) === String(ang) ? 'selected' : ''}>${esc(angLabel(p.angkatan))} (${p.n})</option>`).join('')}</select></div>
-        ${o.rows.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Nama</th><th>Angkatan</th>${adm ? '<th>Konfirmasi</th>' : ''}</tr></thead><tbody>${o.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(angLabel(r.angkatan))}</td>${adm ? `<td><select class="in" data-u="${r.id}" style="min-width:130px">${[['hadir', 'Hadir'], ['tidak', 'Tidak hadir'], ['belum', 'Belum']].map(([k, l]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${l}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0">Tidak ada data.</p>'}
+        ${o.rows.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Nama</th><th>Angkatan</th>${st === 'presensi' ? '<th>Jam</th>' : ''}${adm && st !== 'presensi' ? '<th>Konfirmasi</th>' : ''}</tr></thead><tbody>${o.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(angLabel(r.angkatan))}</td>${st === 'presensi' ? `<td>${esc(String(r.scan_at).slice(11, 16))}</td>` : ''}${adm && st !== 'presensi' ? `<td><select class="in" data-u="${r.id}" style="min-width:130px">${[['hadir', 'Hadir'], ['tidak', 'Tidak hadir'], ['belum', 'Belum']].map(([k, l]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${l}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0">Tidak ada data.</p>'}
         <div class="ag-pg"><button class="btn ghost sm" data-p="-1" ${page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button><span class="small muted">Halaman ${o.page} dari ${o.pages} · ${o.total} orang</span><button class="btn ghost sm" data-p="1" ${page >= o.pages ? 'disabled' : ''}>Berikutnya ›</button></div>`;
       box.querySelector('#dpo')?.addEventListener('click', () => lightbox(x.foto, x.judul));
+      box.querySelector('#pic-add')?.addEventListener('click', () => { const pm = modal('Tambah PIC presensi', `<div class="alert err" id="pe" hidden></div>${field('Cari anggota', '<input class="in" id="pq" placeholder="Ketik nama atau nomor anggota…" autocomplete="off">', { req: true })}<div style="height:10px"></div>${field('Pilih anggota', '<select class="in" id="pu"><option value="">Ketik untuk mencari…</option></select>', { req: true })}`, { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="ps">Simpan</button>' });
+        let tt; const qi = pm.el.querySelector('#pq'); qi.oninput = () => { clearTimeout(tt); tt = setTimeout(async () => { const r = await api('/users?' + new URLSearchParams({ q: qi.value, approval: 'Disetujui', limit: 20 })); pm.el.querySelector('#pu').innerHTML = '<option value="">Pilih anggota…</option>' + r.rows.map((u) => `<option value="${u.id}">${esc(u.name)} · ${esc(angLabel(u.angkatan))}</option>`).join(''); }, 250); };
+        pm.el.querySelector('#ps').onclick = (e) => busy(e.currentTarget, async () => { const u = pm.el.querySelector('#pu').value; try { if (!u) throw new Error('Pilih anggota'); await api(`/agenda/${id}/pic/${u}`, { method: 'PUT' }); pm.close(); toast('PIC ditambahkan'); draw(); } catch (er) { const z = pm.el.querySelector('#pe'); z.hidden = false; z.textContent = er.message; } }); });
+      box.querySelectorAll('[data-pd]').forEach((a) => { a.onclick = async (e) => { e.preventDefault(); await api(`/agenda/${id}/pic/${a.dataset.pd}`, { method: 'DELETE' }); toast('PIC dicabut'); draw(); }; });
       box.querySelector('#imp')?.addEventListener('click', () => impor(x, async () => { Object.assign(x, await api('/agenda/' + id)); draw(); }));
       box.querySelector('#dtab').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { st = b.dataset.s; ang = ''; page = 1; draw(); } };
       box.querySelector('#fa').onchange = (e) => { ang = e.target.value; page = 1; draw(); };
