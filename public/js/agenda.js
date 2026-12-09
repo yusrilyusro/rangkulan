@@ -37,7 +37,7 @@ export default async function (el) {
     const poster = x.foto ? `<img src="${photoUrl(x.foto)}" alt="Poster ${esc(x.judul)}" loading="lazy">` : `<div class="ag-ph">${KI[x.jenis] || KI.reuni}<b>${esc(x.judul)}</b></div>`;
     return `<div class="card ag-card" data-open="${x.id}"><div class="ag-poster">${poster}</div><div class="ag-body"><span class="badge b-gray">${esc(JN[x.jenis] || JN.reuni)}</span>${x.angkatan ? ` <span class="badge b-gold">Khusus ${esc(angLabel(x.angkatan))}</span>` : ''}<h3 class="ag-t">${esc(x.judul)}</h3>
       <div class="small muted">${icon('calendar')} ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}</div>${x.tempat ? `<div class="small muted ag-tp">${esc(x.tempat)}</div>` : ''}
-      <div style="margin-top:8px">${bar(x)}${x.kuota ? `<div class="small muted">Kuota hadir ${x.kuota}</div>` : ''}</div><div class="ag-rv">${rv}</div>
+      <div style="margin-top:8px">${bar(x)}${x.kuota ? `<div class="small muted">Kuota hadir ${x.kuota}</div>` : ''}</div><div class="ag-rv">${x.tanggal === today ? presBtn(x) : ""}${rv}</div>
       ${x.milikku ? `<div class="ag-own"><button class="btn ghost sm" data-ed="${x.id}">Ubah</button> <button class="btn ghost sm" data-dl="${x.id}">Hapus</button></div>` : ''}</div></div>`;
   };
   function form(r) {
