@@ -7,10 +7,11 @@ const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const hari = (t) => `${HR[new Date(t + 'T00:00:00').getDay()]}, ${fmtDate(t)}`;
 export const JN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 export const bar = (x) => { const t = x.total || 0, pc = (n) => (t ? (n / t) * 100 : 0); return `<div class="ag-bar" role="img" aria-label="${x.hadir} hadir, ${x.tidak} tidak hadir, ${x.belum} belum konfirmasi dari ${t}"><i class="y" style="width:${pc(x.hadir)}%"></i><i class="n" style="width:${pc(x.tidak)}%"></i></div><div class="small muted ag-leg"><span><b class="ag-y">●</b> Hadir ${x.hadir}</span><span><b class="ag-n">●</b> Tidak hadir ${x.tidak}</span><span><b class="ag-b">●</b> Belum ${x.belum}</span><span>dari ${t} anggota</span></div>`; };
+export const TM = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_lampung: 'Bus dari Bandar Lampung', pribadi: 'Kendaraan pribadi' };
 const jamTxt = (x) => (x.jam ? `${x.jam}${x.jam_selesai ? '–' + x.jam_selesai : ''} WIB` : '');
 
 export default async function (el) {
-  let when = 'mendatang';
+  let when = 'mendatang', prompted = false;
   async function load() {
     el.innerHTML = '<div class="skeleton">Memuat agenda…</div>';
     const d = await api('/agenda?when=' + (when === 'lampau' ? 'lampau' : 'mendatang'));
@@ -20,14 +21,16 @@ export default async function (el) {
       ${d.rows.length ? `<div class="ag-grid">${d.rows.map(card(past)).join('')}</div>` : empty(past ? 'Belum ada agenda yang lewat' : 'Belum ada agenda mendatang', d.boleh ? 'Klik “Tambah agenda” untuk membuat agenda pertama.' : 'Agenda akan tampil di sini setelah dibuat pengelola.')}`;
     el.querySelector('#tg').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) { when = b.dataset.w; load(); } };
     el.querySelector('#add')?.addEventListener('click', () => form(null));
-    el.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = async () => { if (b.dataset.rv === 'hadir' && !(await confirmBox({ title: 'Konfirmasi kehadiran', message: `Anda akan hadir di <b>${b.dataset.j}</b>? Kehadiran yang sudah dikonfirmasi tidak dapat dibatalkan atau diubah.`, confirmText: 'Ya, saya hadir' }))) return; busy(b, async () => { try { await api(`/agenda/${b.dataset.id}/rsvp`, { method: 'PUT', body: { status: b.dataset.rv } }); toast('Kehadiran disimpan'); refreshNotif(); load(); } catch (er) { toast(er.message, 'err'); } }); }; });
+    el.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = async () => { if (b.dataset.rv === 'hadir' && !(await confirmBox({ title: 'Konfirmasi kehadiran', message: `Anda akan hadir di <b>${b.dataset.j}</b>? Kehadiran yang sudah dikonfirmasi tidak dapat dibatalkan atau diubah.`, confirmText: 'Ya, saya hadir' }))) return; busy(b, async () => { try { await api(`/agenda/${b.dataset.id}/rsvp`, { method: 'PUT', body: { status: b.dataset.rv } }); toast('Kehadiran disimpan'); refreshNotif(); if (b.dataset.rv === 'hadir' && b.dataset.k === 'reuni') await transport(+b.dataset.id, b.dataset.j, true); load(); } catch (er) { toast(er.message, 'err'); } }); }; });
     el.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => form(d.rows.find((x) => String(x.id) === b.dataset.ed)); });
     el.querySelectorAll('[data-dl]').forEach((b) => { b.onclick = async () => { if (!(await confirmBox({ title: 'Hapus agenda', message: 'Hapus agenda ini beserta data kehadirannya?', confirmText: 'Hapus', danger: true }))) return; await api('/agenda/' + b.dataset.dl, { method: 'DELETE' }); toast('Agenda dihapus'); load(); }; });
+    el.querySelectorAll('[data-tr]').forEach((b) => { b.onclick = async () => { await transport(+b.dataset.tr, b.dataset.j, !!b.dataset.new); load(); }; });
+    if (!past && !prompted) { const w = d.rows.find((x) => x.butuh_transport); if (w) { prompted = true; transport(w.id, w.judul, true).then(load); } }
     el.querySelectorAll('[data-open]').forEach((c) => { c.onclick = (e) => { if (!e.target.closest('button,a')) detail(+c.dataset.open, load); }; });
   }
   const card = (past) => (x) => {
     const penuh = x.kuota && x.hadir >= x.kuota && x.saya !== 'hadir';
-    const rv = past ? (x.saya ? `<span class="small muted">Anda: ${x.saya === 'hadir' ? 'hadir' : 'tidak hadir'}</span>` : '') : x.saya === 'hadir' ? '<span class="badge b-ok">✓ Anda hadir</span>' : `<button class="btn sm ag-hadir" data-rv="hadir" data-id="${x.id}" data-j="${esc(x.judul)}" ${penuh ? 'disabled title="Kuota penuh"' : ''}>Hadir</button>${x.saya === 'tidak' ? '<span class="badge b-gray">Anda: tidak hadir</span>' : `<button class="btn ghost sm" data-rv="tidak" data-id="${x.id}">Tidak hadir</button>`}`;
+    const rv = past ? (x.saya ? `<span class="small muted">Anda: ${x.saya === 'hadir' ? 'hadir' : 'tidak hadir'}</span>` : '') : x.saya === 'hadir' ? `<span class="badge b-ok">✓ Anda hadir</span>${x.jenis === 'reuni' ? (x.butuh_transport ? ` <button class="btn sm ag-hadir" data-tr="${x.id}" data-j="${esc(x.judul)}" data-new="1">Isi kebutuhan transportasi</button>` : ` <span class="small muted">${esc(TM[x.t_moda] || '')}</span> <button class="btn ghost sm" data-tr="${x.id}" data-j="${esc(x.judul)}">Ubah transportasi</button>`) : ''}` : `<button class="btn sm ag-hadir" data-rv="hadir" data-id="${x.id}" data-j="${esc(x.judul)}" data-k="${x.jenis}" ${penuh ? 'disabled title="Kuota penuh"' : ''}>Hadir</button>${x.saya === 'tidak' ? '<span class="badge b-gray">Anda: tidak hadir</span>' : `<button class="btn ghost sm" data-rv="tidak" data-id="${x.id}">Tidak hadir</button>`}`;
     const poster = x.foto ? `<img src="${photoUrl(x.foto)}" alt="Poster ${esc(x.judul)}" loading="lazy">` : `<div class="ag-ph">${KI[x.jenis] || KI.reuni}<b>${esc(x.judul)}</b></div>`;
     return `<div class="card ag-card" data-open="${x.id}"><div class="ag-poster">${poster}</div><div class="ag-body"><span class="badge b-gray">${esc(JN[x.jenis] || JN.reuni)}</span>${x.angkatan ? ` <span class="badge b-gold">Khusus ${esc(angLabel(x.angkatan))}</span>` : ''}<h3 class="ag-t">${esc(x.judul)}</h3>
       <div class="small muted">${icon('calendar')} ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}</div>${x.tempat ? `<div class="small muted ag-tp">${esc(x.tempat)}</div>` : ''}
@@ -54,17 +57,36 @@ export default async function (el) {
     m.el.querySelector('#ik').onclick = (e) => busy(e.currentTarget, async () => { await run(false); m.el.querySelector('#is').disabled = false; });
     m.el.querySelector('#is').onclick = (e) => busy(e.currentTarget, () => run(true));
   }
+  /* form kebutuhan transportasi; wajib (tidak bisa ditutup) sampai tersimpan bila belum pernah diisi */
+  async function transport(id, judul, wajib) {
+    const cur = (await api(`/agenda/${id}/transport`)).transport; if (cur) wajib = false;
+    return new Promise((resolve) => {
+      const sel = (i, l, o, v) => field(l, `<select class="in" id="${i}"><option value="">Pilih…</option>${o.map(([k, t]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, { req: true });
+      const m = modal('Kebutuhan transportasi', `<p class="small muted" style="margin-top:0">${esc(judul)}. Panitia menyediakan bus dari Pelabuhan Bakauheni dan Bandar Lampung. ${wajib ? 'Mohon lengkapi untuk menyelesaikan konfirmasi.' : ''}</p><div class="alert err" id="te" hidden></div>
+        ${sel('tm', 'Transportasi menuju lokasi', Object.entries(TM), cur?.moda)}<div id="tp" hidden><div style="height:12px"></div>${sel('tk', 'Jenis kendaraan', [['motor', 'Motor'], ['mobil', 'Mobil']], cur?.kendaraan)}<div style="height:12px"></div>${sel('tt', 'Bersedia kendaraannya ditumpangi orang lain?', [['ya', 'Bersedia'], ['tidak', 'Tidak bersedia']], cur ? (cur.tumpangan ? 'ya' : 'tidak') : '')}
+        <div id="tc" hidden><div style="height:12px"></div>${field('Kapasitas penumpang tambahan', `<input class="in" type="number" min="1" id="tn" value="${esc(cur?.kapasitas ?? '')}">`, { req: true, hint: 'Jumlah orang tambahan yang bisa ikut, di luar Anda.' })}</div></div>`,
+        { dismiss: !wajib, footer: `${wajib ? '' : '<button class="btn ghost" data-close>Batal</button>'}<button class="btn" id="tok">Simpan</button>`, onClose: resolve });
+      const v = (i) => m.el.querySelector(i).value, sync = () => { m.el.querySelector('#tp').hidden = v('#tm') !== 'pribadi'; m.el.querySelector('#tc').hidden = v('#tm') !== 'pribadi' || v('#tt') !== 'ya'; const n = m.el.querySelector('#tn'); n.max = v('#tk') === 'motor' ? 1 : 12; };
+      m.el.addEventListener('change', sync); sync();
+      m.el.querySelector('#tok').onclick = (e) => busy(e.currentTarget, async () => {
+        try { await api(`/agenda/${id}/transport`, { method: 'PUT', body: { moda: v('#tm'), kendaraan: v('#tk'), tumpangan: v('#tt') === 'ya' ? true : v('#tt') === 'tidak' ? false : undefined, kapasitas: v('#tn') } }); m.close(); toast('Transportasi disimpan'); refreshNotif(); }
+        catch (er) { const z = m.el.querySelector('#te'); z.hidden = false; z.textContent = er.message; }
+      });
+    });
+  }
   /* detail agenda: hadir / tidak hadir / belum konfirmasi, per angkatan, berhalaman (data dari database) */
   async function detail(id, after) {
     const x = await api('/agenda/' + id), adm = state.user.role === 'admin'; let st = 'hadir', ang = '', page = 1;
     const m = modal(x.judul, '<div id="dt"></div>', { size: 'lg', onClose: after });
     const box = m.el.querySelector('#dt');
     async function draw() {
+      const rk = adm && x.jenis === 'reuni' ? await api(`/agenda/${id}/transport-rekap`) : null;
+      const rekap = rk ? `<div class="card" style="margin:12px 0;background:var(--bg)"><b>Kebutuhan transportasi</b><div class="small" style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap"><span>Bus Bakauheni: <b>${rk.bakauheni}</b></span><span>Bus Bandar Lampung: <b>${rk.bandar_lampung}</b></span><span>Kendaraan pribadi: <b>${rk.pribadi}</b> (motor ${rk.motor}, mobil ${rk.mobil})</span><span>Bersedia ditumpangi: <b>${rk.bersedia}</b> (kapasitas ${rk.kapasitas})</span><span>Hadir belum mengisi: <b>${rk.belum_mengisi}</b></span></div></div>` : '';
       const o = await api(`/agenda/${id}/orang?` + new URLSearchParams({ status: st, angkatan: ang, page, limit: 10 }));
       const T = [['hadir', 'Hadir', x.hadir], ['tidak', 'Tidak hadir', x.tidak], ['belum', 'Belum konfirmasi', x.belum]];
       box.innerHTML = `${x.foto ? `<button class="ag-dposter" id="dpo" aria-label="Perbesar poster"><img src="${photoUrl(x.foto)}" alt="Poster ${esc(x.judul)}"></button>` : ''}<div class="small muted">${esc(JN[x.jenis] || JN.reuni)} · ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.angkatan ? ` · Khusus ${esc(angLabel(x.angkatan))}` : ''}</div>
         ${x.tautan ? `<div class="small"><a href="${esc(x.tautan)}" target="_blank" rel="noopener noreferrer">${esc(x.tautan)}</a></div>` : ''}${x.deskripsi ? `<p style="white-space:pre-line;margin:8px 0">${esc(x.deskripsi)}</p>` : ''}
-        <div style="margin:12px 0">${bar(x)}</div>${adm ? `<button class="btn ghost sm" id="imp">Impor konfirmasi</button> <a class="btn ghost sm" href="/api/agenda/${id}/ekspor" download>${icon('download')} Ekspor Excel</a>` : ''}
+        <div style="margin:12px 0">${bar(x)}</div>${rekap}${adm ? `<button class="btn ghost sm" id="imp">Impor konfirmasi</button> <a class="btn ghost sm" href="/api/agenda/${id}/ekspor" download>${icon('download')} Ekspor Excel</a>` : ''}
         <div class="tabs" id="dtab">${T.map(([k, l, n]) => `<button data-s="${k}" class="${k === st ? 'on' : ''}">${l} (${n})</button>`).join('')}</div>
         <div style="margin-top:10px;max-width:320px"><select class="in" id="fa" aria-label="Filter angkatan"><option value="">Semua angkatan (${o.per_angkatan.reduce((t, p) => t + p.n, 0)})</option>${o.per_angkatan.map((p) => `<option value="${p.angkatan}" ${String(p.angkatan) === String(ang) ? 'selected' : ''}>${esc(angLabel(p.angkatan))} (${p.n})</option>`).join('')}</select></div>
         ${o.rows.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>Nama</th><th>Angkatan</th>${adm ? '<th>Konfirmasi</th>' : ''}</tr></thead><tbody>${o.rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(angLabel(r.angkatan))}</td>${adm ? `<td><select class="in" data-u="${r.id}" style="min-width:130px">${[['hadir', 'Hadir'], ['tidak', 'Tidak hadir'], ['belum', 'Belum']].map(([k, l]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${l}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}</tbody></table>` : '<p class="muted" style="margin:14px 0">Tidak ada data.</p>'}

@@ -139,7 +139,7 @@ function layout() {
 export async function refreshNotif() {
   const c = document.getElementById('bc'), l = document.getElementById('bl-list'); if (!c || !l || state.lock) return;
   try { const d = await api('/agenda-notif'); c.hidden = !d.rows.length; c.textContent = d.rows.length;
-    l.innerHTML = d.rows.length ? d.rows.map((x) => `<a href="#/agenda"><span style="color:var(--primary)">${icon('calendar')}</span><span><b class="small">Konfirmasi kehadiran: ${esc(x.judul)}</b><br><span class="small muted">${x.tanggal.slice(8, 10)}/${x.tanggal.slice(5, 7)}/${x.tanggal.slice(0, 4)}${x.jam ? ' · ' + esc(x.jam) : ''} · Hadir atau tidak?</span></span></a>`).join('') : '<div class="small muted" style="padding:14px">Tidak ada notifikasi.</div>'; } catch (_) { /* abaikan */ }
+    l.innerHTML = d.rows.length ? d.rows.map((x) => `<a href="#/agenda"><span style="color:var(--primary)">${icon('calendar')}</span><span><b class="small">${x.aksi === 'transport' ? 'Lengkapi transportasi' : 'Konfirmasi kehadiran'}: ${esc(x.judul)}</b><br><span class="small muted">${x.tanggal.slice(8, 10)}/${x.tanggal.slice(5, 7)}/${x.tanggal.slice(0, 4)}${x.jam ? ' · ' + esc(x.jam) : ''} · ${x.aksi === 'transport' ? 'Pilih bus atau kendaraan pribadi' : 'Hadir atau tidak?'}</span></span></a>`).join('') : '<div class="small muted" style="padding:14px">Tidak ada notifikasi.</div>'; } catch (_) { /* abaikan */ }
 }
 
 let seq = 0;

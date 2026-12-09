@@ -35,7 +35,7 @@ function translate(sql) {
   if (/^\s*INSERT OR IGNORE/i.test(out)) out = out.replace(/INSERT OR IGNORE/i, 'INSERT') + ' ON CONFLICT DO NOTHING';
   return out;
 }
-const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'sektor_kustom', 'sektor_peta', 'pengumuman_penulis', 'perayaan', 'agenda_penulis', 'agenda_rsvp', 'berpulang_doa']);
+const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'sektor_kustom', 'sektor_peta', 'pengumuman_penulis', 'perayaan', 'agenda_penulis', 'agenda_rsvp', 'agenda_transport', 'berpulang_doa']);
 async function exec(sql, a = []) {
   const st = als.getStore();
   let t = translate(sql);
@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS agenda(id SERIAL PRIMARY KEY, judul TEXT NOT NULL, ta
 ALTER TABLE agenda ADD COLUMN IF NOT EXISTS jenis TEXT NOT NULL DEFAULT 'reuni';
 ALTER TABLE agenda ADD COLUMN IF NOT EXISTS foto TEXT;
 ALTER TABLE pengumuman ADD COLUMN IF NOT EXISTS foto TEXT;
+CREATE TABLE IF NOT EXISTS agenda_transport(agenda_id INTEGER NOT NULL, user_id INTEGER NOT NULL, moda TEXT NOT NULL, kendaraan TEXT, tumpangan INTEGER, kapasitas INTEGER, updated_at TEXT NOT NULL, PRIMARY KEY(agenda_id,user_id));
 CREATE TABLE IF NOT EXISTS agenda_penulis(user_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS berpulang(id SERIAL PRIMARY KEY, user_id INTEGER UNIQUE, nama TEXT NOT NULL, angkatan INTEGER, tanggal TEXT NOT NULL, photo TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS berpulang_doa(berpulang_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(berpulang_id,user_id));

@@ -501,7 +501,7 @@ test('agenda: pengelola ditunjuk admin, target angkatan, RSVP + kuota, agenda le
   const bl = await orang(s4.c, 'belum'); assert.equal(bl.total, dt.belum); assert.deepEqual(bl.per_angkatan.map((x) => x.angkatan), [4], 'agenda khusus angkatan 4 hanya menghitung angkatan 4');
   assert.equal((await orang(s4.c, 'hadir', '&limit=1&page=2')).rows.length, 0, 'pagination');
   const um2 = (await a.get('/agenda')).body.rows.find((x) => x.judul === 'Umum'); assert.ok(um2.total >= 3 && um2.belum === um2.total - um2.hadir - um2.tidak);
-  assert.equal((await s4.c.get('/agenda-notif')).body.rows.length, 1, 'hanya Umum yang belum dikonfirmasi');
+  assert.equal((await s4.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'konfirmasi').length, 1, 'hanya Umum yang belum dikonfirmasi');
   assert.equal((await s4.c.post('/agenda', ag)).status, 403);
   assert.equal((await p.c.post('/agenda', { ...ag, jenis: 'olahraga' })).status, 201); assert.equal((await p.c.get('/agenda')).body.rows.some((x) => x.jenis === 'olahraga'), true);
   assert.equal((await s4.c.del(`/agenda/${n.body.id}`)).status, 403);
@@ -621,4 +621,28 @@ test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {
   const bp = await a.post('/berpulang', { user_id: (await a.get('/users?q=Hans')).body.rows[0].id, angkatan: 5, tanggal: '2026-01-01' }); assert.equal(bp.status, 201, JSON.stringify(bp.body));
   const s5b = (await a.get('/dashboard-stat?angkatan=5')).body; assert.equal(s5b.terpetakan, s5.terpetakan, 'yang berpulang tetap dihitung (aktif keluar, berpulang masuk)');
   assert.equal(s5.total, 40); assert.equal(s5.angkatan, 1); assert.equal(s9.total, null);
+});
+
+test('agenda: transportasi Perkumpulan Besar wajib setelah hadir, validasi kendaraan pribadi, rekap admin, notifikasi', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 9, email: e, password: 'sandi-tr-1234' })).body; return { u, c: await login(e, 'sandi-tr-1234') }; };
+  const x = await mk('Trans Satu', 'tr1@contoh.id'), y = await mk('Trans Dua', 'tr2@contoh.id');
+  const ag = (await a.post('/agenda', { judul: 'Reuni Tr', tanggal: '2099-08-01', jenis: 'reuni', angkatan: 9 })).body, rp = (await a.post('/agenda', { judul: 'Rapat Tr', tanggal: '2099-08-02', jenis: 'rapat' })).body;
+  const T = (c, b, id = ag.id) => c.put(`/agenda/${id}/transport`, b);
+  assert.equal((await T(x.c, { moda: 'bus_bakauheni' })).status, 400, 'harus hadir dulu');
+  await x.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' }); await y.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' }); await x.c.put(`/agenda/${rp.id}/rsvp`, { status: 'hadir' });
+  assert.equal((await x.c.get('/agenda')).body.rows.find((r) => r.id === ag.id).butuh_transport, true);
+  assert.equal((await x.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'transport').length, 1);
+  assert.equal((await T(x.c, { moda: 'kereta' })).status, 400);
+  assert.equal((await T(x.c, { moda: 'pribadi' })).status, 400, 'kendaraan wajib');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil' })).status, 400, 'tumpangan wajib dijawab');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true })).status, 400, 'kapasitas wajib');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'motor', tumpangan: true, kapasitas: 2 })).status, 400, 'motor maks 1');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true, kapasitas: 3 })).status, 200);
+  assert.equal((await T(y.c, { moda: 'bus_bandar_lampung' })).status, 200);
+  assert.equal((await T(x.c, { moda: 'bus_bakauheni' }, rp.id)).status, 400, 'hanya Perkumpulan Besar');
+  const row = (await x.c.get('/agenda')).body.rows.find((r) => r.id === ag.id); assert.equal(row.butuh_transport, false); assert.equal(row.t_moda, 'pribadi');
+  assert.equal((await x.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'transport').length, 0);
+  assert.equal((await x.c.get(`/agenda/${ag.id}/transport-rekap`)).status, 403);
+  const rk = (await a.get(`/agenda/${ag.id}/transport-rekap`)).body; assert.deepEqual([rk.pribadi, rk.mobil, rk.bersedia, rk.kapasitas, rk.bandar_lampung, rk.bakauheni, rk.belum_mengisi], [1, 1, 1, 3, 1, 0, 0]);
 });
