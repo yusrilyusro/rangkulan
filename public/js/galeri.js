@@ -10,7 +10,7 @@ export default async function (el, { tab: param } = {}) {
   await loadRef();
   if (/^\d+$/.test(param || '')) return detail(el, +param);
   const st = { tab: 'semua', q: '', dari: '', sampai: '', page: 1 }; let timer;
-  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Memori dan Perayaan</h2><button class="btn" id="g-add">${icon('plus')} Unggah momen</button></div>
+  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Galeri</h2><button class="btn" id="g-add">${icon('plus')} Unggah momen</button></div>
     <div class="card" style="margin-bottom:14px"><div class="tabs" id="g-tab"></div>
       <div class="g-filter"><input class="in" id="g-q" placeholder="Cari nama aktivitas, tempat, kota…" maxlength="80"><label class="small muted">Dari <input class="in" type="date" id="g-d"></label><label class="small muted">Sampai <input class="in" type="date" id="g-s"></label></div></div>
     <div id="g-grid"></div><div id="g-pg" class="pager"></div>`;
