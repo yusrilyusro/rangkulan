@@ -501,7 +501,7 @@ test('agenda: pengelola ditunjuk admin, target angkatan, RSVP + kuota, agenda le
   const bl = await orang(s4.c, 'belum'); assert.equal(bl.total, dt.belum); assert.deepEqual(bl.per_angkatan.map((x) => x.angkatan), [4], 'agenda khusus angkatan 4 hanya menghitung angkatan 4');
   assert.equal((await orang(s4.c, 'hadir', '&limit=1&page=2')).rows.length, 0, 'pagination');
   const um2 = (await a.get('/agenda')).body.rows.find((x) => x.judul === 'Umum'); assert.ok(um2.total >= 3 && um2.belum === um2.total - um2.hadir - um2.tidak);
-  assert.equal((await s4.c.get('/agenda-notif')).body.rows.length, 1, 'hanya Umum yang belum dikonfirmasi');
+  assert.equal((await s4.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'konfirmasi').length, 1, 'hanya Umum yang belum dikonfirmasi');
   assert.equal((await s4.c.post('/agenda', ag)).status, 403);
   assert.equal((await p.c.post('/agenda', { ...ag, jenis: 'olahraga' })).status, 201); assert.equal((await p.c.get('/agenda')).body.rows.some((x) => x.jenis === 'olahraga'), true);
   assert.equal((await s4.c.del(`/agenda/${n.body.id}`)).status, 403);
@@ -557,6 +557,8 @@ test('agenda: ekspor Excel hanya admin', async () => {
   assert.equal((await c.get(`/agenda/${ag.id}/ekspor`)).status, 403);
   const r = await fetch(base + `/agenda/${ag.id}/ekspor`, { headers: { Cookie: a.cookie() } });
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /spreadsheetml/); const b = Buffer.from(await r.arrayBuffer()); assert.equal(b.slice(0, 2).toString(), 'PK');
+  const wb = new (require('exceljs').Workbook)(); await wb.xlsx.load(b); const ws = wb.worksheets[0]; assert.equal(ws.getRow(1).getCell(4).value, 'Domisili (Kota/Kabupaten)'); assert.equal(ws.getRow(1).getCell(5).value, 'Status Konfirmasi'); assert.equal(ws.getRow(2).getCell(4).value, '-', 'tanpa profil → -');
+  const kab = require('../server/profile').normData(JSON.stringify({ address: { ktp: { kab: { kode: '18.71', nama: 'Kota Bandar Lampung' } }, domisili_list: [{ saat_ini: true, kab: { kode: '31.74', nama: 'Kota Jakarta Selatan' } }] } })).address; assert.ok(kab, 'normData memuat address');
 });
 
 test('berpulang: admin menandai anggota, keluar dari Aktif, doa 1 akun 1 hitungan, hapus mengaktifkan kembali', async () => {
@@ -619,4 +621,119 @@ test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {
   const bp = await a.post('/berpulang', { user_id: (await a.get('/users?q=Hans')).body.rows[0].id, angkatan: 5, tanggal: '2026-01-01' }); assert.equal(bp.status, 201, JSON.stringify(bp.body));
   const s5b = (await a.get('/dashboard-stat?angkatan=5')).body; assert.equal(s5b.terpetakan, s5.terpetakan, 'yang berpulang tetap dihitung (aktif keluar, berpulang masuk)');
   assert.equal(s5.total, 40); assert.equal(s5.angkatan, 1); assert.equal(s9.total, null);
+});
+
+test('agenda: transportasi Perkumpulan Besar wajib setelah hadir, validasi kendaraan pribadi, rekap admin, notifikasi', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 9, email: e, password: 'sandi-tr-1234' })).body; return { u, c: await login(e, 'sandi-tr-1234') }; };
+  const x = await mk('Trans Satu', 'tr1@contoh.id'), y = await mk('Trans Dua', 'tr2@contoh.id');
+  const ag = (await a.post('/agenda', { judul: 'Reuni Tr', tanggal: '2099-08-01', jenis: 'reuni', angkatan: 9 })).body, rp = (await a.post('/agenda', { judul: 'Rapat Tr', tanggal: '2099-08-02', jenis: 'rapat' })).body;
+  const T = (c, b, id = ag.id) => c.put(`/agenda/${id}/transport`, b);
+  assert.equal((await T(x.c, { moda: 'bus_bakauheni' })).status, 400, 'harus hadir dulu');
+  await x.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' }); await y.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' }); await x.c.put(`/agenda/${rp.id}/rsvp`, { status: 'hadir' });
+  assert.equal((await x.c.get('/agenda')).body.rows.find((r) => r.id === ag.id).butuh_transport, true);
+  assert.equal((await x.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'transport').length, 1);
+  assert.equal((await T(x.c, { moda: 'kereta' })).status, 400);
+  assert.equal((await T(x.c, { moda: 'pribadi' })).status, 400, 'kendaraan wajib');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil' })).status, 400, 'tumpangan wajib dijawab');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true })).status, 400, 'kapasitas wajib');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'motor', tumpangan: true, kapasitas: 2 })).status, 400, 'motor maks 1');
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: false })).status, 200);
+  assert.equal((await T(y.c, { moda: 'bus_bandar_lampung' })).status, 200);
+  assert.equal((await T(x.c, { moda: 'bus_bakauheni' }, rp.id)).status, 400, 'hanya Perkumpulan Besar');
+  const row = (await x.c.get('/agenda')).body.rows.find((r) => r.id === ag.id); assert.equal(row.butuh_transport, false); assert.equal(row.t_moda, 'pribadi');
+  assert.equal((await x.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'transport').length, 0);
+  assert.equal((await x.c.get(`/agenda/${ag.id}/transport-rekap`)).status, 403);
+  const rk = (await a.get(`/agenda/${ag.id}/transport-rekap`)).body; assert.deepEqual([rk.pribadi, rk.mobil, rk.bersedia, rk.kapasitas, rk.bandar_lampung, rk.bakauheni, rk.belum_mengisi], [1, 1, 0, 0, 1, 0, 0]);
+});
+
+test('agenda: menumpang teman + titik kumpul kendaraan pribadi', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 10, email: e, password: 'sandi-mt-1234' })).body; return { u, c: await login(e, 'sandi-mt-1234') }; };
+  const x = await mk('Penumpang Mt', 'mt1@contoh.id'), y = await mk('Pengemudi Mt', 'mt2@contoh.id'), z = await mk('Belum Hadir Mt', 'mt3@contoh.id');
+  const ag = (await a.post('/agenda', { judul: 'Reuni Mt', tanggal: '2099-09-01', jenis: 'reuni', angkatan: 10 })).body; const T = (c, b) => c.put(`/agenda/${ag.id}/transport`, b);
+  await x.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' }); await y.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' });
+  assert.deepEqual((await x.c.get(`/agenda/${ag.id}/teman?q=mt`)).body.rows.map((r) => r.name), ['Pengemudi Mt'], 'hanya yang hadir, bukan diri sendiri');
+  assert.equal((await T(x.c, { moda: 'menumpang' })).status, 400, 'teman wajib');
+  assert.equal((await T(x.c, { moda: 'menumpang', teman_id: z.u.id })).status, 400, 'teman harus hadir');
+  assert.equal((await T(x.c, { moda: 'menumpang', teman_id: y.u.id })).status, 200);
+  assert.equal((await T(x.c, { moda: 'menumpang', teman_lain: 'Pak Dosen' })).status, 200, 'Lainnya');
+  const base = { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true, kapasitas: 2 };
+  assert.equal((await T(y.c, base)).status, 400, 'kota wajib');
+  const kab = (await y.c.get('/wilayah?level=kab&prov=18')).body; assert.ok(kab.length >= 15 && kab.length < 20 && kab.every((w) => w.kode.startsWith('18.')), 'hanya Lampung'); const k = kab.find((w) => /Bandar Lampung/.test(w.nama)); const kec = (await y.c.get('/wilayah?parent=' + k.kode)).body[0];
+  assert.equal((await T(y.c, { ...base, kota_kode: '31.74', kec_kode: '31.74.01', titik_kumpul: 'X' })).status, 400, 'di luar Lampung ditolak');
+  assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: '99.99.99', titik_kumpul: 'X' })).status, 400, 'kecamatan harus sesuai kota');
+  assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: kec.kode })).status, 400, 'titik kumpul wajib');
+  assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: kec.kode, titik_kumpul: 'Depan Indomaret' })).status, 200);
+  const mine = (await y.c.get(`/agenda/${ag.id}/transport`)).body.transport; assert.equal(mine.kota_nama, k.nama); assert.equal(mine.titik_kumpul, 'Depan Indomaret');
+  assert.equal((await a.get(`/agenda/${ag.id}/transport-rekap`)).body.menumpang, 1);
+  assert.equal((await a.get(`/agenda/${ag.id}/ekspor`)).status, 200);
+});
+
+test('agenda: presensi QR (PIC/admin tampil QR, anggota pindai di hari H, profil 100%)', async () => {
+  const a = await ensureAdmin(); const hari = new Date().toLocaleDateString('sv-SE');
+  const pic = (await a.post('/users', { name: 'Pic Presensi', angkatan: 3, email: 'pic1@contoh.id', password: 'sandi-pc-1234' })).body, pc = await login('pic1@contoh.id', 'sandi-pc-1234');
+  const inc = await login('pic1@contoh.id', 'sandi-pc-1234');
+  const ag = (await a.post('/agenda', { judul: 'Hari Ini', tanggal: hari, jenis: 'rapat' })).body, nanti = (await a.post('/agenda', { judul: 'Nanti', tanggal: '2099-12-01', jenis: 'rapat' })).body;
+  assert.equal((await pc.get(`/agenda/${ag.id}/qr`)).status, 403, 'belum jadi PIC');
+  assert.equal((await pc.put(`/agenda/${ag.id}/pic/${pic.id}`, {})).status, 403, 'hanya admin menugaskan');
+  assert.equal((await a.put(`/agenda/${ag.id}/pic/${pic.id}`, {})).status, 200);
+  const q1r = (await pc.get(`/agenda/${ag.id}/qr`)).body; assert.match(q1r.token, /^RP1\.\d+\.\d+\.[a-f0-9]{32}$/); assert.match(q1r.svg, /<svg/); assert.ok(q1r.ms_next > 0 && q1r.ms_next <= 8000);
+  assert.equal((await a.get(`/agenda/${nanti.id}/qr`)).status, 400, 'QR hanya di hari H');
+  assert.equal((await pc.post(`/agenda/${ag.id}/presensi`, { token: q1r.token })).status, 403, 'profil belum 100%');
+  const cici = await login('ciciparamita', 'sandi-baru-1');
+  if ((await cici.get('/profile')).body.progress.pct < 100) { const png = await require('sharp')({ create: { width: 64, height: 96, channels: 3, background: '#335' } }).png().toBuffer(); for (const kind of ['photo', 'seremoni']) { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'f.png'); await fetch(`${base}/profile/photo?kind=${kind}`, { method: 'POST', headers: { Cookie: cici.cookie() }, body: fd }); } }
+  assert.equal((await cici.get('/profile')).body.progress.pct, 100, 'syarat: profil 100%');
+  assert.equal((await cici.post(`/agenda/${ag.id}/presensi`, { token: 'RP1.1.1.' + 'a'.repeat(32) })).status, 400, 'token palsu');
+  assert.equal((await cici.post(`/agenda/${nanti.id}/presensi`, { token: q1r.token })).status, 400, 'bukan hari H');
+  const ok = (await cici.post(`/agenda/${ag.id}/presensi`, { token: (await pc.get(`/agenda/${ag.id}/qr`)).body.token })).body;
+  assert.equal(ok.ok, true); assert.equal(ok.sudah, false); assert.equal(ok.acara, 'Hari Ini'); assert.match(ok.jam, /^\d{2}:\d{2}$/); assert.ok(ok.nama && ok.angkatan);
+  assert.equal((await cici.post(`/agenda/${ag.id}/presensi`, { token: 'x' })).body.sudah, true, 'satu kali per orang');
+  assert.equal((await cici.get('/agenda')).body.rows.find((r) => r.id === ag.id).presensi_at != null, true);
+  assert.equal((await a.get(`/agenda/${ag.id}/orang?status=presensi`)).body.total, 1);
+  assert.equal((await a.del(`/agenda/${ag.id}/pic/${pic.id}`)).status, 200); assert.equal((await pc.get(`/agenda/${ag.id}/qr`)).status, 403);
+});
+
+test('galeri: unggah, validasi, verifikasi admin, hak akses', async () => {
+  const a = await ensureAdmin(); const sharp = require('sharp');
+  const png = await sharp({ create: { width: 200, height: 120, channels: 3, background: '#a33' } }).png().toBuffer();
+  const mk = async (name, ang) => { const r = await a.post('/users', { name, angkatan: ang, password: 'sandi-awal-1', email: name.replace(/ /g, '').toLowerCase() + '@galeri.test' }); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; };
+  const [u1, u2, u3] = [await mk('Gala Satu', 4), await mk('Gala Dua', 4), await mk('Gala Tiga', 6)];
+  const m1 = await login(u1.username, 'sandi-awal-1'), m2 = await login(u2.username, 'sandi-awal-1');
+  const send = (c, over = {}, file = png) => { const f = { nama_aktivitas: 'Buka Puasa Bersama', tanggal: '2025-03-10', prov_kode: '18', kab_kode: '18.71', tempat: 'Aula Kampus', hadir: JSON.stringify([u2.id, u3.id]), ...over }; const fd = new FormData(); for (const [k, v] of Object.entries(f)) if (v != null) fd.append(k, v); if (file) fd.append('foto', new Blob([file], { type: 'image/png' }), 'm.png'); return fetch(`${base}/galeri`, { method: 'POST', headers: { Cookie: c.cookie() }, body: fd }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) })); };
+  // validasi
+  assert.equal((await send(m1, {}, null)).status, 400, 'foto wajib');
+  for (const over of [{ nama_aktivitas: ' ' }, { tempat: '' }, { tanggal: '2099-01-01' }, { tanggal: 'x' }, { prov_kode: '' }, { kab_kode: '' }, { kab_kode: '11.71' }, { hadir: '[999999]' }, { hadir: 'bukan-json' }, { hadir: JSON.stringify(Array.from({ length: 101 }, (_, i) => i + 1)) }]) assert.equal((await send(m1, over)).status, 400, JSON.stringify(over));
+  assert.equal((await send(m1, {}, Buffer.from('bukan gambar'))).status, 400, 'bukan foto ditolak');
+  // buat → Menunggu, belum publik
+  const ok = await send(m1); assert.equal(ok.status, 201); assert.equal(ok.body.status, 'Menunggu'); const id = ok.body.id;
+  assert.equal((await m2.get('/galeri')).body.rows.some((r) => r.id === id), false, 'belum tampil di galeri bersama');
+  assert.equal((await m2.get(`/galeri/${id}`)).status, 404, 'orang lain tidak bisa membuka momen yang belum disetujui');
+  assert.equal((await m1.get('/galeri?tab=saya')).body.rows[0].status, 'Menunggu');
+  assert.equal((await m1.get(`/galeri/${id}`)).body.hadir.length, 2);
+  assert.equal((await m1.get('/galeri?tab=menunggu')).status, 403);
+  assert.equal((await a.get('/galeri?tab=menunggu')).body.rows.some((r) => r.id === id), true);
+  // hanya admin yang memverifikasi
+  assert.equal((await m1.post(`/galeri/${id}/approve`)).status, 403); assert.equal((await m2.post(`/galeri/${id}/reject`, { alasan: 'x' })).status, 403);
+  assert.equal((await a.post(`/galeri/${id}/approve`)).status, 200);
+  assert.equal((await a.post(`/galeri/${id}/approve`)).status, 409, 'tidak bisa diverifikasi dua kali');
+  const pub = (await m2.get('/galeri')).body; assert.equal(pub.rows.find((r) => r.id === id).jumlah_hadir, 2);
+  const det = (await m2.get(`/galeri/${id}`)).body; assert.ok(det.provinsi && det.kota, 'provinsi dan kota terisi dari kode wilayah');
+  // filter nama + tanggal
+  assert.equal((await m2.get('/galeri?q=puasa')).body.total, 1); assert.equal((await m2.get('/galeri?q=tidakada')).body.total, 0);
+  assert.equal((await m2.get('/galeri?dari=2025-03-10&sampai=2025-03-10')).body.total, 1); assert.equal((await m2.get('/galeri?dari=2025-03-11')).body.total, 0); assert.equal((await m2.get('/galeri?dari=bukan')).status, 400);
+  // foto tersaji untuk anggota login
+  const img = await fetch(`${base.replace('/api', '')}/uploads/${det.file}`, { headers: { Cookie: m2.cookie() } }); assert.equal(img.status, 200);
+  // tolak butuh alasan; ditolak tidak publik, pengunggah melihat alasan
+  const id2 = (await send(m1, { nama_aktivitas: 'Reuni Kecil' })).body.id;
+  assert.equal((await a.post(`/galeri/${id2}/reject`, {})).status, 400, 'alasan wajib');
+  assert.equal((await a.post(`/galeri/${id2}/reject`, { alasan: 'Foto buram' })).status, 200);
+  assert.equal((await m2.get('/galeri?q=Reuni')).body.total, 0); assert.equal((await m1.get(`/galeri/${id2}`)).body.alasan_tolak, 'Foto buram');
+  // pemilih alumni
+  const pk = (await m1.get('/galeri/alumni?q=Gala')).body.rows; assert.ok(pk.length >= 3); assert.deepEqual(Object.keys(pk[0]).sort(), ['angkatan', 'id', 'name', 'photo']);
+  assert.ok((await m1.get('/galeri/alumni?angkatan=6')).body.rows.every((x) => x.angkatan === 6));
+  // hapus: bukan pengunggah ditolak; pengunggah dan admin boleh
+  assert.equal((await m2.del(`/galeri/${id}`)).status, 403); assert.equal((await m1.del(`/galeri/${id2}`)).status, 200);
+  assert.equal((await a.del(`/galeri/${id}`)).status, 200); assert.equal((await m1.get(`/galeri/${id}`)).status, 404);
+  const log = (await a.get('/audit')).body; assert.ok(JSON.stringify(log).includes('SETUJUI') && JSON.stringify(log).includes('TOLAK'));
 });

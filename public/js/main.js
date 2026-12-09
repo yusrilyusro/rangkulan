@@ -2,12 +2,12 @@ import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, ey
 
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
-const NAV = [['home', 'Homepage', 'home'], ['dashboard', 'Dashboard', 'grid'], ['agenda', 'Agenda', 'calendar'], ['kolaborasi', 'Ruang Kolaborasi', 'handshake'], ['alumni', 'Direktori Alumni', 'users'], ['struktur', 'Struktur Kepengurusan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
+const NAV = [['home', 'Homepage', 'home'], ['dashboard', 'Dashboard', 'grid'], ['agenda', 'Agenda', 'calendar'], ['kolaborasi', 'Ruang Kolaborasi', 'handshake'], ['alumni', 'Direktori Alumni', 'users'], ['galeri', 'Galeri', 'image'], ['struktur', 'Struktur Kepengurusan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
 const HIDDEN = [['profile', 'Profil', 'user'], ['settings', 'Pengaturan', 'sliders', ['admin']]]; // dibuka dari menu pengguna
 const SOON = new Set(['kolaborasi', 'struktur']);
 const soon = async () => ({ default: (el) => { el.innerHTML = `<div class="card" style="text-align:center;padding:48px 20px"><h3 style="margin:0 0 8px">Segera hadir</h3><p class="muted" style="margin:0">Fitur ini sedang disiapkan dan akan tersedia dalam waktu dekat.</p></div>`; } });
 const PAGES = {
-  home: () => import('./home.js'), dashboard: () => import('./dashboard.js'), kolaborasi: soon, alumni: () => import('./alumni.js'), agenda: () => import('./agenda.js'), struktur: soon,
+  home: () => import('./home.js'), dashboard: () => import('./dashboard.js'), kolaborasi: soon, alumni: () => import('./alumni.js'), agenda: () => import('./agenda.js'), galeri: () => import('./galeri.js'), struktur: soon,
   kelengkapan: () => import('./kelengkapan.js'), profile: () => import('./profile.js'), settings: () => import('./settings.js'), verifikasi: () => import('./verifikasi.js'),
 };
 const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id); return !!e && (!e[3] || e[3].includes(state.user.role)) && (!e[4] || !!state.user.verif_angkatan); };
@@ -139,7 +139,7 @@ function layout() {
 export async function refreshNotif() {
   const c = document.getElementById('bc'), l = document.getElementById('bl-list'); if (!c || !l || state.lock) return;
   try { const d = await api('/agenda-notif'); c.hidden = !d.rows.length; c.textContent = d.rows.length;
-    l.innerHTML = d.rows.length ? d.rows.map((x) => `<a href="#/agenda"><span style="color:var(--primary)">${icon('calendar')}</span><span><b class="small">Konfirmasi kehadiran: ${esc(x.judul)}</b><br><span class="small muted">${x.tanggal.slice(8, 10)}/${x.tanggal.slice(5, 7)}/${x.tanggal.slice(0, 4)}${x.jam ? ' · ' + esc(x.jam) : ''} · Hadir atau tidak?</span></span></a>`).join('') : '<div class="small muted" style="padding:14px">Tidak ada notifikasi.</div>'; } catch (_) { /* abaikan */ }
+    l.innerHTML = d.rows.length ? d.rows.map((x) => `<a href="#/agenda"><span style="color:var(--primary)">${icon('calendar')}</span><span><b class="small">${x.aksi === 'transport' ? 'Lengkapi transportasi' : 'Konfirmasi kehadiran'}: ${esc(x.judul)}</b><br><span class="small muted">${x.tanggal.slice(8, 10)}/${x.tanggal.slice(5, 7)}/${x.tanggal.slice(0, 4)}${x.jam ? ' · ' + esc(x.jam) : ''} · ${x.aksi === 'transport' ? 'Pilih bus atau kendaraan pribadi' : 'Hadir atau tidak?'}</span></span></a>`).join('') : '<div class="small muted" style="padding:14px">Tidak ada notifikasi.</div>'; } catch (_) { /* abaikan */ }
 }
 
 let seq = 0;
