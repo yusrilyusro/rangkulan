@@ -11,22 +11,19 @@ export default async function (el, { tab: param } = {}) {
   if (/^\d+$/.test(param || '')) return detail(el, +param);
   const st = { tab: 'semua', q: '', dari: '', sampai: '', page: 1 }; let timer;
   el.innerHTML = `<div class="an-h"><h2 style="margin:0">Galeri</h2><button class="btn" id="g-add">${icon('plus')} Unggah momen</button></div>
-    <div class="card" style="margin-bottom:14px"><div class="tabs" id="g-tab"></div>
-      <div class="g-filter"><input class="in" id="g-q" placeholder="Cari nama aktivitas, tempat, kota…" maxlength="80"><label class="small muted">Dari <input class="in" type="date" id="g-d"></label><label class="small muted">Sampai <input class="in" type="date" id="g-s"></label></div></div>
+    <div class="card" style="margin-bottom:14px"><div class="g-filter"><input class="in" id="g-q" placeholder="Cari nama aktivitas, tempat, kota…" maxlength="80"><label class="small muted">Dari <input class="in" type="date" id="g-d"></label><label class="small muted">Sampai <input class="in" type="date" id="g-s"></label></div></div>
     <div id="g-grid"></div><div id="g-pg" class="pager"></div>`;
   const $ = (s) => el.querySelector(s);
   const load = async () => {
     $('#g-grid').innerHTML = '<div class="skeleton">Memuat…</div>';
     let d; try { d = await api('/galeri?' + new URLSearchParams({ ...st, limit: 12 })); } catch (e) { $('#g-grid').innerHTML = ''; return toast(e.message, 'error'); }
-    const tabs = [['semua', 'Semua momen'], ['saya', 'Unggahan saya'], ...(can('admin') ? [['menunggu', `Menunggu verifikasi${d.menunggu ? ` (${d.menunggu})` : ''}`]] : [])];
-    $('#g-tab').innerHTML = tabs.map(([k, l]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-t="${k}">${esc(l)}</button>`).join('');
-    $('#g-grid').innerHTML = d.rows.length ? `<div class="ggrid">${d.rows.map((x) => kartu(x)).join('')}</div>` : empty('Belum ada momen', st.tab === 'semua' ? 'Belum ada momen yang disetujui untuk filter ini.' : 'Tidak ada data.');
+    $('#g-grid').innerHTML = d.rows.length ? `<div class="ggrid">${d.rows.map((x) => kartu(x)).join('')}</div>` : empty('Belum ada momen', 'Belum ada momen untuk filter ini.');
     $('#g-pg').innerHTML = d.pages > 1 ? `<button class="btn ghost" data-p="-1" ${d.page <= 1 ? 'disabled' : ''}>‹</button><span class="small muted">Halaman ${d.page} dari ${d.pages}</span><button class="btn ghost" data-p="1" ${d.page >= d.pages ? 'disabled' : ''}>›</button>` : '';
   };
-  el.onclick = (e) => { const t = e.target.closest('[data-t]'); if (t) { st.tab = t.dataset.t; st.page = 1; load(); } const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page += +p.dataset.p; load(); window.scrollTo(0, 0); } };
+  el.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page += +p.dataset.p; load(); window.scrollTo(0, 0); } };
   $('#g-q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 300); };
   $('#g-d').onchange = (e) => { st.dari = e.target.value; st.page = 1; load(); }; $('#g-s').onchange = (e) => { st.sampai = e.target.value; st.page = 1; load(); };
-  $('#g-add').onclick = () => unggah(() => { st.tab = 'saya'; st.page = 1; load(); });
+  $('#g-add').onclick = () => unggah(() => { st.page = 1; load(); });
   await load();
 }
 

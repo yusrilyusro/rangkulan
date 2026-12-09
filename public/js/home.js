@@ -25,7 +25,7 @@ export default async function (el) {
 
 /* ---------- momen terbaru (galeri, yang disetujui) ---------- */
 async function momen(box) {
-  let d; try { d = await api('/galeri?limit=6'); } catch (_) { return; }
+  let d; try { d = await api('/galeri?limit=6&publik=1'); } catch (_) { return; }
   if (!d.rows.length) return;
   const { kartu } = await import('./galeri.js');
   box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('image')} Momen terbaru</h3><a class="btn ghost" href="#/galeri">Lihat semua</a></div><div class="ggrid">${d.rows.map((x) => kartu(x)).join('')}</div></div>`;

@@ -35,7 +35,9 @@ module.exports = function galeriRouter({ ADMIN } = {}) {
     const tab = ['saya', 'menunggu'].includes(req.query.tab) ? req.query.tab : 'semua'; const a = []; let w;
     if (tab === 'saya') { w = 'WHERE g.dibuat_oleh=?'; a.push(req.user.id); }
     else if (tab === 'menunggu') { if (!isAdmin(req.user)) throw new HttpError(403, 'Hanya admin yang dapat melihat antrean verifikasi'); w = "WHERE g.status='Menunggu'"; }
-    else w = "WHERE g.status='Disetujui'";
+    else if (req.query.publik === '1') w = "WHERE g.status='Disetujui'";
+    else if (isAdmin(req.user)) w = "WHERE g.status IN ('Disetujui','Menunggu')"; /* admin melihat antrean verifikasi di galeri utama */
+    else { w = "WHERE (g.status='Disetujui' OR g.dibuat_oleh=?)"; a.push(req.user.id); } /* anggota melihat unggahan sendiri (semua status) */
     const s = String(req.query.q || '').trim().slice(0, 80); if (s) { const l = like(s); w += " AND (g.nama_aktivitas LIKE ? ESCAPE '\\' OR g.tempat LIKE ? ESCAPE '\\' OR g.kab_nama LIKE ? ESCAPE '\\' OR g.prov_nama LIKE ? ESCAPE '\\')"; a.push(l, l, l, l); }
     for (const [k, op] of [['dari', '>='], ['sampai', '<=']]) { const v = String(req.query[k] || ''); if (v) { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw bad('Tanggal filter tidak valid'); w += ` AND g.tanggal ${op} ?`; a.push(v); } }
     const limit = Math.min(48, Math.max(1, parseInt(req.query.limit, 10) || 12)); const page = Math.max(1, parseInt(req.query.page, 10) || 1);
