@@ -103,37 +103,53 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
   });
 
   /* kebutuhan transportasi: khusus Perkumpulan Besar (jenis 'reuni'), wajib diisi setelah konfirmasi hadir */
-  const MODA = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_lampung: 'Bus dari Bandar Lampung', pribadi: 'Kendaraan pribadi' };
-  const tText = (t) => (!t ? 'Belum mengisi' : t.moda !== 'pribadi' ? MODA[t.moda] : `Kendaraan pribadi (${t.kendaraan === 'motor' ? 'motor' : 'mobil'}), ${t.tumpangan ? `bersedia ditumpangi, kapasitas tambahan ${t.kapasitas} orang` : 'tidak bersedia ditumpangi'}`);
-  r.get('/agenda/:id/transport', async (req, res) => { const t = await q1('SELECT moda,kendaraan,tumpangan,kapasitas FROM agenda_transport WHERE agenda_id=? AND user_id=?', Number(req.params.id), req.user.id); res.json({ transport: t ? { ...t, tumpangan: !!t.tumpangan } : null, moda: MODA }); });
+  const MODA = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_lampung: 'Bus dari Bandar Lampung', pribadi: 'Kendaraan pribadi', menumpang: 'Menumpang teman' };
+  const tText = (t) => (!t ? 'Belum mengisi' : t.moda === 'menumpang' ? `Menumpang teman: ${t.teman_nama || t.teman_lain || '-'}` : t.moda !== 'pribadi' ? MODA[t.moda] : `Kendaraan pribadi (${t.kendaraan === 'motor' ? 'motor' : 'mobil'}), ${t.tumpangan ? `bersedia ditumpangi, kapasitas tambahan ${t.kapasitas} orang, ${t.kec_nama || ''}, ${t.kota_nama || ''}, titik kumpul: ${t.titik_kumpul || '-'}` : 'tidak bersedia ditumpangi'}`);
+  r.get('/agenda/:id/transport', async (req, res) => { const t = await q1('SELECT t.moda,t.kendaraan,t.tumpangan,t.kapasitas,t.teman_id,t.teman_lain,t.kota_kode,t.kota_nama,t.kec_kode,t.kec_nama,t.titik_kumpul,(SELECT name FROM users WHERE id=t.teman_id) teman_nama FROM agenda_transport t WHERE t.agenda_id=? AND t.user_id=?', Number(req.params.id), req.user.id); res.json({ transport: t ? { ...t, tumpangan: !!t.tumpangan } : null, moda: MODA });
+  });
+  /* daftar teman yang hadir (untuk pilihan Menumpang Teman), dengan pencarian nama */
+  r.get('/agenda/:id/teman', async (req, res) => {
+    const qy = String(req.query.q || '').trim().slice(0, 50);
+    res.json({ rows: await q(`SELECT u.id,u.name,u.angkatan FROM agenda_rsvp s JOIN users u ON u.id=s.user_id WHERE s.agenda_id=? AND s.status='hadir' AND u.id<>? AND ${MEMB} AND u.name LIKE ? ORDER BY u.name LIMIT 30`, Number(req.params.id), req.user.id, '%' + qy + '%') }); });
   r.put('/agenda/:id/transport', async (req, res) => {
     const a = await q1('SELECT id,jenis,tanggal FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
     if (a.jenis !== 'reuni') throw new HttpError(400, 'Agenda ini tidak memerlukan data transportasi'); if (a.tanggal < todayStr()) throw new HttpError(400, 'Agenda sudah lewat');
     if (!(await q1("SELECT 1 x FROM agenda_rsvp WHERE agenda_id=? AND user_id=? AND status='hadir'", a.id, req.user.id))) throw new HttpError(400, 'Konfirmasi hadir terlebih dahulu');
     const b = req.body || {}; if (!MODA[b.moda]) throw new HttpError(400, 'Pilih kebutuhan transportasi');
-    let kendaraan = null, tumpangan = null, kapasitas = null;
+    const f = { kendaraan: null, tumpangan: null, kapasitas: null, teman_id: null, teman_lain: null, kota_kode: null, kota_nama: null, kec_kode: null, kec_nama: null, titik_kumpul: null };
+    if (b.moda === 'menumpang') {
+      if (b.teman_id) { const tid = Number(b.teman_id); if (tid === req.user.id || !(await q1("SELECT 1 x FROM agenda_rsvp WHERE agenda_id=? AND user_id=? AND status='hadir'", a.id, tid))) throw new HttpError(400, 'Teman yang dipilih harus sudah konfirmasi hadir'); f.teman_id = tid; }
+      else { f.teman_lain = String(b.teman_lain || '').trim().slice(0, 100); if (!f.teman_lain) throw new HttpError(400, 'Pilih nama teman atau tulis nama pada isian Lainnya'); }
+    }
     if (b.moda === 'pribadi') {
-      if (!['motor', 'mobil'].includes(b.kendaraan)) throw new HttpError(400, 'Pilih jenis kendaraan: motor atau mobil'); kendaraan = b.kendaraan;
-      if (typeof b.tumpangan !== 'boolean') throw new HttpError(400, 'Pilih apakah bersedia kendaraannya ditumpangi'); tumpangan = b.tumpangan ? 1 : 0;
-      if (b.tumpangan) { kapasitas = Number(b.kapasitas); if (!Number.isInteger(kapasitas) || kapasitas < 1 || kapasitas > (kendaraan === 'motor' ? 1 : 12)) throw new HttpError(400, `Kapasitas tambahan harus 1–${kendaraan === 'motor' ? 1 : 12} orang`); }
+      if (!['motor', 'mobil'].includes(b.kendaraan)) throw new HttpError(400, 'Pilih jenis kendaraan: motor atau mobil'); f.kendaraan = b.kendaraan;
+      if (typeof b.tumpangan !== 'boolean') throw new HttpError(400, 'Pilih apakah bersedia kendaraannya ditumpangi'); f.tumpangan = b.tumpangan ? 1 : 0;
+      if (b.tumpangan) {
+        const kap = Number(b.kapasitas); if (!Number.isInteger(kap) || kap < 1 || kap > (f.kendaraan === 'motor' ? 1 : 12)) throw new HttpError(400, `Kapasitas tambahan harus 1–${f.kendaraan === 'motor' ? 1 : 12} orang`); f.kapasitas = kap;
+        const { wilNama } = require('./profile'), kk = String(b.kota_kode || ''), kc = String(b.kec_kode || '');
+        if (kk.length !== 5 || !wilNama(kk)) throw new HttpError(400, 'Pilih kota/kabupaten'); if (kc.length !== 8 || !kc.startsWith(kk + '.') || !wilNama(kc)) throw new HttpError(400, 'Pilih kecamatan sesuai kota/kabupaten');
+        f.kota_kode = kk; f.kota_nama = wilNama(kk); f.kec_kode = kc; f.kec_nama = wilNama(kc);
+        f.titik_kumpul = String(b.titik_kumpul || '').trim().slice(0, 120); if (!f.titik_kumpul) throw new HttpError(400, 'Isi titik kumpul');
+      }
     }
     const has = await q1('SELECT 1 x FROM agenda_transport WHERE agenda_id=? AND user_id=?', a.id, req.user.id);
-    if (has) await run('UPDATE agenda_transport SET moda=?,kendaraan=?,tumpangan=?,kapasitas=?,updated_at=? WHERE agenda_id=? AND user_id=?', b.moda, kendaraan, tumpangan, kapasitas, nowStr(), a.id, req.user.id);
-    else await run('INSERT INTO agenda_transport(agenda_id,user_id,moda,kendaraan,tumpangan,kapasitas,updated_at) VALUES(?,?,?,?,?,?,?)', a.id, req.user.id, b.moda, kendaraan, tumpangan, kapasitas, nowStr());
+    const cols = ['kendaraan', 'tumpangan', 'kapasitas', 'teman_id', 'teman_lain', 'kota_kode', 'kota_nama', 'kec_kode', 'kec_nama', 'titik_kumpul'];
+    if (has) await run(`UPDATE agenda_transport SET moda=?,${cols.map((c) => c + '=?').join(',')},updated_at=? WHERE agenda_id=? AND user_id=?`, b.moda, ...cols.map((c) => f[c]), nowStr(), a.id, req.user.id);
+    else await run(`INSERT INTO agenda_transport(agenda_id,user_id,moda,${cols.join(',')},updated_at) VALUES(?,?,?,${cols.map(() => '?').join(',')},?)`, a.id, req.user.id, b.moda, ...cols.map((c) => f[c]), nowStr());
     res.json({ ok: true });
   });
   r.get('/agenda/:id/transport-rekap', ADMIN, async (req, res) => {
     const id = Number(req.params.id), c = async (w) => Number((await q1(`SELECT COUNT(*) c FROM agenda_transport t JOIN users u ON u.id=t.user_id WHERE t.agenda_id=? AND ${MEMB}${w}`, id)).c);
     const kap = Number((await q1(`SELECT COALESCE(SUM(t.kapasitas),0) c FROM agenda_transport t JOIN users u ON u.id=t.user_id WHERE t.agenda_id=? AND ${MEMB} AND t.tumpangan=1`, id)).c);
     const hadir = Number((await q1(`SELECT COUNT(*) c FROM agenda_rsvp s JOIN users u ON u.id=s.user_id WHERE s.agenda_id=? AND s.status='hadir' AND ${MEMB}`, id)).c);
-    const bk = await c(" AND t.moda='bus_bakauheni'"), bl = await c(" AND t.moda='bus_bandar_lampung'"), pr = await c(" AND t.moda='pribadi'");
-    res.json({ bakauheni: bk, bandar_lampung: bl, pribadi: pr, motor: await c(" AND t.moda='pribadi' AND t.kendaraan='motor'"), mobil: await c(" AND t.moda='pribadi' AND t.kendaraan='mobil'"), bersedia: await c(' AND t.tumpangan=1'), kapasitas: kap, belum_mengisi: Math.max(0, hadir - bk - bl - pr) });
+    const bk = await c(" AND t.moda='bus_bakauheni'"), bl = await c(" AND t.moda='bus_bandar_lampung'"), pr = await c(" AND t.moda='pribadi'"), mt = await c(" AND t.moda='menumpang'");
+    res.json({ menumpang: mt, bakauheni: bk, bandar_lampung: bl, pribadi: pr, motor: await c(" AND t.moda='pribadi' AND t.kendaraan='motor'"), mobil: await c(" AND t.moda='pribadi' AND t.kendaraan='mobil'"), bersedia: await c(' AND t.tumpangan=1'), kapasitas: kap, belum_mengisi: Math.max(0, hadir - bk - bl - pr - mt) });
   });
 
   /* ekspor Excel (admin): semua anggota yang dihitung pada agenda + status konfirmasi */
   r.get('/agenda/:id/ekspor', ADMIN, async (req, res) => {
     const a = await q1('SELECT id,judul,tanggal,angkatan,jenis FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
-    const rows = await q(`SELECT u.name,u.angkatan,s.status,p.data, t.moda, t.kendaraan, t.tumpangan, t.kapasitas FROM users u LEFT JOIN agenda_rsvp s ON s.user_id=u.id AND s.agenda_id=? LEFT JOIN user_profiles p ON p.user_id=u.id LEFT JOIN agenda_transport t ON t.user_id=u.id AND t.agenda_id=s.agenda_id WHERE ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''} ORDER BY u.angkatan, u.name`, a.id);
+    const rows = await q(`SELECT u.name,u.angkatan,s.status,p.data, t.moda, t.kendaraan, t.tumpangan, t.kapasitas, t.teman_lain, t.kota_nama, t.kec_nama, t.titik_kumpul, (SELECT n.name FROM users n WHERE n.id=t.teman_id) teman_nama FROM users u LEFT JOIN agenda_rsvp s ON s.user_id=u.id AND s.agenda_id=? LEFT JOIN user_profiles p ON p.user_id=u.id LEFT JOIN agenda_transport t ON t.user_id=u.id AND t.agenda_id=s.agenda_id WHERE ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''} ORDER BY u.angkatan, u.name`, a.id);
     const safe = (v) => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? "'" + t : t; };
     const wb = new (require('exceljs').Workbook)(), ws = wb.addWorksheet('Konfirmasi');
     ws.columns = [{ header: 'No', key: 'no', width: 6 }, { header: 'Nama', key: 'nama', width: 40 }, { header: 'Angkatan', key: 'ang', width: 28 }, { header: 'Domisili (Kota/Kabupaten)', key: 'kab', width: 32 }, { header: 'Status Konfirmasi', key: 'st', width: 20 }, { header: 'Transportasi', key: 'tr', width: 60 }];

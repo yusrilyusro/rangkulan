@@ -7,7 +7,7 @@ const HR = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const hari = (t) => `${HR[new Date(t + 'T00:00:00').getDay()]}, ${fmtDate(t)}`;
 export const JN = { reuni: 'Perkumpulan Besar', rapat: 'Rapat dan Diskusi', olahraga: 'Kegiatan Olahraga' };
 export const bar = (x) => { const t = x.total || 0, pc = (n) => (t ? (n / t) * 100 : 0); return `<div class="ag-bar" role="img" aria-label="${x.hadir} hadir, ${x.tidak} tidak hadir, ${x.belum} belum konfirmasi dari ${t}"><i class="y" style="width:${pc(x.hadir)}%"></i><i class="n" style="width:${pc(x.tidak)}%"></i></div><div class="small muted ag-leg"><span><b class="ag-y">●</b> Hadir ${x.hadir}</span><span><b class="ag-n">●</b> Tidak hadir ${x.tidak}</span><span><b class="ag-b">●</b> Belum ${x.belum}</span><span>dari ${t} anggota</span></div>`; };
-export const TM = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_lampung: 'Bus dari Bandar Lampung', pribadi: 'Kendaraan pribadi' };
+export const TM = { bus_bakauheni: 'Bus dari Pelabuhan Bakauheni', bus_bandar_lampung: 'Bus dari Bandar Lampung', pribadi: 'Kendaraan pribadi', menumpang: 'Menumpang teman' };
 const jamTxt = (x) => (x.jam ? `${x.jam}${x.jam_selesai ? '–' + x.jam_selesai : ''} WIB` : '');
 
 export default async function (el) {
@@ -61,16 +61,26 @@ export default async function (el) {
   async function transport(id, judul, wajib) {
     const cur = (await api(`/agenda/${id}/transport`)).transport; if (cur) wajib = false;
     return new Promise((resolve) => {
-      const sel = (i, l, o, v) => field(l, `<select class="in" id="${i}"><option value="">Pilih…</option>${o.map(([k, t]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`, { req: true });
+      const sel = (i, l, o, v, ph = 'Pilih…') => field(l, `<select class="in" id="${i}"><option value="">${ph}</option>${o.map(([k, t]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`, { req: true });
       const m = modal('Kebutuhan transportasi', `<p class="small muted" style="margin-top:0">${esc(judul)}. Panitia menyediakan bus dari Pelabuhan Bakauheni dan Bandar Lampung. ${wajib ? 'Mohon lengkapi untuk menyelesaikan konfirmasi.' : ''}</p><div class="alert err" id="te" hidden></div>
-        ${sel('tm', 'Transportasi menuju lokasi', Object.entries(TM), cur?.moda)}<div id="tp" hidden><div style="height:12px"></div>${sel('tk', 'Jenis kendaraan', [['motor', 'Motor'], ['mobil', 'Mobil']], cur?.kendaraan)}<div style="height:12px"></div>${sel('tt', 'Bersedia kendaraannya ditumpangi orang lain?', [['ya', 'Bersedia'], ['tidak', 'Tidak bersedia']], cur ? (cur.tumpangan ? 'ya' : 'tidak') : '')}
-        <div id="tc" hidden><div style="height:12px"></div>${field('Kapasitas penumpang tambahan', `<input class="in" type="number" min="1" id="tn" value="${esc(cur?.kapasitas ?? '')}">`, { req: true, hint: 'Jumlah orang tambahan yang bisa ikut, di luar Anda.' })}</div></div>`,
+        ${sel('tm', 'Transportasi menuju lokasi', Object.entries(TM), cur?.moda)}
+        <div id="tmn" hidden><div style="height:12px"></div>${field('Cari nama teman yang sudah hadir', '<input class="in" id="tq" placeholder="Ketik nama…" autocomplete="off">')}<div style="height:10px"></div>${sel('tf', 'Menumpang pada', [], '', 'Ketik nama untuk mencari…')}<div id="tl" hidden><div style="height:12px"></div>${field('Nama teman (Lainnya)', `<input class="in" id="tln" maxlength="100" value="${esc(cur?.teman_lain || '')}">`, { req: true })}</div></div>
+        <div id="tp" hidden><div style="height:12px"></div>${sel('tk', 'Jenis kendaraan', [['motor', 'Motor'], ['mobil', 'Mobil']], cur?.kendaraan)}<div style="height:12px"></div>${sel('tt', 'Bersedia kendaraannya ditumpangi orang lain?', [['ya', 'Bersedia'], ['tidak', 'Tidak bersedia']], cur ? (cur.tumpangan ? 'ya' : 'tidak') : '')}
+        <div id="tc" hidden><div style="height:12px"></div>${field('Kapasitas penumpang tambahan', `<input class="in" type="number" min="1" id="tn" value="${esc(cur?.kapasitas ?? '')}">`, { req: true, hint: 'Jumlah orang tambahan yang bisa ikut, di luar Anda.' })}<div style="height:12px"></div>${sel('tkb', 'Kota/Kabupaten', [], '', 'Memuat…')}<div style="height:12px"></div>${sel('tkc', 'Kecamatan', [], '', 'Pilih kota/kabupaten dahulu')}<div style="height:12px"></div>${field('Titik kumpul', `<input class="in" id="ttk" maxlength="120" placeholder="mis. Depan Indomaret Jl. Raya" value="${esc(cur?.titik_kumpul || '')}">`, { req: true })}</div></div>`,
         { dismiss: !wajib, footer: `${wajib ? '' : '<button class="btn ghost" data-close>Batal</button>'}<button class="btn" id="tok">Simpan</button>`, onClose: resolve });
-      const v = (i) => m.el.querySelector(i).value, sync = () => { m.el.querySelector('#tp').hidden = v('#tm') !== 'pribadi'; m.el.querySelector('#tc').hidden = v('#tm') !== 'pribadi' || v('#tt') !== 'ya'; const n = m.el.querySelector('#tn'); n.max = v('#tk') === 'motor' ? 1 : 12; };
-      m.el.addEventListener('change', sync); sync();
-      m.el.querySelector('#tok').onclick = (e) => busy(e.currentTarget, async () => {
-        try { await api(`/agenda/${id}/transport`, { method: 'PUT', body: { moda: v('#tm'), kendaraan: v('#tk'), tumpangan: v('#tt') === 'ya' ? true : v('#tt') === 'tidak' ? false : undefined, kapasitas: v('#tn') } }); m.close(); toast('Transportasi disimpan'); refreshNotif(); }
-        catch (er) { const z = m.el.querySelector('#te'); z.hidden = false; z.textContent = er.message; }
+      const $ = (i) => m.el.querySelector(i), v = (i) => $(i).value, opt = (list, ph, val) => `<option value="">${ph}</option>` + list.map((o) => `<option value="${esc(o.kode ?? o.id)}" ${String(val) === String(o.kode ?? o.id) ? 'selected' : ''}>${esc(o.nama ?? o.name)}</option>`).join('');
+      const sync = () => { const pr = v('#tm') === 'pribadi', ya = pr && v('#tt') === 'ya'; $('#tmn').hidden = v('#tm') !== 'menumpang'; $('#tp').hidden = !pr; $('#tc').hidden = !ya; $('#tl').hidden = v('#tf') !== 'lain'; $('#tn').max = v('#tk') === 'motor' ? 1 : 12; };
+      m.el.addEventListener('change', sync);
+      let kab; const loadKab = async () => { kab ||= await api('/wilayah?level=kab'); $('#tkb').innerHTML = opt(kab, 'Pilih kota/kabupaten…', cur?.kota_kode); };
+      const loadKec = async (kode, val) => { $('#tkc').innerHTML = kode ? opt(await api('/wilayah?parent=' + kode), 'Pilih kecamatan…', val) : '<option value="">Pilih kota/kabupaten dahulu</option>'; };
+      $('#tkb').addEventListener('change', () => loadKec(v('#tkb'))); loadKab().then(() => cur?.kota_kode && loadKec(cur.kota_kode, cur.kec_kode));
+      let tm; const cari = async () => { const r = (await api(`/agenda/${id}/teman?q=${encodeURIComponent(v('#tq'))}`)).rows, keep = v('#tf'); $('#tf').innerHTML = opt(r.map((x) => ({ id: x.id, nama: `${x.name} · ${angLabel(x.angkatan)}` })), 'Pilih teman…', keep) + '<option value="lain">Lainnya (tulis nama sendiri)</option>'; if (keep === 'lain') $('#tf').value = 'lain'; sync(); };
+      $('#tq').oninput = () => { clearTimeout(tm); tm = setTimeout(cari, 250); }; cari().then(() => { if (cur?.moda === 'menumpang') { if (cur.teman_id) { $('#tf').insertAdjacentHTML('afterbegin', `<option value="${cur.teman_id}" selected>${esc(cur.teman_nama || 'Teman')}</option>`); } else $('#tf').value = 'lain'; sync(); } }); sync();
+      $('#tok').onclick = (e) => busy(e.currentTarget, async () => {
+        const body = { moda: v('#tm'), kendaraan: v('#tk'), tumpangan: v('#tt') === 'ya' ? true : v('#tt') === 'tidak' ? false : undefined, kapasitas: v('#tn'), kota_kode: v('#tkb'), kec_kode: v('#tkc'), titik_kumpul: v('#ttk') };
+        if (body.moda === 'menumpang') { if (v('#tf') === 'lain') body.teman_lain = v('#tln'); else body.teman_id = v('#tf') || undefined; }
+        try { await api(`/agenda/${id}/transport`, { method: 'PUT', body }); m.close(); toast('Transportasi disimpan'); refreshNotif(); }
+        catch (er) { const z = $('#te'); z.hidden = false; z.textContent = er.message; }
       });
     });
   }
@@ -81,7 +91,7 @@ export default async function (el) {
     const box = m.el.querySelector('#dt');
     async function draw() {
       const rk = adm && x.jenis === 'reuni' ? await api(`/agenda/${id}/transport-rekap`) : null;
-      const rekap = rk ? `<div class="card" style="margin:12px 0;background:var(--bg)"><b>Kebutuhan transportasi</b><div class="small" style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap"><span>Bus Bakauheni: <b>${rk.bakauheni}</b></span><span>Bus Bandar Lampung: <b>${rk.bandar_lampung}</b></span><span>Kendaraan pribadi: <b>${rk.pribadi}</b> (motor ${rk.motor}, mobil ${rk.mobil})</span><span>Bersedia ditumpangi: <b>${rk.bersedia}</b> (kapasitas ${rk.kapasitas})</span><span>Hadir belum mengisi: <b>${rk.belum_mengisi}</b></span></div></div>` : '';
+      const rekap = rk ? `<div class="card" style="margin:12px 0;background:var(--bg)"><b>Kebutuhan transportasi</b><div class="small" style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap"><span>Bus Bakauheni: <b>${rk.bakauheni}</b></span><span>Bus Bandar Lampung: <b>${rk.bandar_lampung}</b></span><span>Menumpang teman: <b>${rk.menumpang}</b></span><span>Kendaraan pribadi: <b>${rk.pribadi}</b> (motor ${rk.motor}, mobil ${rk.mobil})</span><span>Bersedia ditumpangi: <b>${rk.bersedia}</b> (kapasitas ${rk.kapasitas})</span><span>Hadir belum mengisi: <b>${rk.belum_mengisi}</b></span></div></div>` : '';
       const o = await api(`/agenda/${id}/orang?` + new URLSearchParams({ status: st, angkatan: ang, page, limit: 10 }));
       const T = [['hadir', 'Hadir', x.hadir], ['tidak', 'Tidak hadir', x.tidak], ['belum', 'Belum konfirmasi', x.belum]];
       box.innerHTML = `${x.foto ? `<button class="ag-dposter" id="dpo" aria-label="Perbesar poster"><img src="${photoUrl(x.foto)}" alt="Poster ${esc(x.judul)}"></button>` : ''}<div class="small muted">${esc(JN[x.jenis] || JN.reuni)} · ${esc(hari(x.tanggal))}${x.jam ? ' · ' + esc(jamTxt(x)) : ''}${x.tempat ? ' · ' + esc(x.tempat) : ''}${x.angkatan ? ` · Khusus ${esc(angLabel(x.angkatan))}` : ''}</div>

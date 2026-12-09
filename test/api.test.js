@@ -638,11 +638,33 @@ test('agenda: transportasi Perkumpulan Besar wajib setelah hadir, validasi kenda
   assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil' })).status, 400, 'tumpangan wajib dijawab');
   assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true })).status, 400, 'kapasitas wajib');
   assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'motor', tumpangan: true, kapasitas: 2 })).status, 400, 'motor maks 1');
-  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true, kapasitas: 3 })).status, 200);
+  assert.equal((await T(x.c, { moda: 'pribadi', kendaraan: 'mobil', tumpangan: false })).status, 200);
   assert.equal((await T(y.c, { moda: 'bus_bandar_lampung' })).status, 200);
   assert.equal((await T(x.c, { moda: 'bus_bakauheni' }, rp.id)).status, 400, 'hanya Perkumpulan Besar');
   const row = (await x.c.get('/agenda')).body.rows.find((r) => r.id === ag.id); assert.equal(row.butuh_transport, false); assert.equal(row.t_moda, 'pribadi');
   assert.equal((await x.c.get('/agenda-notif')).body.rows.filter((r) => r.aksi === 'transport').length, 0);
   assert.equal((await x.c.get(`/agenda/${ag.id}/transport-rekap`)).status, 403);
-  const rk = (await a.get(`/agenda/${ag.id}/transport-rekap`)).body; assert.deepEqual([rk.pribadi, rk.mobil, rk.bersedia, rk.kapasitas, rk.bandar_lampung, rk.bakauheni, rk.belum_mengisi], [1, 1, 1, 3, 1, 0, 0]);
+  const rk = (await a.get(`/agenda/${ag.id}/transport-rekap`)).body; assert.deepEqual([rk.pribadi, rk.mobil, rk.bersedia, rk.kapasitas, rk.bandar_lampung, rk.bakauheni, rk.belum_mengisi], [1, 1, 0, 0, 1, 0, 0]);
+});
+
+test('agenda: menumpang teman + titik kumpul kendaraan pribadi', async () => {
+  const a = await ensureAdmin();
+  const mk = async (n, e) => { const u = (await a.post('/users', { name: n, angkatan: 10, email: e, password: 'sandi-mt-1234' })).body; return { u, c: await login(e, 'sandi-mt-1234') }; };
+  const x = await mk('Penumpang Mt', 'mt1@contoh.id'), y = await mk('Pengemudi Mt', 'mt2@contoh.id'), z = await mk('Belum Hadir Mt', 'mt3@contoh.id');
+  const ag = (await a.post('/agenda', { judul: 'Reuni Mt', tanggal: '2099-09-01', jenis: 'reuni', angkatan: 10 })).body; const T = (c, b) => c.put(`/agenda/${ag.id}/transport`, b);
+  await x.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' }); await y.c.put(`/agenda/${ag.id}/rsvp`, { status: 'hadir' });
+  assert.deepEqual((await x.c.get(`/agenda/${ag.id}/teman?q=mt`)).body.rows.map((r) => r.name), ['Pengemudi Mt'], 'hanya yang hadir, bukan diri sendiri');
+  assert.equal((await T(x.c, { moda: 'menumpang' })).status, 400, 'teman wajib');
+  assert.equal((await T(x.c, { moda: 'menumpang', teman_id: z.u.id })).status, 400, 'teman harus hadir');
+  assert.equal((await T(x.c, { moda: 'menumpang', teman_id: y.u.id })).status, 200);
+  assert.equal((await T(x.c, { moda: 'menumpang', teman_lain: 'Pak Dosen' })).status, 200, 'Lainnya');
+  const base = { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true, kapasitas: 2 };
+  assert.equal((await T(y.c, base)).status, 400, 'kota wajib');
+  const kab = (await y.c.get('/wilayah?level=kab')).body; assert.ok(kab.length > 400); const k = kab.find((w) => /Bandar Lampung/.test(w.nama)); const kec = (await y.c.get('/wilayah?parent=' + k.kode)).body[0];
+  assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: '99.99.99', titik_kumpul: 'X' })).status, 400, 'kecamatan harus sesuai kota');
+  assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: kec.kode })).status, 400, 'titik kumpul wajib');
+  assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: kec.kode, titik_kumpul: 'Depan Indomaret' })).status, 200);
+  const mine = (await y.c.get(`/agenda/${ag.id}/transport`)).body.transport; assert.equal(mine.kota_nama, k.nama); assert.equal(mine.titik_kumpul, 'Depan Indomaret');
+  assert.equal((await a.get(`/agenda/${ag.id}/transport-rekap`)).body.menumpang, 1);
+  assert.equal((await a.get(`/agenda/${ag.id}/ekspor`)).status, 200);
 });
