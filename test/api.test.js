@@ -660,7 +660,8 @@ test('agenda: menumpang teman + titik kumpul kendaraan pribadi', async () => {
   assert.equal((await T(x.c, { moda: 'menumpang', teman_lain: 'Pak Dosen' })).status, 200, 'Lainnya');
   const base = { moda: 'pribadi', kendaraan: 'mobil', tumpangan: true, kapasitas: 2 };
   assert.equal((await T(y.c, base)).status, 400, 'kota wajib');
-  const kab = (await y.c.get('/wilayah?level=kab')).body; assert.ok(kab.length > 400); const k = kab.find((w) => /Bandar Lampung/.test(w.nama)); const kec = (await y.c.get('/wilayah?parent=' + k.kode)).body[0];
+  const kab = (await y.c.get('/wilayah?level=kab&prov=18')).body; assert.ok(kab.length >= 15 && kab.length < 20 && kab.every((w) => w.kode.startsWith('18.')), 'hanya Lampung'); const k = kab.find((w) => /Bandar Lampung/.test(w.nama)); const kec = (await y.c.get('/wilayah?parent=' + k.kode)).body[0];
+  assert.equal((await T(y.c, { ...base, kota_kode: '31.74', kec_kode: '31.74.01', titik_kumpul: 'X' })).status, 400, 'di luar Lampung ditolak');
   assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: '99.99.99', titik_kumpul: 'X' })).status, 400, 'kecamatan harus sesuai kota');
   assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: kec.kode })).status, 400, 'titik kumpul wajib');
   assert.equal((await T(y.c, { ...base, kota_kode: k.kode, kec_kode: kec.kode, titik_kumpul: 'Depan Indomaret' })).status, 200);

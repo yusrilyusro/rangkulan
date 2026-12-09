@@ -127,7 +127,7 @@ module.exports = function agendaRouter({ ADMIN } = {}) {
       if (b.tumpangan) {
         const kap = Number(b.kapasitas); if (!Number.isInteger(kap) || kap < 1 || kap > (f.kendaraan === 'motor' ? 1 : 12)) throw new HttpError(400, `Kapasitas tambahan harus 1–${f.kendaraan === 'motor' ? 1 : 12} orang`); f.kapasitas = kap;
         const { wilNama } = require('./profile'), kk = String(b.kota_kode || ''), kc = String(b.kec_kode || '');
-        if (kk.length !== 5 || !wilNama(kk)) throw new HttpError(400, 'Pilih kota/kabupaten'); if (kc.length !== 8 || !kc.startsWith(kk + '.') || !wilNama(kc)) throw new HttpError(400, 'Pilih kecamatan sesuai kota/kabupaten');
+        if (kk.length !== 5 || !kk.startsWith('18.') || !wilNama(kk)) throw new HttpError(400, 'Pilih kota/kabupaten di Provinsi Lampung'); if (kc.length !== 8 || !kc.startsWith(kk + '.') || !wilNama(kc)) throw new HttpError(400, 'Pilih kecamatan sesuai kota/kabupaten');
         f.kota_kode = kk; f.kota_nama = wilNama(kk); f.kec_kode = kc; f.kec_nama = wilNama(kc);
         f.titik_kumpul = String(b.titik_kumpul || '').trim().slice(0, 120); if (!f.titik_kumpul) throw new HttpError(400, 'Isi titik kumpul');
       }
