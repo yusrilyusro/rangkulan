@@ -181,3 +181,15 @@ body.noscroll{overflow:hidden}.pm.full{position:fixed;inset:0;z-index:1000;backg
 .ag-tp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.ag-rv{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ag-own{margin-top:8px;display:flex;gap:6px}
 @media(max-width:640px){.ag-grid{grid-template-columns:minmax(0,1fr);gap:12px}.an-fl{width:84px}.ag-body{padding:10px}.ag-ph b{font-size:14px}.ag-ph .cal-i{width:42px;height:42px;padding:9px}}
 .ag-card .ag-leg{display:flex;flex-wrap:wrap;gap:2px 10px}
+
+/* Galeri */
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.gcard{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;text-decoration:none;color:var(--text);transition:box-shadow .15s,transform .15s}
+.gcard:hover{box-shadow:0 8px 24px rgba(19,43,82,.1);transform:translateY(-2px)}
+.gimg{position:relative;aspect-ratio:4/3;background:#e9edf3}.gimg img{width:100%;height:100%;object-fit:cover;display:block}.gst{position:absolute;top:8px;left:8px}
+.gb{display:flex;flex-direction:column;gap:3px;padding:10px 12px}.gb b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gb .icon{width:13px;height:13px;vertical-align:-2px}
+.g-filter{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}.g-filter .in{flex:1;min-width:150px}.g-filter label{display:flex;align-items:center;gap:6px}
+.gbig{width:100%;max-height:70vh;object-fit:contain;background:#0e1726;border-radius:10px;display:block}.gact{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.alert.info{background:var(--primary-l);color:var(--primary);border:1px solid var(--border)}
+.u-res{max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:8px}.u-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);padding:6px 10px;cursor:pointer}.u-it:disabled{opacity:.45;cursor:default}
+.u-sel{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.u-sel .chip{display:inline-flex;align-items:center;gap:6px;background:var(--primary-l);border-radius:20px;padding:3px 6px 3px 12px;font-size:13px}.u-sel .chip button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1}

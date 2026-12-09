@@ -231,6 +231,7 @@ api.use(require('./struktur')({ ADMIN }));
 api.use(require('./beranda')({ ADMIN }));
 api.use(require('./flyer').router());
 api.use(require('./agenda')({ ADMIN, SECRET }));
+api.use(require('./galeri')({ ADMIN }));
 
 /* ---------- berkas unggahan (foto profil): wajib login ---------- */
 app.get('/uploads/:file', auth, async (req, res) => {

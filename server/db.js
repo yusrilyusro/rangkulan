@@ -35,7 +35,7 @@ function translate(sql) {
   if (/^\s*INSERT OR IGNORE/i.test(out)) out = out.replace(/INSERT OR IGNORE/i, 'INSERT') + ' ON CONFLICT DO NOTHING';
   return out;
 }
-const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'sektor_kustom', 'sektor_peta', 'pengumuman_penulis', 'perayaan', 'agenda_penulis', 'agenda_rsvp', 'agenda_transport', 'agenda_pic', 'agenda_presensi', 'berpulang_doa']);
+const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'sektor_kustom', 'sektor_peta', 'pengumuman_penulis', 'perayaan', 'agenda_penulis', 'agenda_rsvp', 'agenda_transport', 'agenda_pic', 'agenda_presensi', 'berpulang_doa', 'galeri_hadir']);
 async function exec(sql, a = []) {
   const st = als.getStore();
   let t = translate(sql);
@@ -132,6 +132,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(lower(email)) WHERE em
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_member_no ON users(member_no) WHERE member_no IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_users_angkatan ON users(angkatan);
 CREATE INDEX IF NOT EXISTS ix_org_period ON org_members(period);
+CREATE TABLE IF NOT EXISTS galeri(id SERIAL PRIMARY KEY, nama_aktivitas TEXT NOT NULL, tanggal TEXT NOT NULL, prov_kode TEXT NOT NULL DEFAULT '', prov_nama TEXT NOT NULL DEFAULT '', kab_kode TEXT NOT NULL DEFAULT '', kab_nama TEXT NOT NULL DEFAULT '', tempat TEXT NOT NULL, file TEXT NOT NULL, thumb TEXT NOT NULL, dibuat_oleh INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'Menunggu', alasan_tolak TEXT NOT NULL DEFAULT '', diverifikasi_oleh INTEGER, diverifikasi_pada TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS galeri_hadir(galeri_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(galeri_id,user_id));
+CREATE INDEX IF NOT EXISTS ix_galeri_status ON galeri(status, tanggal);
 CREATE INDEX IF NOT EXISTS ix_audit_date ON audit_logs(created_at);
 `);
 const inits = [];

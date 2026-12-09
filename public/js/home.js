@@ -17,9 +17,18 @@ export default async function (el) {
   const p = state.progress || { pct: 0, complete: false }; const n = new Date();
   el.innerHTML = `<div class="hm-hero"><div class="hm-d">${HR[n.getDay()]}, ${n.getDate()} ${BLN[n.getMonth()]} ${n.getFullYear()}</div><h2>Selamat Datang, ${esc(state.user.name)}!</h2><p>Saling asah, asih, dan asuh dalam satu rangkulan</p></div>
     ${p.complete ? '' : `<div class="card hm-prog"><div><b>Lengkapi profil Anda</b><div class="small muted">Profil Anda ${p.pct}% lengkap. Profil yang lengkap membantu teman seangkatan menemukan Anda.</div><div class="pf-bar" style="margin-top:8px"><i style="width:${p.pct}%"></i></div></div><a class="btn" href="#/profile">${icon('edit')} Lengkapi sekarang</a></div>`}
-    <section id="an" style="margin-bottom:20px"></section><section id="kal"></section>`;
+    <section id="an" style="margin-bottom:20px"></section><section id="kal" style="margin-bottom:20px"></section><section id="gal"></section>`;
   pengumuman(el.querySelector('#an'));
   kalender(el.querySelector('#kal'));
+  momen(el.querySelector('#gal'));
+}
+
+/* ---------- momen terbaru (galeri, yang disetujui) ---------- */
+async function momen(box) {
+  let d; try { d = await api('/galeri?limit=6'); } catch (_) { return; }
+  if (!d.rows.length) return;
+  const { kartu } = await import('./galeri.js');
+  box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('image')} Momen terbaru</h3><a class="btn ghost" href="#/galeri">Lihat semua</a></div><div class="ggrid">${d.rows.map((x) => kartu(x)).join('')}</div></div>`;
 }
 
 /* ---------- pengumuman ---------- */
