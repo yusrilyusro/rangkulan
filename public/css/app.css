@@ -183,11 +183,11 @@ body.noscroll{overflow:hidden}.pm.full{position:fixed;inset:0;z-index:1000;backg
 .ag-card .ag-leg{display:flex;flex-wrap:wrap;gap:2px 10px}
 
 /* Galeri */
-.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
-.gcard{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;text-decoration:none;color:var(--text);transition:box-shadow .15s,transform .15s}
-.gcard:hover{box-shadow:0 8px 24px rgba(19,43,82,.1);transform:translateY(-2px)}
-.gimg{position:relative;aspect-ratio:4/3;background:#e9edf3}.gimg img{width:100%;height:100%;object-fit:cover;display:block}.gst{position:absolute;top:8px;left:8px}
-.gb{display:flex;flex-direction:column;gap:3px;padding:10px 12px}.gb b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gb .icon{width:13px;height:13px;vertical-align:-2px}
+.ggrid{columns:3 300px;column-gap:16px}
+.gcard{position:relative;display:block;break-inside:avoid;margin-bottom:16px;border-radius:14px;overflow:hidden;background:#e9edf3;text-decoration:none;color:#fff;transition:box-shadow .15s,transform .15s}
+.gcard:hover{box-shadow:0 8px 24px rgba(19,43,82,.25);transform:translateY(-2px)}
+.gcard img{display:block;width:100%;height:auto}.gst{position:absolute;top:10px;left:10px}
+.gcap{position:absolute;left:0;right:0;bottom:0;padding:34px 16px 14px;background:linear-gradient(transparent,rgba(0,0,0,.65));display:flex;flex-direction:column;gap:2px}.gcap b{font-size:16px;text-shadow:0 1px 3px rgba(0,0,0,.5)}.gcap span{font-size:13px;opacity:.92}
 .g-filter{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}.g-filter .in{flex:1;min-width:150px}.g-filter label{display:flex;align-items:center;gap:6px}
 .gbig{width:100%;max-height:70vh;object-fit:contain;background:#0e1726;border-radius:10px;display:block}.gact{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .alert.info{background:var(--primary-l);color:var(--primary);border:1px solid var(--border)}

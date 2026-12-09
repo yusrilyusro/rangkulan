@@ -75,7 +75,7 @@ module.exports = function galeriRouter({ ADMIN } = {}) {
     const d = clean(req.body || {});
     if (!req.file) throw bad('Foto wajib diunggah'); const ext = IMG.sniff(req.file.buffer); if (!ext || ext === 'pdf') throw bad('Format foto harus JPG, PNG, HEIC, atau WEBP');
     if (d.ids.length) { const n = Number((await q1(`SELECT COUNT(*) n FROM users u WHERE ${MEMB} AND u.id IN (${d.ids.map(() => '?').join(',')})`, ...d.ids)).n); if (n !== d.ids.length) throw bad('Ada alumni yang dipilih tidak ditemukan'); }
-    const src = ext === 'gif' ? 'png' : ext; const big = await IMG.compress(req.file.buffer, src, 1600), small = await IMG.compress(req.file.buffer, src, 480);
+    const src = ext === 'gif' ? 'png' : ext; const big = await IMG.compress(req.file.buffer, src, 1600), small = await IMG.compress(req.file.buffer, src, 800);
     const file = crypto.randomUUID() + '.' + big.ext, thumb = crypto.randomUUID() + '.' + small.ext;
     await storage.put(file, big.buffer); await storage.put(thumb, small.buffer);
     let id; try {

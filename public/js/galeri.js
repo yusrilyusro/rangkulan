@@ -3,14 +3,14 @@ import { state, api, esc, icon, toast, modal, confirmBox, busy, field, fmtDate, 
 const MAX_HADIR = 100;
 const tempat = (x) => [x.tempat, x.kota, x.provinsi].filter(Boolean).join(', ');
 
-export const kartu = (x, href = '#/galeri/' + x.id) => `<a class="gcard" href="${href}" data-id="${x.id}"><div class="gimg"><img src="${photoUrl(x.thumb)}" alt="${esc(x.nama_aktivitas)}" loading="lazy">${x.status && x.status !== 'Disetujui' ? `<span class="gst">${badge(x.status)}</span>` : ''}</div>
-  <div class="gb"><b>${esc(x.nama_aktivitas)}</b><span class="small muted">${icon('calendar')} ${fmtDate(x.tanggal)}</span><span class="small muted">${esc(tempat(x))}</span><span class="small muted">${icon('users')} ${x.jumlah_hadir} alumni hadir</span></div></a>`;
+export const kartu = (x, href = '#/galeri/' + x.id) => `<a class="gcard" href="${href}" data-id="${x.id}" title="${esc(tempat(x))}"><img src="${photoUrl(x.thumb)}" alt="${esc(x.nama_aktivitas)}" loading="lazy">${x.status && x.status !== 'Disetujui' ? `<span class="gst">${badge(x.status)}</span>` : ''}
+  <div class="gcap"><b>${esc(x.nama_aktivitas)}</b><span>${fmtDate(x.tanggal)} · ${x.jumlah_hadir} orang</span></div></a>`;
 
 export default async function (el, { tab: param } = {}) {
   await loadRef();
   if (/^\d+$/.test(param || '')) return detail(el, +param);
   const st = { tab: 'semua', q: '', dari: '', sampai: '', page: 1 }; let timer;
-  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Galeri</h2><button class="btn" id="g-add">${icon('plus')} Unggah momen</button></div>
+  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Memori dan Perayaan</h2><button class="btn" id="g-add">${icon('plus')} Unggah momen</button></div>
     <div class="card" style="margin-bottom:14px"><div class="tabs" id="g-tab"></div>
       <div class="g-filter"><input class="in" id="g-q" placeholder="Cari nama aktivitas, tempat, kota…" maxlength="80"><label class="small muted">Dari <input class="in" type="date" id="g-d"></label><label class="small muted">Sampai <input class="in" type="date" id="g-s"></label></div></div>
     <div id="g-grid"></div><div id="g-pg" class="pager"></div>`;
@@ -18,7 +18,7 @@ export default async function (el, { tab: param } = {}) {
   const load = async () => {
     $('#g-grid').innerHTML = '<div class="skeleton">Memuat…</div>';
     let d; try { d = await api('/galeri?' + new URLSearchParams({ ...st, limit: 12 })); } catch (e) { $('#g-grid').innerHTML = ''; return toast(e.message, 'error'); }
-    const tabs = [['semua', 'Galeri'], ['saya', 'Unggahan saya'], ...(can('admin') ? [['menunggu', `Menunggu verifikasi${d.menunggu ? ` (${d.menunggu})` : ''}`]] : [])];
+    const tabs = [['semua', 'Semua momen'], ['saya', 'Unggahan saya'], ...(can('admin') ? [['menunggu', `Menunggu verifikasi${d.menunggu ? ` (${d.menunggu})` : ''}`]] : [])];
     $('#g-tab').innerHTML = tabs.map(([k, l]) => `<button class="tab ${st.tab === k ? 'on' : ''}" data-t="${k}">${esc(l)}</button>`).join('');
     $('#g-grid').innerHTML = d.rows.length ? `<div class="ggrid">${d.rows.map((x) => kartu(x)).join('')}</div>` : empty('Belum ada momen', st.tab === 'semua' ? 'Belum ada momen yang disetujui untuk filter ini.' : 'Tidak ada data.');
     $('#g-pg').innerHTML = d.pages > 1 ? `<button class="btn ghost" data-p="-1" ${d.page <= 1 ? 'disabled' : ''}>‹</button><span class="small muted">Halaman ${d.page} dari ${d.pages}</span><button class="btn ghost" data-p="1" ${d.page >= d.pages ? 'disabled' : ''}>›</button>` : '';
@@ -78,9 +78,9 @@ function unggah(done) {
 
 /* ---------- detail ---------- */
 async function detail(el, id) {
-  let x; try { x = await api('/galeri/' + id); } catch (e) { el.innerHTML = `<div class="card">${empty('Momen tidak ditemukan', e.message, '<a class="btn" href="#/galeri">Kembali ke Galeri</a>')}</div>`; return; }
+  let x; try { x = await api('/galeri/' + id); } catch (e) { el.innerHTML = `<div class="card">${empty('Momen tidak ditemukan', e.message, '<a class="btn" href="#/galeri">Kembali</a>')}</div>`; return; }
   const adm = can('admin');
-  el.innerHTML = `<p><a href="#/galeri" class="small">← Kembali ke Galeri</a></p><div class="card gdet">
+  el.innerHTML = `<p><a href="#/galeri" class="small">← Kembali</a></p><div class="card gdet">
     <img class="gbig" src="${photoUrl(x.file)}" alt="${esc(x.nama_aktivitas)}">
     <div class="an-h" style="margin-top:14px"><h2 style="margin:0">${esc(x.nama_aktivitas)}</h2>${x.status !== 'Disetujui' ? badge(x.status) : ''}</div>
     <p class="muted" style="margin:6px 0">${icon('calendar')} ${fmtDate(x.tanggal)} · ${esc(tempat(x))}</p><p class="small muted">Diunggah oleh ${esc(x.pengunggah)}</p>
