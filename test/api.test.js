@@ -737,3 +737,12 @@ test('galeri: unggah, validasi, verifikasi admin, hak akses', async () => {
   assert.equal((await a.del(`/galeri/${id}`)).status, 200); assert.equal((await m1.get(`/galeri/${id}`)).status, 404);
   const log = (await a.get('/audit')).body; assert.ok(JSON.stringify(log).includes('SETUJUI') && JSON.stringify(log).includes('TOLAK'));
 });
+
+test('logo-zip: admin mengunduh semua logo dalam ZIP, non-admin ditolak', async () => {
+  const a = await ensureAdmin(); const raw = (c) => fetch(base + '/logo-zip', { headers: { Cookie: c.cookie() } });
+  const r = await raw(a); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /zip/);
+  const z = await require('jszip').loadAsync(Buffer.from(await r.arrayBuffer())); const names = Object.keys(z.files);
+  assert.ok(names.some((n) => /^lainnya\/universitas-indonesia\.png$|^kampus\/.*\.png$/.test(n)), 'logo bawaan ikut: ' + names.slice(0, 3));
+  await a.post('/users', { name: 'Logo Biasa', angkatan: 5, member_no: 'IKB-0801', password: 'sandi-awal-1' });
+  const u = await login('logobiasa', 'sandi-awal-1'); assert.equal((await raw(u)).status, 403);
+});

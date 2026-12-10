@@ -222,7 +222,7 @@ export default async function (el, { tab } = {}) {
   }
   function logo() {
     const JN2 = [['kampus', 'Kampus'], ['instansi', 'Perusahaan / Instansi']];
-    pane.innerHTML = JN2.map(([k, l]) => `<div class="card" style="margin-bottom:16px" data-j="${k}"><h3 style="margin:0">${l}</h3><p class="small muted" style="margin:4px 0 10px">Unggah logo satu per satu (JPG, PNG, WebP, GIF; maks. 3 MB; otomatis dikompres). Tampil di Dashboard.</p><input class="in" data-q placeholder="Cari nama…" style="max-width:320px;margin-bottom:10px"><div data-box><p class="muted small">Memuat…</p></div></div>`).join('');
+    pane.innerHTML = '<div style="margin-bottom:12px"><a class="btn" href="/api/logo-zip" download>Unduh semua logo (ZIP)</a></div>' + JN2.map(([k, l]) => `<div class="card" style="margin-bottom:16px" data-j="${k}"><h3 style="margin:0">${l}</h3><p class="small muted" style="margin:4px 0 10px">Unggah logo satu per satu (JPG, PNG, WebP, GIF; maks. 3 MB; otomatis dikompres). Tampil di Dashboard.</p><input class="in" data-q placeholder="Cari nama…" style="max-width:320px;margin-bottom:10px"><div data-box><p class="muted small">Memuat…</p></div></div>`).join('');
     JN2.forEach(([jenis]) => {
       const card = pane.querySelector(`[data-j="${jenis}"]`), box = card.querySelector('[data-box]'); let rows = [], q = '';
       const draw = () => {
