@@ -746,3 +746,38 @@ test('logo-zip: admin mengunduh semua logo dalam ZIP, non-admin ditolak', async 
   await a.post('/users', { name: 'Logo Biasa', angkatan: 5, member_no: 'IKB-0801', password: 'sandi-awal-1' });
   const u = await login('logobiasa', 'sandi-awal-1'); assert.equal((await raw(u)).status, 403);
 });
+
+test('kolaborasi: ajakan, minat+kuota, komentar, laporan, moderasi galang dana, hak akses', async () => {
+  const a = await ensureAdmin(); const mkU = async (name) => { const r = await a.post('/users', { name, angkatan: 5, password: 'sandi-awal-1', email: name.replace(/ /g, '').toLowerCase() + '@kolab.test' }); assert.equal(r.status, 201, JSON.stringify(r.body)); return login(name.replace(/ /g, '').toLowerCase() + '@kolab.test', 'sandi-awal-1'); };
+  const ani = await mkU('Kolab Satu'), bima = await mkU('Kolab Dua');
+  assert.equal((await client().get('/kolaborasi')).status, 401);
+  const ref = (await ani.get('/kolaborasi/ref')).body; assert.deepEqual(ref.jenis.map((j) => j.key), ['kerja', 'bimbingan', 'usaha', 'beasiswa', 'proyek', 'donasi', 'relawan', 'konsultasi', 'hobi']); assert.equal(ref.jenis[1].label, 'Bimbingan dan Pelatihan'); assert.equal((await ani.get('/kolaborasi/hitung')).body.jumlah.relawan, 0); assert.ok(ref.kategori.length > 10);
+  assert.equal((await ani.post('/kolaborasi', { jenis: 'ngawur', judul: 'x', deskripsi: 'y' })).status, 400);
+  assert.equal((await ani.post('/kolaborasi', { jenis: 'relawan', judul: 'Bakti sosial', deskripsi: 'Butuh relawan', kategori: 'Ngawur' })).status, 400);
+  assert.equal((await ani.post('/kolaborasi', { jenis: 'beasiswa', judul: 'Beasiswa S2', deskripsi: 'Info', tautan: 'javascript:alert(1)' })).status, 400);
+  const mk = await ani.post('/kolaborasi', { jenis: 'relawan', judul: 'Bakti sosial desa', deskripsi: 'Butuh relawan', kuota: 1, kategori: 'Kesehatan' }); assert.equal(mk.status, 201, JSON.stringify(mk.body)); assert.equal(mk.body.moderasi, 'Disetujui'); const id = mk.body.id;
+  assert.ok((await bima.get('/kolaborasi?jenis=relawan')).body.rows.some((x) => x.id === id));
+  assert.equal((await ani.post(`/kolaborasi/${id}/minat`, {})).status, 400, 'pembuat tidak boleh tertarik pada ajakannya');
+  assert.equal((await bima.post(`/kolaborasi/${id}/minat`, { pesan: 'Saya dokter' })).status, 201); assert.equal((await bima.post(`/kolaborasi/${id}/minat`, {})).status, 400, 'tidak ganda');
+  let d = (await ani.get('/kolaborasi/' + id)).body; assert.equal(d.peminat_daftar.length, 1); assert.equal(d.peminat_daftar[0].pesan, 'Saya dokter');
+  d = (await bima.get('/kolaborasi/' + id)).body; assert.equal(d.saya.status, 'Menunggu'); assert.equal(d.peminat_daftar.length, 0, 'anggota lain belum melihat peminat yang belum diterima');
+  assert.equal((await bima.post(`/kolaborasi/${id}/minat/${(await bima.get('/auth/me')).body.user.id}/putusan`, { status: 'Diterima' })).status, 403);
+  const bid = (await bima.get('/auth/me')).body.user.id; assert.equal((await ani.post(`/kolaborasi/${id}/minat/${bid}/putusan`, { status: 'Diterima' })).status, 200);
+  assert.equal((await bima.get('/kolaborasi/' + id)).body.peminat_daftar[0].pesan, '', 'pesan hanya untuk pembuat');
+  assert.equal((await bima.put('/kolaborasi/' + id, { judul: 'Ubah', deskripsi: 'x' })).status, 403);
+  assert.equal((await ani.post(`/kolaborasi/${id}/status`, { status: 'Berjalan' })).status, 200); assert.equal((await bima.get('/kolaborasi?status=Berjalan')).body.rows.length, 1);
+  const kc = await bima.post(`/kolaborasi/${id}/komentar`, { isi: 'Semangat!' }); assert.equal(kc.status, 201); assert.equal((await bima.post(`/kolaborasi/${id}/komentar`, { isi: '  ' })).status, 400);
+  assert.equal((await bima.post(`/kolaborasi/${id}/lapor`, { komentar_id: kc.body.id, alasan: 'spam' })).status, 201); assert.equal((await bima.post(`/kolaborasi/${id}/lapor`, { komentar_id: kc.body.id, alasan: 'spam' })).status, 400);
+  assert.equal((await bima.get('/kolaborasi-laporan')).status, 403); assert.equal((await a.get('/kolaborasi-laporan')).body.rows.length, 1);
+  assert.equal((await a.post(`/kolaborasi/${id}/sembunyikan`, {})).status, 200); assert.equal((await bima.get('/kolaborasi/' + id)).status, 404, 'tersembunyi bagi anggota lain'); assert.equal((await ani.get('/kolaborasi/' + id)).status, 200, 'pembuat tetap melihat');
+  assert.equal((await ani.post(`/kolaborasi/${id}/sembunyikan`, {})).status, 403); assert.equal((await a.post(`/kolaborasi/${id}/sembunyikan`, { sembunyikan: false })).status, 200);
+  assert.equal((await bima.del(`/kolaborasi/${id}/komentar/${kc.body.id}`)).status, 200);
+  // galang dana: wajib info penyaluran, menunggu persetujuan admin
+  assert.equal((await ani.post('/kolaborasi', { jenis: 'donasi', judul: 'Bantu korban banjir', deskripsi: 'Galang dana' })).status, 400);
+  const dn = await ani.post('/kolaborasi', { jenis: 'donasi', judul: 'Bantu korban banjir', deskripsi: 'Galang dana', info_dana: 'Rek. BSI a.n. Panitia', target_dana: 5000000 }); assert.equal(dn.status, 201); assert.equal(dn.body.moderasi, 'Menunggu');
+  assert.equal((await bima.get('/kolaborasi/' + dn.body.id)).status, 404, 'belum tayang'); assert.equal((await a.get('/kolaborasi?tab=menunggu')).body.rows.length, 1);
+  assert.equal((await a.post(`/kolaborasi/${dn.body.id}/reject`, {})).status, 400, 'alasan wajib'); assert.equal((await a.post(`/kolaborasi/${dn.body.id}/approve`)).status, 200);
+  assert.equal((await bima.get('/kolaborasi/' + dn.body.id)).body.info_dana, 'Rek. BSI a.n. Panitia');
+  assert.equal((await ani.put('/kolaborasi/' + dn.body.id, { judul: 'Bantu korban banjir 2', deskripsi: 'x', info_dana: 'Rek. baru' })).body.moderasi, 'Menunggu', 'ubah isi → disetujui ulang');
+  assert.equal((await bima.del('/kolaborasi/' + id)).status, 403); assert.equal((await ani.del('/kolaborasi/' + id)).status, 200); assert.equal((await a.del('/kolaborasi/' + dn.body.id)).status, 200);
+});

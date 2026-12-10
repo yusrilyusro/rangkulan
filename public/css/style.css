@@ -545,3 +545,13 @@ fieldset.addr{border:1px solid var(--border);border-radius:12px;padding:14px 16p
 .ag-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ag-pg{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
 .ag-ls{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1px solid var(--border);border-radius:var(--r);box-shadow:0 8px 24px rgba(19,43,82,.12);max-height:220px;overflow:auto;margin-top:4px}.ag-o{padding:9px 12px;cursor:pointer}.ag-o:hover{background:var(--bg)}
 .ag-rv .btn,.ag-own .btn{flex:1 1 auto;text-align:center;justify-content:center}.ag-own{flex-wrap:wrap}
+
+/* Ruang Kolaborasi */
+.kb-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.kb-chip{border:1px solid var(--border);background:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}.kb-chip.sm{padding:4px 12px;font-size:12px}
+.kb-chip:hover{border-color:var(--primary)}.kb-chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.kb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.kb-card{display:block;padding:0;overflow:hidden;color:inherit;text-decoration:none}.kb-card:hover{border-color:var(--primary)}
+.kb-card img{width:100%;height:130px;object-fit:cover;display:block}.kb-b{padding:12px 14px;display:flex;flex-direction:column;gap:4px}.kb-t{display:flex;justify-content:space-between;gap:6px;align-items:center}.kb-j{font-size:15px}
+.kb-rs{margin:10px 0}.kb-r{display:flex;gap:12px;padding:5px 0;border-bottom:1px solid var(--border);font-size:14px}.kb-r>span:first-child{flex:0 0 150px}.kb-r a{word-break:break-all}
+.kb-p{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)}.kb-cf{display:flex;gap:8px;margin-top:10px;align-items:flex-end}.kb-cf textarea{flex:1}
+.kb-hub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}@media(max-width:700px){.kb-hub{grid-template-columns:1fr}}.kb-hc{display:flex;flex-direction:column;gap:6px;padding:18px;color:inherit;text-decoration:none;transition:transform .12s,border-color .12s}.kb-hc:hover{border-color:var(--primary);transform:translateY(-2px)}
+.kb-ic{width:44px;height:44px;border-radius:12px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;margin-bottom:4px}.kb-ic .icon{width:24px;height:24px}.kb-n{color:var(--primary);font-weight:600;margin-top:4px}
