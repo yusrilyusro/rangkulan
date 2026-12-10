@@ -35,7 +35,7 @@ function translate(sql) {
   if (/^\s*INSERT OR IGNORE/i.test(out)) out = out.replace(/INSERT OR IGNORE/i, 'INSERT') + ' ON CONFLICT DO NOTHING';
   return out;
 }
-const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'sektor_kustom', 'sektor_peta', 'pengumuman_penulis', 'perayaan', 'agenda_penulis', 'agenda_rsvp', 'berpulang_doa']);
+const NOID = new Set(['counters', 'settings', 'idempotency', 'user_profiles', 'files', 'rumpun_kustom', 'rumpun_peta', 'sektor_kustom', 'sektor_peta', 'pengumuman_penulis', 'perayaan', 'agenda_penulis', 'agenda_rsvp', 'agenda_transport', 'agenda_pic', 'agenda_presensi', 'berpulang_doa', 'galeri_hadir']);
 async function exec(sql, a = []) {
   const st = als.getStore();
   let t = translate(sql);
@@ -90,6 +90,16 @@ CREATE TABLE IF NOT EXISTS agenda(id SERIAL PRIMARY KEY, judul TEXT NOT NULL, ta
 ALTER TABLE agenda ADD COLUMN IF NOT EXISTS jenis TEXT NOT NULL DEFAULT 'reuni';
 ALTER TABLE agenda ADD COLUMN IF NOT EXISTS foto TEXT;
 ALTER TABLE pengumuman ADD COLUMN IF NOT EXISTS foto TEXT;
+CREATE TABLE IF NOT EXISTS agenda_transport(agenda_id INTEGER NOT NULL, user_id INTEGER NOT NULL, moda TEXT NOT NULL, kendaraan TEXT, tumpangan INTEGER, kapasitas INTEGER, updated_at TEXT NOT NULL, PRIMARY KEY(agenda_id,user_id));
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS teman_id INTEGER;
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS teman_lain TEXT;
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS kota_kode TEXT;
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS kota_nama TEXT;
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS kec_kode TEXT;
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS kec_nama TEXT;
+ALTER TABLE agenda_transport ADD COLUMN IF NOT EXISTS titik_kumpul TEXT;
+CREATE TABLE IF NOT EXISTS agenda_pic(agenda_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(agenda_id,user_id));
+CREATE TABLE IF NOT EXISTS agenda_presensi(agenda_id INTEGER NOT NULL, user_id INTEGER NOT NULL, scan_at TEXT NOT NULL, PRIMARY KEY(agenda_id,user_id));
 CREATE TABLE IF NOT EXISTS agenda_penulis(user_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS berpulang(id SERIAL PRIMARY KEY, user_id INTEGER UNIQUE, nama TEXT NOT NULL, angkatan INTEGER, tanggal TEXT NOT NULL, photo TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS berpulang_doa(berpulang_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(berpulang_id,user_id));
@@ -122,6 +132,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(lower(email)) WHERE em
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_member_no ON users(member_no) WHERE member_no IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_users_angkatan ON users(angkatan);
 CREATE INDEX IF NOT EXISTS ix_org_period ON org_members(period);
+CREATE TABLE IF NOT EXISTS galeri(id SERIAL PRIMARY KEY, nama_aktivitas TEXT NOT NULL, tanggal TEXT NOT NULL, prov_kode TEXT NOT NULL DEFAULT '', prov_nama TEXT NOT NULL DEFAULT '', kab_kode TEXT NOT NULL DEFAULT '', kab_nama TEXT NOT NULL DEFAULT '', tempat TEXT NOT NULL, file TEXT NOT NULL, thumb TEXT NOT NULL, dibuat_oleh INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'Menunggu', alasan_tolak TEXT NOT NULL DEFAULT '', diverifikasi_oleh INTEGER, diverifikasi_pada TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS galeri_hadir(galeri_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(galeri_id,user_id));
+CREATE TABLE IF NOT EXISTS kolab_posts(id SERIAL PRIMARY KEY, jenis TEXT NOT NULL, judul TEXT NOT NULL, deskripsi TEXT NOT NULL, organisasi TEXT NOT NULL DEFAULT '', lokasi TEXT NOT NULL DEFAULT '', kategori TEXT NOT NULL DEFAULT '', batas_waktu TEXT, tautan TEXT NOT NULL DEFAULT '', kontak TEXT NOT NULL DEFAULT '', kuota INTEGER, target_dana BIGINT, info_dana TEXT NOT NULL DEFAULT '', foto TEXT, dibuat_oleh INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'Terbuka', moderasi TEXT NOT NULL DEFAULT 'Disetujui', alasan_tolak TEXT NOT NULL DEFAULT '', disembunyikan INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_kolab_posts ON kolab_posts(jenis, status);
+CREATE TABLE IF NOT EXISTS kolab_minat(id SERIAL PRIMARY KEY, post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, pesan TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'Menunggu', created_at TEXT NOT NULL, UNIQUE(post_id,user_id));
+CREATE TABLE IF NOT EXISTS kolab_komentar(id SERIAL PRIMARY KEY, post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, isi TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_kolab_komentar ON kolab_komentar(post_id);
+CREATE TABLE IF NOT EXISTS kolab_laporan(id SERIAL PRIMARY KEY, post_id INTEGER NOT NULL, komentar_id INTEGER, pelapor_id INTEGER NOT NULL, alasan TEXT NOT NULL, selesai INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_galeri_status ON galeri(status, tanggal);
 CREATE INDEX IF NOT EXISTS ix_audit_date ON audit_logs(created_at);
 `);
 const inits = [];

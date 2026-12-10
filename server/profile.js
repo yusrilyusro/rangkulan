@@ -260,6 +260,7 @@ module.exports = function profileRouter() {
         rows: rows.map((x) => ({ ...x, belum: x.missing.join('; ') })) }] }, req.query.format || 'xlsx', 'kelengkapan-profil');
   });
   r.get('/wilayah', async (req, res) => {
+    if (req.query.level === 'kab') { res.set('Cache-Control', 'private, max-age=3600'); return res.json([...wil().names].filter(([k]) => k.length === 5 && (!/^\d{2}$/.test(req.query.prov || '') || k.startsWith(req.query.prov + '.'))).map(([kode, nama]) => ({ kode, nama })).sort((x, y) => x.nama.localeCompare(y.nama, 'id'))); } // semua kota/kabupaten
     const parent = String(req.query.parent || ''); if (!/^[0-9.]{0,13}$/.test(parent)) throw bad('Parameter tidak valid');
     const w = wil(); if (parent && !w.names.has(parent)) throw new HttpError(404, 'Wilayah tidak ditemukan');
     res.set('Cache-Control', 'private, max-age=3600'); res.json((w.kids.get(parent) || []).map(([kode, nama]) => ({ kode, nama })));
@@ -313,9 +314,11 @@ const SHADOW_RE = /\b(STIN|BIN)\b|intelijen/i;
 const shadowAuto = (d) => [...(d.education || []).flatMap((e) => [e.universitas, e.institusi, e.institusi_lain, e.fakultas, e.jurusan]), ...(d.jobs || []).flatMap((j) => [j.perusahaan, j.jabatan, j.bagian])].some((t) => SHADOW_RE.test(String(t || '')));
 const modeOf = (override, data) => (override === 'shadow' || override === 'show' ? override : shadowAuto(normData(data)) ? 'shadow' : 'show');
 module.exports.modeOf = modeOf;
+module.exports.progress = progress;
 module.exports.OPT = OPT;
 module.exports.progressRows = progressRows;
 module.exports.currentDom = currentDom;
+module.exports.wilNama = (kode) => wil().names.get(kode);
 module.exports.normData = normData;
 module.exports.completeness = completeness;
 module.exports.progressRows = progressRows;
