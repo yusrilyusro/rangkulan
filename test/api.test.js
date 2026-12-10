@@ -787,3 +787,9 @@ test('foto-daftar: admin melihat daftar foto profil/seremoni, non-admin ditolak'
   await a.post('/users', { name: 'Foto Biasa', angkatan: 5, member_no: 'IKB-0802', password: 'sandi-awal-1' });
   assert.equal((await (await login('fotobiasa', 'sandi-awal-1')).get('/foto-daftar')).status, 403);
 });
+
+test('logo-zip per jenis: ZIP kampus tidak memuat logo instansi', async () => {
+  const a = await ensureAdmin(); const nama = async (j) => { const r = await fetch(base + '/logo-zip?jenis=' + j, { headers: { Cookie: a.cookie() } }); assert.equal(r.status, 200); return Object.keys((await require('jszip').loadAsync(Buffer.from(await r.arrayBuffer()))).files).filter((n) => !n.endsWith('/')); };
+  const k = await nama('kampus'); assert.ok(k.length > 0 && k.every((n) => n.startsWith('kampus/')) && !k.some((n) => /default-instansi/.test(n)), 'hanya folder kampus');
+  assert.ok((await nama('instansi')).every((n) => n.startsWith('instansi/')));
+});

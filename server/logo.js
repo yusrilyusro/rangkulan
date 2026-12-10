@@ -95,9 +95,12 @@ module.exports = function logoRouter({ ADMIN }) {
       let n = `${folder}/${safe(base)}.${ext}`, i = 2; while (nama.has(n.toLowerCase())) n = `${folder}/${safe(base)} (${i++}).${ext}`; nama.add(n.toLowerCase()); zip.file(n, buf); pakai.add(s);
     };
     const mau = ['kampus', 'instansi'].includes(req.query.jenis) ? [req.query.jenis] : ['kampus', 'instansi'];
-    for (const j of mau) for (const o of await tally(j)) { const s = slug(o.nama); if (s && !pakai.has(s + '|' + j)) { add(j, o.nama, s); } }
-    const semua = new Set([...up.keys(), ...(fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : [])]);
-    if (mau.includes('kampus')) for (const s of semua) if (!pakai.has(s)) add(req.query.jenis === 'kampus' ? 'kampus' : 'lainnya', s, s);
+    const nm = {}; for (const j of ['kampus', 'instansi']) nm[j] = await tally(j); const milik = (j) => new Set(nm[j].map((o) => slug(o.nama)).filter(Boolean));
+    for (const j of mau) for (const o of nm[j]) { const s = slug(o.nama); if (s) add(j, o.nama, s); }
+    /* logo bawaan (semuanya kampus/sekolah dinas) yang belum terpakai; logo unggahan milik instansi tidak ikut ke ZIP kampus */
+    const bawaan = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).filter((x) => x !== 'default-instansi') : [];
+    if (mau.includes('kampus')) { const ins = milik('instansi'); for (const s of bawaan) if (!pakai.has(s) && !(mau.length === 1 && ins.has(s) && !milik('kampus').has(s))) add(mau.length === 1 ? 'kampus' : 'lainnya', s, s); }
+    if (mau.length === 2) for (const s of up.keys()) if (!pakai.has(s)) add('lainnya', s, s);
     res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="logo-${mau.length === 1 ? mau[0] : 'kampus-instansi'}.zip"` });
     res.send(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
   });
