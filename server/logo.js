@@ -91,15 +91,18 @@ module.exports = function logoRouter({ ADMIN }) {
     const up = new Map((await q("SELECT name, b64 FROM files WHERE name LIKE 'logo-%'")).map((x) => [x.name.slice(5).replace(/\.[a-z]+$/, ''), x]));
     const safe = (n) => String(n).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'tanpa-nama';
     const add = (folder, base, s) => {
-      let buf, ext; if (up.has(s)) { buf = Buffer.from(up.get(s).b64, 'base64'); ext = up.get(s).name.split('.').pop(); } else { const f = path.join(dir, s + '.png'); if (!fs.existsSync(f)) return; buf = fs.readFileSync(f); ext = 'png'; }
-      let n = `${folder}/${safe(base)}.${ext}`, i = 2; while (nama.has(n.toLowerCase())) n = `${folder}/${safe(base)} (${i++}).${ext}`; nama.add(n.toLowerCase()); zip.file(n, buf); pakai.add(s);
+      let buf, ext; if (up.has(s)) { buf = Buffer.from(up.get(s).b64, 'base64'); ext = up.get(s).name.split('.').pop(); } else { const f = path.join(dir, s + '.png'); if (!fs.existsSync(f)) return ''; buf = fs.readFileSync(f); ext = 'png'; }
+      let n = `${folder}/${safe(base)}.${ext}`, i = 2; while (nama.has(n.toLowerCase())) n = `${folder}/${safe(base)} (${i++}).${ext}`; nama.add(n.toLowerCase()); zip.file(n, buf); pakai.add(s); return up.has(s) ? 'unggahan' : 'bawaan';
     };
     const mau = ['kampus', 'instansi'].includes(req.query.jenis) ? [req.query.jenis] : ['kampus', 'instansi'];
     const nm = {}; for (const j of ['kampus', 'instansi']) nm[j] = await tally(j); const milik = (j) => new Set(nm[j].map((o) => slug(o.nama)).filter(Boolean));
-    for (const j of mau) for (const o of nm[j]) { const s = slug(o.nama); if (s) add(j, o.nama, s); }
+    const csv = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    for (const j of mau) { const baris = [['nama', 'alumni', 'logo'].join(',')]; for (const o of nm[j]) { const s = slug(o.nama); const st = s ? add(j, o.nama, s) : ''; baris.push([csv(o.nama), o.n ?? '', st || 'belum ada'].join(',')); } zip.file(`daftar-${j}.csv`, '\ufeff' + baris.join('\n')); }
     /* logo bawaan (semuanya kampus/sekolah dinas) yang belum terpakai; logo unggahan milik instansi tidak ikut ke ZIP kampus */
     const bawaan = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).filter((x) => x !== 'default-instansi') : [];
     if (mau.includes('kampus')) { const ins = milik('instansi'); for (const s of bawaan) if (!pakai.has(s) && !(mau.length === 1 && ins.has(s) && !milik('kampus').has(s))) add(mau.length === 1 ? 'kampus' : 'lainnya', s, s); }
+    /* logo unggahan yang namanya tidak cocok dengan data saat ini (mis. nama berubah) ikut ZIP kampus selama bukan milik instansi */
+    if (mau.length === 1 && mau[0] === 'kampus') { const ins = milik('instansi'), kmp = milik('kampus'); for (const s of up.keys()) if (!pakai.has(s) && !(ins.has(s) && !kmp.has(s))) add('kampus', s, s); }
     if (mau.length === 2) for (const s of up.keys()) if (!pakai.has(s)) add('lainnya', s, s);
     res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="logo-${mau.length === 1 ? mau[0] : 'kampus-instansi'}.zip"` });
     res.send(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
