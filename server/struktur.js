@@ -1,11 +1,20 @@
 'use strict';
 /* Struktur Kepengurusan Ikasbangsa per periode. Semua anggota boleh melihat; tambah/ubah/hapus khusus administrator. */
 const express = require('express');
-const { q, q1, run, nextCode, nowStr, audit } = require('./db');
+const crypto = require('crypto');
+const multer = require('multer');
+const IMG = require('./images');
+const storage = require('./storage');
+const { progressRows } = require('./profile');
+const journey = require('./journey');
+const { q, q1, run, nextCode, nowStr, audit, setSetting } = require('./db');
 const { HttpError, bad, str, need, oneOf } = require('./util');
 
 const POSITIONS = ['Ketua Umum', 'Wakil Ketua Umum', 'Sekretaris Umum', 'Wakil Sekretaris', 'Bendahara Umum', 'Wakil Bendahara', 'Ketua Bidang', 'Wakil Ketua Bidang', 'Anggota Bidang', 'Dewan Pembina', 'Dewan Penasihat', 'Dewan Pengawas'];
 const PJ_JABATAN = ['Ketua Angkatan', 'Koordinator Penanggung Jawab'];
+const LOGO_KEY = 'angkatan_logo';
+const logos = async () => { try { return JSON.parse((await q1('SELECT value FROM settings WHERE key=?', LOGO_KEY))?.value || '{}') || {}; } catch (_) { return {}; } };
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG.MAX_BYTES, files: 1 } });
 const PERIOD_RE = /^\d{4}\s?[-–]\s?\d{4}$/;
 const NO_RE = /^[A-Z0-9][A-Z0-9./-]{0,19}$/;
 
@@ -51,7 +60,15 @@ module.exports = function strukturRouter({ ADMIN }) {
     const REF = require('./ref');
     const cnt = Object.fromEntries((await q("SELECT angkatan, COUNT(*) n FROM users WHERE active=1 AND username<>'admin' AND angkatan IS NOT NULL GROUP BY angkatan")).map((x) => [x.angkatan, Number(x.n)]));
     const pj = await q(`SELECT a.id, a.angkatan, a.jabatan, u.member_no, u.name, (SELECT p.photo FROM user_profiles p WHERE p.user_id=u.id) photo FROM angkatan_pj a JOIN users u ON u.id=a.user_id ORDER BY a.angkatan, a.jabatan, a.id`);
-    res.json({ jabatan: PJ_JABATAN, rows: REF.ANGKATAN.map((nama, i) => ({ angkatan: i + 1, nama, jumlah: cnt[i + 1] || 0, pj: pj.filter((x) => x.angkatan === i + 1) })) });
+    const tot = await journey.totals(), lg = await logos(), lk = {}; for (const x of await progressRows()) if (x.status === 'Lengkap') lk[x.angkatan] = (lk[x.angkatan] || 0) + 1;
+    res.json({ jabatan: PJ_JABATAN, rows: REF.ANGKATAN.map((nama, i) => { const t = tot[i + 1] == null ? null : Number(tot[i + 1]), l = lk[i + 1] || 0; return { angkatan: i + 1, nama, jumlah: t, lengkap: l, persen: t ? Math.min(100, Math.round((l / t) * 100)) : 0, logo: lg[i + 1] || null, pj: pj.filter((x) => x.angkatan === i + 1) }; }) });
+  });
+  r.post('/angkatan/:n/logo', ADMIN, (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(bad('Ukuran logo terlalu besar')) : next())), async (req, res) => {
+    const n = Math.trunc(Number(req.params.n)); if (!(n >= 1 && n <= require('./ref').ANGKATAN.length)) throw bad('Angkatan tidak valid');
+    if (!req.file) throw bad('Logo tidak ditemukan'); const ext = IMG.sniff(req.file.buffer); if (!['jpg', 'png', 'webp'].includes(ext)) throw bad('Format logo harus PNG, JPG, atau WEBP');
+    const c = await IMG.compress(req.file.buffer, ext, 400); const name = crypto.randomUUID() + '.' + c.ext; await storage.put(name, c.buffer);
+    const lg = await logos(); const old = lg[n]; lg[n] = name; await setSetting(LOGO_KEY, JSON.stringify(lg)); if (old) await storage.remove(old);
+    await audit(req.user, 'UNGGAH', 'logo angkatan', n, null, req.ip); res.status(201).json({ file: name });
   });
   r.post('/angkatan/pj', ADMIN, async (req, res) => {
     const b = req.body || {}; const angkatan = Math.trunc(Number(b.angkatan)); const REF = require('./ref');

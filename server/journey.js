@@ -34,3 +34,4 @@ module.exports = function journeyRouter({ ADMIN, STAFF }) {
   });
   return r;
 };
+module.exports.totals = totals;

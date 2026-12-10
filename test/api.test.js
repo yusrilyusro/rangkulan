@@ -170,9 +170,17 @@ test('angkatan: daftar 11 angkatan; admin menetapkan Ketua/Koordinator, alumni h
   assert.equal((await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Bendahara' })).status, 400, 'jabatan tak dikenal');
   const c = await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Ketua Angkatan' }); assert.equal(c.status, 201);
   assert.equal((await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Ketua Angkatan' })).status, 409);
-  const r3 = (await v.get('/angkatan')).body.rows[2]; assert.equal(r3.pj[0].name, 'Bima Sakti'); assert.ok(r3.jumlah >= 1);
+  const r3 = (await v.get('/angkatan')).body.rows[2]; assert.equal(r3.pj[0].name, 'Bima Sakti'); assert.ok('persen' in r3);
   assert.equal((await a.del('/angkatan/pj/' + c.body.id)).status, 200);
   assert.equal((await v.get('/angkatan')).body.rows[2].pj.length, 0);
+});
+
+test('angkatan: persen = profil 100% / total manual; logo hanya admin', async () => {
+  const a = await ensureAdmin(); const v = await login('ani@example.com', 'sandi-awal-1');
+  assert.equal((await a.put('/kelengkapan-total', { totals: { 3: 4 } })).status, 200);
+  const r = (await v.get('/angkatan')).body.rows; assert.equal(r[2].jumlah, 4); assert.equal(r[2].persen, 0); assert.equal(r[0].jumlah, null); assert.equal(r[0].persen, 0);
+  assert.equal((await v.post('/angkatan/3/logo', {})).status, 403);
+  assert.equal((await a.post('/angkatan/99/logo', {})).status, 400);
 });
 
 test('ganti kata sandi: wajib sandi lama, minimal 8 karakter, harus berbeda', async () => {

@@ -2,7 +2,7 @@ import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, ey
 
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
-const NAV = [['home', 'Homepage', 'home'], ['dashboard', 'Dashboard', 'grid'], ['agenda', 'Agenda', 'calendar'], ['kolaborasi', 'Ruang Kolaborasi', 'handshake'], ['alumni', 'Direktori Alumni', 'users'], ['galeri', 'Galeri', 'image'], ['struktur', 'Struktur & Angkatan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
+const NAV = [['home', 'Homepage', 'home'], ['dashboard', 'Dashboard', 'grid'], ['agenda', 'Agenda', 'calendar'], ['kolaborasi', 'Ruang Kolaborasi', 'handshake'], ['alumni', 'Direktori Alumni', 'users'], ['galeri', 'Galeri', 'image'], ['struktur', 'Struktur Organisasi dan Angkatan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
 const HIDDEN = [['profile', 'Profil', 'user'], ['settings', 'Pengaturan', 'sliders', ['admin']]]; // dibuka dari menu pengguna
 const SOON = new Set();
 const soon = async () => ({ default: (el) => { el.innerHTML = `<div class="card" style="text-align:center;padding:48px 20px"><h3 style="margin:0 0 8px">Segera hadir</h3><p class="muted" style="margin:0">Fitur ini sedang disiapkan dan akan tersedia dalam waktu dekat.</p></div>`; } });
