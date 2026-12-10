@@ -19,11 +19,11 @@ async function detail(no) {
 }
 
 export default async function (el, { tab } = {}) {
-  const openNo = tab && !/^(kab|prov|negara)=/.test(decodeURIComponent(tab)) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
+  const openNo = tab && !/^(kab|prov|negara|angkatan)=/.test(decodeURIComponent(tab)) && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(tab) ? tab : '';
   el.innerHTML = `<div class="pagehead"><div><h2>Direktori Alumni</h2><p>Temukan teman seangkatan dan alumni Ikasbangsa.</p></div></div><div class="tabs" id="dtabs"><button data-t="aktif" class="on">Aktif</button><button data-t="berpulang">Berpulang</button></div><div id="pane"></div>`;
   const pane = el.querySelector('#pane');
   async function direktori() {
-    const pre = /^kab=([\d.]{2,12})$/.exec(decodeURIComponent(tab || '')), prp = /^prov=(.{2,60})$/.exec(decodeURIComponent(tab || '')), prn = /^negara=([A-Za-z]{2})$/.exec(tab || ''); const st = { q: '', angkatan: '', provinsi: '', kab: '', negara: prn ? prn[1].toUpperCase() : '', lengkap: '', page: 1 }; let timer;
+    const pre = /^kab=([\d.]{2,12})$/.exec(decodeURIComponent(tab || '')), prp = /^prov=(.{2,60})$/.exec(decodeURIComponent(tab || '')), prn = /^negara=([A-Za-z]{2})$/.exec(tab || ''), pra = /^angkatan=(\d{1,2})$/.exec(tab || ''); const st = { q: '', angkatan: pra ? pra[1] : '', provinsi: '', kab: '', negara: prn ? prn[1].toUpperCase() : '', lengkap: '', page: 1 }; let timer;
     pane.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="in" id="q" placeholder="Cari nama, nomor anggota, kota, atau pekerjaan…"></div><button type="button" class="btn ghost sm" id="fl" aria-pressed="false" title="Tampilkan hanya profil yang lengkap" style="align-self:flex-end;height:38px">${icon('filter')} Profil lengkap</button><div><label class="f">Angkatan</label><select class="in" id="fa"></select></div><div><label class="f">Provinsi</label><select class="in" id="fp"></select></div><div><label class="f">Kota / Kabupaten</label><select class="in" id="fk"></select></div></div><div id="meta" class="small muted" style="margin-bottom:10px"></div><div id="grid"></div><div id="pg"></div>`;
     const load = async () => {
       const d = await api('/alumni?' + qs({ ...st, limit: 24 }));

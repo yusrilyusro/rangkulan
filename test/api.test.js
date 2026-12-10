@@ -161,6 +161,20 @@ test('struktur: admin CRUD, alumni hanya membaca; status Pengurus mengikuti stru
   assert.equal((await a.del('/struktur/' + c.body.id)).status, 200);
 });
 
+test('angkatan: daftar 11 angkatan; admin menetapkan Ketua/Koordinator, alumni hanya membaca', async () => {
+  const a = await ensureAdmin(); const v = await login('ani@example.com', 'sandi-awal-1');
+  const d = (await v.get('/angkatan')).body; assert.equal(d.rows.length, 11); assert.deepEqual(d.jabatan, ['Ketua Angkatan', 'Koordinator Penanggung Jawab']);
+  assert.equal((await v.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Ketua Angkatan' })).status, 403);
+  assert.equal((await a.post('/angkatan/pj', { angkatan: 12, member_no: 'IKB-0002', jabatan: 'Ketua Angkatan' })).status, 400, 'angkatan di luar 1-11');
+  assert.equal((await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-9999', jabatan: 'Ketua Angkatan' })).status, 400, 'nomor tak dikenal');
+  assert.equal((await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Bendahara' })).status, 400, 'jabatan tak dikenal');
+  const c = await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Ketua Angkatan' }); assert.equal(c.status, 201);
+  assert.equal((await a.post('/angkatan/pj', { angkatan: 3, member_no: 'IKB-0002', jabatan: 'Ketua Angkatan' })).status, 409);
+  const r3 = (await v.get('/angkatan')).body.rows[2]; assert.equal(r3.pj[0].name, 'Bima Sakti'); assert.ok(r3.jumlah >= 1);
+  assert.equal((await a.del('/angkatan/pj/' + c.body.id)).status, 200);
+  assert.equal((await v.get('/angkatan')).body.rows[2].pj.length, 0);
+});
+
 test('ganti kata sandi: wajib sandi lama, minimal 8 karakter, harus berbeda', async () => {
   const c = await login('ciciparamita', 'sandi-awal-1');
   assert.equal((await c.post('/auth/password', { current: 'salah', next: 'baru-12345' })).status, 400);

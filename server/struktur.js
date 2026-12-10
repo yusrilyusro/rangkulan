@@ -5,6 +5,7 @@ const { q, q1, run, nextCode, nowStr, audit } = require('./db');
 const { HttpError, bad, str, need, oneOf } = require('./util');
 
 const POSITIONS = ['Ketua Umum', 'Wakil Ketua Umum', 'Sekretaris Umum', 'Wakil Sekretaris', 'Bendahara Umum', 'Wakil Bendahara', 'Ketua Bidang', 'Wakil Ketua Bidang', 'Anggota Bidang', 'Dewan Pembina', 'Dewan Penasihat', 'Dewan Pengawas'];
+const PJ_JABATAN = ['Ketua Angkatan', 'Koordinator Penanggung Jawab'];
 const PERIOD_RE = /^\d{4}\s?[-–]\s?\d{4}$/;
 const NO_RE = /^[A-Z0-9][A-Z0-9./-]{0,19}$/;
 
@@ -44,6 +45,26 @@ module.exports = function strukturRouter({ ADMIN }) {
   r.delete('/struktur/:id', ADMIN, async (req, res) => {
     const cur = await q1('SELECT * FROM org_members WHERE id=?', req.params.id); if (!cur) throw new HttpError(404, 'Data kepengurusan tidak ditemukan');
     await run('DELETE FROM org_members WHERE id=?', cur.id); await audit(req.user, 'HAPUS', 'struktur', cur.id, { nama: cur.name, periode: cur.period }, req.ip); res.json({ ok: true });
+  });
+  /* Angkatan: jumlah alumni + Ketua Angkatan / Koordinator Penanggung Jawab (diisi admin) */
+  r.get('/angkatan', async (req, res) => {
+    const REF = require('./ref');
+    const cnt = Object.fromEntries((await q("SELECT angkatan, COUNT(*) n FROM users WHERE active=1 AND username<>'admin' AND angkatan IS NOT NULL GROUP BY angkatan")).map((x) => [x.angkatan, Number(x.n)]));
+    const pj = await q(`SELECT a.id, a.angkatan, a.jabatan, u.member_no, u.name, (SELECT p.photo FROM user_profiles p WHERE p.user_id=u.id) photo FROM angkatan_pj a JOIN users u ON u.id=a.user_id ORDER BY a.angkatan, a.jabatan, a.id`);
+    res.json({ jabatan: PJ_JABATAN, rows: REF.ANGKATAN.map((nama, i) => ({ angkatan: i + 1, nama, jumlah: cnt[i + 1] || 0, pj: pj.filter((x) => x.angkatan === i + 1) })) });
+  });
+  r.post('/angkatan/pj', ADMIN, async (req, res) => {
+    const b = req.body || {}; const angkatan = Math.trunc(Number(b.angkatan)); const REF = require('./ref');
+    if (!(angkatan >= 1 && angkatan <= REF.ANGKATAN.length)) throw bad('Angkatan tidak valid');
+    const jabatan = oneOf(b.jabatan, PJ_JABATAN, 'Jabatan'); const no = need(b.member_no, 'Nomor Anggota', 20).toUpperCase();
+    const u = await q1('SELECT id, name FROM users WHERE member_no=?', no); if (!u) throw bad('Nomor Anggota tidak ditemukan');
+    if (await q1('SELECT id FROM angkatan_pj WHERE angkatan=? AND user_id=? AND jabatan=?', angkatan, u.id, jabatan)) throw new HttpError(409, 'Data sudah ada');
+    const id = (await run('INSERT INTO angkatan_pj(angkatan,user_id,jabatan,created_at) VALUES(?,?,?,?)', angkatan, u.id, jabatan, nowStr())).lastInsertRowid;
+    await audit(req.user, 'BUAT', 'angkatan_pj', id, { angkatan, nama: u.name, jabatan }, req.ip); res.status(201).json({ id });
+  });
+  r.delete('/angkatan/pj/:id', ADMIN, async (req, res) => {
+    const cur = await q1('SELECT * FROM angkatan_pj WHERE id=?', req.params.id); if (!cur) throw new HttpError(404, 'Data tidak ditemukan');
+    await run('DELETE FROM angkatan_pj WHERE id=?', cur.id); await audit(req.user, 'HAPUS', 'angkatan_pj', cur.id, { angkatan: cur.angkatan, jabatan: cur.jabatan }, req.ip); res.json({ ok: true });
   });
   return r;
 };
