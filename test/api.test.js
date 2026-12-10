@@ -622,3 +622,9 @@ test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {
   const s5b = (await a.get('/dashboard-stat?angkatan=5')).body; assert.equal(s5b.terpetakan, s5.terpetakan, 'yang berpulang tetap dihitung (aktif keluar, berpulang masuk)');
   assert.equal(s5.total, 40); assert.equal(s5.angkatan, 1); assert.equal(s9.total, null);
 });
+
+test('ekspor kampus dan instansi', async () => {
+  const a = await ensureAdmin();
+  const r = await fetch(base + '/kampus-instansi/export?format=csv', { headers: { Cookie: a.cookie() } }); assert.equal(r.status, 200); assert.match(await r.text(), /Jumlah alumni/);
+  assert.equal((await client().get('/kampus-instansi/export')).status, 401);
+});

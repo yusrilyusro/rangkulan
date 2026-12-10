@@ -10,6 +10,7 @@ const { HttpError } = require('./util');
 const { normData } = require('./profile');
 const storage = require('./storage');
 const IMG = require('./images');
+const { sendDoc } = require('./export');
 const REF = require('./ref');
 
 const norm = (x) => String(x || '').replace(/\s+/g, ' ').trim();
@@ -79,6 +80,13 @@ async function penggunaDuplikat() {
 module.exports = function logoRouter({ ADMIN }) {
   const r = express.Router();
 
+  /* ekspor: nama kampus dan nama perusahaan/instansi beserta jumlah alumni, terbanyak lebih dulu */
+  r.get('/kampus-instansi/export', ADMIN, async (req, res) => {
+    const [k, i] = [await tally('kampus'), await tally('instansi')]; const col = [{ key: 'no', label: 'No', type: 'num' }, { key: 'nama', label: 'Nama', type: 'text' }, { key: 'n', label: 'Jumlah alumni', type: 'num' }];
+    const rows = (l) => l.map((x, j) => ({ no: j + 1, nama: x.nama, n: x.n }));
+    await sendDoc(res, { title: 'Kampus dan Perusahaan/Instansi Alumni', summary: [{ label: 'Jumlah kampus', value: k.length, type: 'num' }, { label: 'Jumlah perusahaan/instansi', value: i.length, type: 'num' }],
+      sections: [{ title: 'Kampus', columns: col, rows: rows(k) }, { title: 'Perusahaan / Instansi', columns: col, rows: rows(i) }] }, req.query.format || 'xlsx', 'kampus-instansi');
+  });
   r.get('/logo-admin', ADMIN, async (req, res) => {
     const jenis = jenisOf(req.query.jenis, ['kampus', 'instansi']);
     const up = await uploaded();
