@@ -17,36 +17,48 @@ export const kartu = (x) => `<a class="card kb-card" href="#/kolaborasi/${x.id}"
 export default async function (el, { tab: param } = {}) {
   await loadRef(); if (!R) R = await api('/kolaborasi/ref');
   if (/^\d+$/.test(param || '')) return detail(el, +param);
-  const st = { jenis: R.jenis.some((x) => x.key === param) ? param : '', tab: 'semua', status: '', kategori: '', angkatan: '', q: '', page: 1 }; let timer;
+  if (R.jenis.some((x) => x.key === param)) return daftar(el, param);
+  return hub(el);
+}
+
+/* ---------- kartu utama: 7 jenis ---------- */
+async function hub(el) {
   const adm = can('admin');
-  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Ruang Kolaborasi</h2><span><button class="btn ghost" id="kb-lap" hidden>Laporan <span id="kb-nl"></span></button> <button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></span></div>
-    <div class="kb-chips" id="kb-jenis"></div>
-    <div class="kb-chips" id="kb-tab"></div>
-    <div class="card" style="margin-bottom:14px"><div class="g-filter"><input class="in" id="kb-q" placeholder="Cari judul, lokasi, penyelenggara…" maxlength="80">
+  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Ruang Kolaborasi</h2><button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></div>
+    <p class="muted" style="margin:6px 0 14px">Pilih kategori untuk melihat ajakan dari sesama alumni.</p>
+    <div class="kb-hub">${R.jenis.map((j) => `<a class="card kb-hc" href="#/kolaborasi/${j.key}"><span class="kb-ic">${icon(j.ikon)}</span><b>${esc(j.label)}</b><span class="small muted">${esc(j.ket)}</span><span class="kb-n small" data-n="${j.key}">&nbsp;</span></a>`).join('')}</div>
+    <div class="kb-chips" style="margin-top:16px"><a class="kb-chip sm" href="#/kolaborasi/saya">Ajakan saya</a><a class="kb-chip sm" href="#/kolaborasi/ikut">Yang saya minati</a>${adm ? '<button class="kb-chip sm" id="kb-lap">Laporan <span id="kb-nl"></span></button><a class="kb-chip sm" href="#/kolaborasi/menunggu">Galang dana menunggu <span id="kb-nm"></span></a>' : ''}</div>`;
+  el.querySelector('#kb-add').onclick = () => form(null, '', (id) => { location.hash = '#/kolaborasi/' + id; });
+  el.querySelector('#kb-lap')?.addEventListener('click', () => laporan(() => hub(el)));
+  try {
+    const d = await api('/kolaborasi/hitung');
+    el.querySelectorAll('[data-n]').forEach((n) => { const v = d.jumlah[n.dataset.n]; n.textContent = v ? `${v} ajakan terbuka` : 'Belum ada ajakan'; });
+    if (adm) { el.querySelector('#kb-nl').textContent = d.laporan ? `(${d.laporan})` : ''; el.querySelector('#kb-nm').textContent = d.menunggu ? `(${d.menunggu})` : ''; }
+  } catch (_) { el.querySelectorAll('[data-n]').forEach((n) => { n.textContent = ''; }); }
+}
+
+/* ---------- daftar ajakan untuk satu jenis (atau tab khusus: saya, ikut, menunggu) ---------- */
+async function daftar(el, param) {
+  const khusus = ['saya', 'ikut', 'menunggu'].includes(param); const jenis = khusus ? '' : param;
+  const st = { jenis, tab: khusus ? param : 'semua', status: '', kategori: '', angkatan: '', q: '', page: 1 }; let timer;
+  const adm = can('admin'); const judul = khusus ? { saya: 'Ajakan saya', ikut: 'Yang saya minati', menunggu: 'Galang dana menunggu persetujuan' }[param] : J(jenis).label;
+  el.innerHTML = `<p><a href="#/kolaborasi" class="small">← Semua kategori</a></p>
+    <div class="an-h"><h2 style="margin:0">${esc(judul)}</h2><button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></div>
+    ${khusus ? '' : `<p class="muted small" style="margin:4px 0 0">${esc(J(jenis).ket)}</p>`}
+    <div class="card" style="margin:14px 0"><div class="g-filter"><input class="in" id="kb-q" placeholder="Cari judul, lokasi, penyelenggara…" maxlength="80">
       <select class="in" id="kb-st">${opts(R.status, '', 'Semua status')}</select><select class="in" id="kb-kt">${opts(R.kategori, '', 'Semua bidang')}</select><select class="in" id="kb-an">${angOpts('', 'Semua angkatan')}</select></div></div>
     <div id="kb-list"></div><div id="kb-pg" class="pager"></div>`;
   const $ = (s) => el.querySelector(s);
-  const tabs = [['semua', 'Semua'], ['saya', 'Ajakan saya'], ['ikut', 'Yang saya minati'], ...(adm ? [['menunggu', 'Menunggu persetujuan'], ['disembunyikan', 'Disembunyikan']] : [])];
-  const drawChips = () => {
-    $('#kb-jenis').innerHTML = [['', 'Semua jenis'], ...R.jenis.map((j) => [j.key, j.label])].map(([k, l]) => `<button class="kb-chip ${st.jenis === k ? 'on' : ''}" data-j="${k}">${esc(l)}</button>`).join('');
-    $('#kb-tab').innerHTML = tabs.map(([k, l]) => `<button class="kb-chip sm ${st.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
-  };
   const load = async () => {
-    drawChips(); $('#kb-list').innerHTML = '<div class="skeleton">Memuat…</div>';
+    $('#kb-list').innerHTML = '<div class="skeleton">Memuat…</div>';
     let d; try { d = await api('/kolaborasi?' + new URLSearchParams({ ...st, limit: 12 })); } catch (e) { $('#kb-list').innerHTML = ''; return toast(e.message, 'error'); }
     $('#kb-list').innerHTML = d.rows.length ? `<div class="kb-grid">${d.rows.map(kartu).join('')}</div>` : empty('Belum ada ajakan', 'Belum ada ajakan untuk pilihan ini. Jadilah yang pertama membuatnya.');
     $('#kb-pg').innerHTML = d.pages > 1 ? `<button class="btn ghost" data-p="-1" ${d.page <= 1 ? 'disabled' : ''}>‹</button><span class="small muted">Halaman ${d.page} dari ${d.pages}</span><button class="btn ghost" data-p="1" ${d.page >= d.pages ? 'disabled' : ''}>›</button>` : '';
-    if (adm) { $('#kb-lap').hidden = false; $('#kb-nl').textContent = d.laporan ? `(${d.laporan})` : ''; }
   };
-  el.onclick = (e) => {
-    const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page += +p.dataset.p; load(); window.scrollTo(0, 0); }
-    const j = e.target.closest('[data-j]'); if (j) { st.jenis = j.dataset.j; st.page = 1; history.replaceState(null, '', '#/kolaborasi' + (st.jenis ? '/' + st.jenis : '')); load(); }
-    const t = e.target.closest('[data-t]'); if (t) { st.tab = t.dataset.t; st.page = 1; load(); }
-  };
+  el.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page += +p.dataset.p; load(); window.scrollTo(0, 0); } };
   $('#kb-q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 300); };
   for (const [id, k] of [['#kb-st', 'status'], ['#kb-kt', 'kategori'], ['#kb-an', 'angkatan']]) $(id).onchange = (e) => { st[k] = e.target.value; st.page = 1; load(); };
-  $('#kb-add').onclick = () => form(null, st.jenis, (id) => { location.hash = '#/kolaborasi/' + id; });
-  $('#kb-lap').onclick = () => laporan(load);
+  $('#kb-add').onclick = () => form(null, jenis, (id) => { location.hash = '#/kolaborasi/' + id; });
   await load();
 }
 
@@ -105,7 +117,7 @@ async function detail(el, id) {
   const bisaMinat = !mine && x.moderasi === 'Disetujui' && !x.disembunyikan && x.status !== 'Selesai' && !expired(x) && !x.saya;
   const row = (l, v) => (v ? `<div class="kb-r"><span class="muted">${l}</span><span>${v}</span></div>` : '');
   const linkify = (u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`;
-  el.innerHTML = `<p><a href="#/kolaborasi${x.jenis ? '/' + x.jenis : ''}" class="small">← Kembali</a></p><div class="card gdet">
+  el.innerHTML = `<p><a href="#/kolaborasi/${x.jenis}" class="small">← ${esc(x.jenis_label)}</a></p><div class="card gdet">
     ${x.foto ? `<img class="gbig" src="${photoUrl(x.foto)}" alt="">` : ''}
     <div class="an-h" style="margin-top:12px"><div><span class="small muted">${esc(x.jenis_label)}</span><h2 style="margin:2px 0 0">${esc(x.judul)}</h2></div><span>${x.moderasi !== 'Disetujui' ? sb(x.moderasi) : ''}${x.disembunyikan ? badge('Disembunyikan') : ''}${sb(x.status)}</span></div>
     ${x.moderasi === 'Menunggu' ? `<div class="alert info">${x.admin ? 'Menunggu persetujuan Anda.' : 'Menunggu persetujuan admin; belum tampil untuk anggota lain.'}</div>` : ''}

@@ -12,13 +12,13 @@ const { OPT } = require('./profile');
 
 /* kunci → label, dan kolom khusus: kuota (relawan/bimbingan), dana (galang dana), moderasi (perlu persetujuan admin) */
 const JENIS = {
-  kerja: { label: 'Koneksi dan Lowongan Kerja', org: 'Perusahaan/instansi', tautanLabel: 'Tautan lamaran', batas: 'Batas lamaran' },
-  usaha: { label: 'Jejaring Kewirausahaan', org: 'Nama usaha', tautanLabel: 'Tautan usaha', batas: 'Berlaku hingga' },
-  beasiswa: { label: 'Informasi Beasiswa', org: 'Penyelenggara', tautanLabel: 'Tautan pendaftaran', batas: 'Batas pendaftaran' },
-  relawan: { label: 'Kerelawanan dan Bakti Sosial', org: 'Penyelenggara', tautanLabel: 'Tautan informasi', batas: 'Batas pendaftaran', kuota: true },
-  bimbingan: { label: 'Bimbingan Alumni', org: 'Bidang/lembaga', tautanLabel: 'Tautan informasi', batas: 'Dibuka hingga', kuota: true },
-  proyek: { label: 'Proyek Bersama', org: 'Nama proyek/kelompok', tautanLabel: 'Tautan informasi', batas: 'Batas bergabung', kuota: true },
-  donasi: { label: 'Galang Dana dan Donasi', org: 'Penerima manfaat', tautanLabel: 'Tautan penggalangan', batas: 'Batas penggalangan', dana: true, moderasi: true },
+  kerja: { label: 'Koneksi dan Lowongan Kerja', ikon: 'briefcase', ket: 'Lowongan, rekomendasi, dan jejaring profesi antaralumni.', org: 'Perusahaan/instansi', tautanLabel: 'Tautan lamaran', batas: 'Batas lamaran' },
+  bimbingan: { label: 'Bimbingan dan Pelatihan', ikon: 'users', ket: 'Bimbingan karier dan pelatihan dari alumni senior.', org: 'Bidang/lembaga', tautanLabel: 'Tautan informasi', batas: 'Dibuka hingga', kuota: true },
+  usaha: { label: 'Jejaring Kewirausahaan', ikon: 'trend', ket: 'Promosi usaha alumni, cari mitra, dan jejaring bisnis.', org: 'Nama usaha', tautanLabel: 'Tautan usaha', batas: 'Berlaku hingga' },
+  beasiswa: { label: 'Informasi Beasiswa', ikon: 'award', ket: 'Info beasiswa dalam dan luar negeri.', org: 'Penyelenggara', tautanLabel: 'Tautan pendaftaran', batas: 'Batas pendaftaran' },
+  proyek: { label: 'Proyek Bersama', ikon: 'handshake', ket: 'Ide dan proyek lintas angkatan yang butuh rekan.', org: 'Nama proyek/kelompok', tautanLabel: 'Tautan informasi', batas: 'Batas bergabung', kuota: true },
+  donasi: { label: 'Galang Dana dan Donasi', ikon: 'coins', ket: 'Penggalangan dana sosial yang diperiksa admin.', org: 'Penerima manfaat', tautanLabel: 'Tautan penggalangan', batas: 'Batas penggalangan', dana: true, moderasi: true },
+  relawan: { label: 'Kerelawanan dan Bakti Sosial', ikon: 'heart', ket: 'Ajakan relawan dan kegiatan bakti sosial.', org: 'Penyelenggara', tautanLabel: 'Tautan informasi', batas: 'Batas pendaftaran', kuota: true },
 };
 const STATUS = ['Terbuka', 'Berjalan', 'Selesai'];
 const MAX_KOMENTAR = 500, MAX_MINAT = 300;
@@ -52,6 +52,14 @@ module.exports = function kolaborasiRouter({ ADMIN } = {}) {
   const tampil = (me) => (isAdmin(me) ? ['1=1', []] : ["((k.moderasi='Disetujui' AND k.disembunyikan=0) OR k.dibuat_oleh=?)", [me.id]]);
 
   r.get('/kolaborasi/ref', (req, res) => res.json({ jenis: Object.entries(JENIS).map(([key, v]) => ({ key, ...v })), status: STATUS, kategori: OPT.minat.filter((x) => x !== 'Lainnya') }));
+
+  /* jumlah ajakan terbuka per jenis (untuk kartu utama) */
+  r.get('/kolaborasi/hitung', async (req, res) => {
+    const [w, a] = tampil(req.user); const out = Object.fromEntries(Object.keys(JENIS).map((k) => [k, 0]));
+    for (const x of await q(`SELECT k.jenis, COUNT(*) n ${FROM} WHERE ${w} AND k.disembunyikan=0 AND k.status='Terbuka' GROUP BY k.jenis`, ...a)) if (x.jenis in out) out[x.jenis] = Number(x.n);
+    const adm = isAdmin(req.user) ? { menunggu: Number((await q1("SELECT COUNT(*) n FROM kolab_posts WHERE moderasi='Menunggu'")).n), laporan: Number((await q1('SELECT COUNT(*) n FROM kolab_laporan WHERE selesai=0')).n) } : {};
+    res.json({ jumlah: out, ...adm });
+  });
 
   /* daftar: tab=semua | saya (buatan sendiri) | ikut (yang saya minati) | menunggu (admin: galang dana menunggu) | disembunyikan (admin) */
   r.get('/kolaborasi', async (req, res) => {

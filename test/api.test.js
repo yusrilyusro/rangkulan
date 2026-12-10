@@ -742,7 +742,7 @@ test('kolaborasi: ajakan, minat+kuota, komentar, laporan, moderasi galang dana, 
   const a = await ensureAdmin(); const mkU = async (name) => { const r = await a.post('/users', { name, angkatan: 5, password: 'sandi-awal-1', email: name.replace(/ /g, '').toLowerCase() + '@kolab.test' }); assert.equal(r.status, 201, JSON.stringify(r.body)); return login(name.replace(/ /g, '').toLowerCase() + '@kolab.test', 'sandi-awal-1'); };
   const ani = await mkU('Kolab Satu'), bima = await mkU('Kolab Dua');
   assert.equal((await client().get('/kolaborasi')).status, 401);
-  const ref = (await ani.get('/kolaborasi/ref')).body; assert.equal(ref.jenis.length, 7); assert.ok(ref.kategori.length > 10);
+  const ref = (await ani.get('/kolaborasi/ref')).body; assert.deepEqual(ref.jenis.map((j) => j.key), ['kerja', 'bimbingan', 'usaha', 'beasiswa', 'proyek', 'donasi', 'relawan']); assert.equal(ref.jenis[1].label, 'Bimbingan dan Pelatihan'); assert.equal((await ani.get('/kolaborasi/hitung')).body.jumlah.relawan, 0); assert.ok(ref.kategori.length > 10);
   assert.equal((await ani.post('/kolaborasi', { jenis: 'ngawur', judul: 'x', deskripsi: 'y' })).status, 400);
   assert.equal((await ani.post('/kolaborasi', { jenis: 'relawan', judul: 'Bakti sosial', deskripsi: 'Butuh relawan', kategori: 'Ngawur' })).status, 400);
   assert.equal((await ani.post('/kolaborasi', { jenis: 'beasiswa', judul: 'Beasiswa S2', deskripsi: 'Info', tautan: 'javascript:alert(1)' })).status, 400);
