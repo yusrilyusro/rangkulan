@@ -22,18 +22,14 @@ export default async function (el, { tab: param } = {}) {
 }
 
 /* ---------- kartu utama: 7 jenis ---------- */
+const KHUSUS = [['saya', 'Ajakan Saya', 'file', 'Ajakan yang Anda buat, beserta peminat dan statusnya.'], ['ikut', 'Yang Saya Minati', 'flag', 'Ajakan yang Anda ikuti dan status penerimaannya.']];
 async function hub(el) {
-  const adm = can('admin');
-  el.innerHTML = `<div class="an-h"><h2 style="margin:0">Ruang Kolaborasi</h2><button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></div>
-    <p class="muted" style="margin:6px 0 14px">Pilih kategori untuk melihat ajakan dari sesama alumni.</p>
-    <div class="kb-hub">${R.jenis.map((j) => `<a class="card kb-hc" href="#/kolaborasi/${j.key}"><span class="kb-ic">${icon(j.ikon)}</span><b>${esc(j.label)}</b><span class="small muted">${esc(j.ket)}</span><span class="kb-n small" data-n="${j.key}">&nbsp;</span></a>`).join('')}</div>
-    <div class="kb-chips" style="margin-top:16px"><a class="kb-chip sm" href="#/kolaborasi/saya">Ajakan saya</a><a class="kb-chip sm" href="#/kolaborasi/ikut">Yang saya minati</a>${adm ? '<button class="kb-chip sm" id="kb-lap">Laporan <span id="kb-nl"></span></button><a class="kb-chip sm" href="#/kolaborasi/menunggu">Galang dana menunggu <span id="kb-nm"></span></a>' : ''}</div>`;
-  el.querySelector('#kb-add').onclick = () => form(null, '', (id) => { location.hash = '#/kolaborasi/' + id; });
-  el.querySelector('#kb-lap')?.addEventListener('click', () => laporan(() => hub(el)));
+  const card = (k, l, ic, ket) => `<a class="card kb-hc" href="#/kolaborasi/${k}"><span class="kb-ic">${icon(ic)}</span><b>${esc(l)}</b><span class="small muted">${esc(ket)}</span><span class="kb-n small" data-n="${k}">&nbsp;</span></a>`;
+  el.innerHTML = `<h2 style="margin:0">Ruang Kolaborasi</h2><p class="muted" style="margin:6px 0 14px">Pilih kategori untuk melihat ajakan dari sesama alumni.</p>
+    <div class="kb-hub">${R.jenis.map((j) => card(j.key, j.label, j.ikon, j.ket)).join('')}${KHUSUS.map(([k, l, ic, ket]) => card(k, l, ic, ket)).join('')}</div>`;
   try {
     const d = await api('/kolaborasi/hitung');
-    el.querySelectorAll('[data-n]').forEach((n) => { const v = d.jumlah[n.dataset.n]; n.textContent = v ? `${v} ajakan terbuka` : 'Belum ada ajakan'; });
-    if (adm) { el.querySelector('#kb-nl').textContent = d.laporan ? `(${d.laporan})` : ''; el.querySelector('#kb-nm').textContent = d.menunggu ? `(${d.menunggu})` : ''; }
+    el.querySelectorAll('[data-n]').forEach((n) => { const k = n.dataset.n, v = k === 'saya' || k === 'ikut' ? d[k] : d.jumlah[k]; n.textContent = k === 'saya' ? (v ? `${v} ajakan` : 'Belum ada') : k === 'ikut' ? (v ? `${v} diikuti` : 'Belum ada') : v ? `${v} ajakan terbuka` : 'Belum ada ajakan'; });
   } catch (_) { el.querySelectorAll('[data-n]').forEach((n) => { n.textContent = ''; }); }
 }
 
@@ -43,7 +39,7 @@ async function daftar(el, param) {
   const st = { jenis, tab: khusus ? param : 'semua', status: '', kategori: '', angkatan: '', q: '', page: 1 }; let timer;
   const adm = can('admin'); const judul = khusus ? { saya: 'Ajakan saya', ikut: 'Yang saya minati', menunggu: 'Galang dana menunggu persetujuan' }[param] : J(jenis).label;
   el.innerHTML = `<p><a href="#/kolaborasi" class="small">← Semua kategori</a></p>
-    <div class="an-h"><h2 style="margin:0">${esc(judul)}</h2><button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></div>
+    <div class="an-h"><h2 style="margin:0">${esc(judul)}</h2><span>${adm ? `<button class="btn ghost" id="kb-lap">Laporan</button> <a class="btn ghost" href="#/kolaborasi/menunggu">Galang dana menunggu</a> ` : ''}<button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></span></div>
     ${khusus ? '' : `<p class="muted small" style="margin:4px 0 0">${esc(J(jenis).ket)}</p>`}
     <div class="card" style="margin:14px 0"><div class="g-filter"><input class="in" id="kb-q" placeholder="Cari judul, lokasi, penyelenggara…" maxlength="80">
       <select class="in" id="kb-st">${opts(R.status, '', 'Semua status')}</select><select class="in" id="kb-kt">${opts(R.kategori, '', 'Semua bidang')}</select><select class="in" id="kb-an">${angOpts('', 'Semua angkatan')}</select></div></div>
@@ -59,6 +55,7 @@ async function daftar(el, param) {
   $('#kb-q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 300); };
   for (const [id, k] of [['#kb-st', 'status'], ['#kb-kt', 'kategori'], ['#kb-an', 'angkatan']]) $(id).onchange = (e) => { st[k] = e.target.value; st.page = 1; load(); };
   $('#kb-add').onclick = () => form(null, jenis, (id) => { location.hash = '#/kolaborasi/' + id; });
+  $('#kb-lap')?.addEventListener('click', () => laporan(load));
   await load();
 }
 

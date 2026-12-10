@@ -58,7 +58,8 @@ module.exports = function kolaborasiRouter({ ADMIN } = {}) {
     const [w, a] = tampil(req.user); const out = Object.fromEntries(Object.keys(JENIS).map((k) => [k, 0]));
     for (const x of await q(`SELECT k.jenis, COUNT(*) n ${FROM} WHERE ${w} AND k.disembunyikan=0 AND k.status='Terbuka' GROUP BY k.jenis`, ...a)) if (x.jenis in out) out[x.jenis] = Number(x.n);
     const adm = isAdmin(req.user) ? { menunggu: Number((await q1("SELECT COUNT(*) n FROM kolab_posts WHERE moderasi='Menunggu'")).n), laporan: Number((await q1('SELECT COUNT(*) n FROM kolab_laporan WHERE selesai=0')).n) } : {};
-    res.json({ jumlah: out, ...adm });
+    const saya = Number((await q1('SELECT COUNT(*) n FROM kolab_posts WHERE dibuat_oleh=?', req.user.id)).n), ikut = Number((await q1('SELECT COUNT(*) n FROM kolab_minat WHERE user_id=?', req.user.id)).n);
+    res.json({ jumlah: out, saya, ikut, ...adm });
   });
 
   /* daftar: tab=semua | saya (buatan sendiri) | ikut (yang saya minati) | menunggu (admin: galang dana menunggu) | disembunyikan (admin) */
