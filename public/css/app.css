@@ -151,6 +151,7 @@ body.noscroll{overflow:hidden}.pm.full{position:fixed;inset:0;z-index:1000;backg
 .bcard{aspect-ratio:auto}.bin{flex:none;padding:10px 14px 12px}.bin b,.bin span{white-space:normal;overflow:visible;text-overflow:clip}
 .bph{position:relative}
 
+#fl.on{background:var(--primary,#1f4e9c);color:#fff;border-color:transparent}
 .gx-h{cursor:pointer}.gx-h:hover{background:#F4F6FA}.gx-c{display:inline-flex;vertical-align:middle;margin-left:6px;transition:transform .15s}.gx-c .icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}.gx.open .gx-c{transform:rotate(180deg)}.gx-b{padding:0 0 6px 14px;border-top:1px solid #eef1f6}.gx-b .dl-r:first-child{border-top:0}.gx{border-top:1px solid #eef1f6}.gx:first-child{border-top:0}.gx>.dl-r{border-top:0}
 .rx{cursor:pointer;border-radius:8px}.rx:hover{background:#F4F6FA}
 .vsw{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:4px;z-index:6}.vsw button{border:1px solid #d5dbe6;background:rgba(255,255,255,.85);color:#6b7690;font-size:18px;line-height:1;width:30px;height:30px;border-radius:8px;cursor:pointer}.vsw button:hover:not(:disabled){background:#fff;color:#33425e}.vsw button:disabled{opacity:.35;cursor:default}.wm{position:relative;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#f7f9fc,#eef2f8)}.wm svg{display:block;width:100%;height:auto}.wm .cn{fill:#e3e7ee;stroke:#fff;stroke-width:.6}

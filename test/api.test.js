@@ -585,6 +585,11 @@ test('Shadow: ulang tahun tetap muncul di kalender (tanpa foto), angkatan tampil
   const r = (await y.c.get('/ulang-tahun')).body.rows.find((z) => z.id === x.u.id); assert.ok(r, 'tetap di kalender'); assert.equal(r.photo, null); assert.equal(r.angkatan, 6); assert.equal(r.pekerjaan, '');
 });
 
+test('direktori: filter profil lengkap', async () => {
+  const a = await ensureAdmin(); const all = (await a.get('/alumni?limit=60')).body, only = (await a.get('/alumni?lengkap=1&limit=60')).body;
+  assert.ok(all.rows.every((x) => typeof x.lengkap === 'boolean')); assert.equal(only.rows.length, all.rows.filter((x) => x.lengkap).length); assert.ok(only.rows.every((x) => x.lengkap));
+});
+
 test('rapikan nama: pratinjau lalu terapkan', async () => {
   const a = await ensureAdmin();
   const { run, q1 } = require('../server/db');
