@@ -69,8 +69,10 @@ function address(a, who) {
 /* Domisili berupa daftar riwayat (mulai/selesai bulan-tahun, satu yang "saat ini"). Data lama (satu domisili) dibaca sebagai satu entri saat ini. */
 const domList = (a) => { a = a || {}; if (Array.isArray(a.domisili_list)) return a.domisili_list; const o = a.same_as_ktp ? a.ktp : a.domisili; return o ? [{ ...o, saat_ini: true, mulai: '', selesai: '' }] : []; };
 const currentDom = (a) => { const l = domList(a); return l.find((x) => x.saat_ini) || l[l.length - 1] || null; };
+const NEGARA = Object.fromEntries(require('./data/negara.json').map((c) => [c.k, c]));
 function domisili(v) { // hanya satu domisili terkini (yang bertanda saat_ini pada data lama, atau yang terakhir)
   const l = list(v, 5, 'alamat domisili').filter((e) => e && typeof e === 'object'); const e = l.find((x) => x.saat_ini) || l[l.length - 1]; if (!e) return [];
+  if (e.luar_negeri) { const k = str(e.negara, 2).toUpperCase(); if (!NEGARA[k]) throw bad('Negara domisili tidak valid'); return [{ prov: null, kab: null, kec: null, kel: null, kode_pos: '', luar_negeri: true, negara: k, kota_ln: str(e.kota_ln, 60), saat_ini: true }]; }
   const ad = address(e, 'domisili'); return ad ? [{ prov: null, kab: null, kec: null, kel: null, kode_pos: '', ...ad, saat_ini: true }] : [];
 }
 
@@ -174,7 +176,7 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   d.achievements.forEach((a, k) => { const x = (l) => `Pencapaian ${k + 1}: ${l}`; need(a.detail, x('Detail')); need(a.tahun, x('Tahun')); });
   const kt = d.address?.ktp || {}; need(kt.kode_pos, 'Alamat asal/KTP: Kode pos'); need(kt.prov, 'Alamat asal/KTP: Provinsi'); need(kt.kab, 'Alamat asal/KTP: Kota/Kabupaten'); need(kt.kec, 'Alamat asal/KTP: Kecamatan'); need(kt.kel, 'Alamat asal/KTP: Kelurahan');
   const doms = domList(d.address); need(doms.length, 'Domisili: isi minimal satu alamat'); need(doms.some((x) => x.saat_ini), 'Domisili: tandai satu alamat sebagai "saat ini"');
-  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); need(x.kec, y('Kecamatan')); need(x.kel, y('Kelurahan')); need(x.kode_pos, y('Kode pos')); });
+  doms.forEach((x, k) => { const y = (l) => `Domisili ${k + 1}: ${l}`; if (x.luar_negeri) { need(x.negara, y('Negara')); need(x.kota_ln, y('Kota')); return; } need(x.prov, y('Provinsi')); need(x.kab, y('Kota/Kabupaten')); need(x.kec, y('Kecamatan')); need(x.kel, y('Kelurahan')); need(x.kode_pos, y('Kode pos')); });
   need(d.emergency.nama, 'Kontak darurat: Nama'); need(d.emergency.hubungan, 'Kontak darurat: Hubungan'); need(d.emergency.whatsapp, 'Kontak darurat: Nomor WhatsApp');
   need(d.social.email, 'Email'); need(d.social.instagram, 'Instagram');
   need(d.interests.hobi, 'Hobi'); if (d.interests.hobi.includes('Lainnya')) need(d.interests.hobi_lain, 'Hobi lainnya'); need(d.interests.minat, 'Minat'); if (d.interests.minat.includes('Lainnya')) need(d.interests.minat_lain, 'Minat lainnya'); need(d.interests.karir_impian, 'Karir impian'); need(d.interests.motivasi, 'Kalimat motivasi');
@@ -258,6 +260,7 @@ module.exports = function profileRouter() {
         rows: rows.map((x) => ({ ...x, belum: x.missing.join('; ') })) }] }, req.query.format || 'xlsx', 'kelengkapan-profil');
   });
   r.get('/wilayah', async (req, res) => {
+    if (req.query.level === 'kab') { res.set('Cache-Control', 'private, max-age=3600'); return res.json([...wil().names].filter(([k]) => k.length === 5 && (!/^\d{2}$/.test(req.query.prov || '') || k.startsWith(req.query.prov + '.'))).map(([kode, nama]) => ({ kode, nama })).sort((x, y) => x.nama.localeCompare(y.nama, 'id'))); } // semua kota/kabupaten
     const parent = String(req.query.parent || ''); if (!/^[0-9.]{0,13}$/.test(parent)) throw bad('Parameter tidak valid');
     const w = wil(); if (parent && !w.names.has(parent)) throw new HttpError(404, 'Wilayah tidak ditemukan');
     res.set('Cache-Control', 'private, max-age=3600'); res.json((w.kids.get(parent) || []).map(([kode, nama]) => ({ kode, nama })));
@@ -315,6 +318,7 @@ module.exports.progress = progress;
 module.exports.OPT = OPT;
 module.exports.progressRows = progressRows;
 module.exports.currentDom = currentDom;
+module.exports.wilNama = (kode) => wil().names.get(kode);
 module.exports.normData = normData;
 module.exports.completeness = completeness;
 module.exports.progressRows = progressRows;

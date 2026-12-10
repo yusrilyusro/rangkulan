@@ -85,6 +85,27 @@ module.exports = function logoRouter({ ADMIN }) {
     const bawaan = (s) => { try { return fs.existsSync(path.join(__dirname, '..', 'public', 'logos', s + '.png')); } catch (_) { return false; } };
     res.json({ rows: (await tally(jenis)).map((o) => { const s = slug(o.nama); return { ...o, slug: s, v: up.get(s) || 0, logo: !s ? '' : up.has(s) ? 'unggah' : bawaan(s) ? 'bawaan' : '' }; }) });
   });
+  /* unduh semua logo (unggahan admin + bawaan) dalam satu ZIP, dikelompokkan menurut kampus/instansi */
+  r.get('/logo-zip', ADMIN, async (req, res) => {
+    const JSZip = require('jszip'), zip = new JSZip(), dir = path.join(__dirname, '..', 'public', 'logos'), pakai = new Set(), nama = new Set();
+    const up = new Map((await q("SELECT name, b64 FROM files WHERE name LIKE 'logo-%'")).map((x) => [x.name.slice(5).replace(/\.[a-z]+$/, ''), x]));
+    const safe = (n) => String(n).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'tanpa-nama';
+    const add = (folder, base, s) => {
+      let buf, ext; if (up.has(s)) { buf = Buffer.from(up.get(s).b64, 'base64'); ext = up.get(s).name.split('.').pop(); } else { const f = path.join(dir, s + '.png'); if (!fs.existsSync(f)) return; buf = fs.readFileSync(f); ext = 'png'; }
+      let n = `${folder}/${safe(base)}.${ext}`, i = 2; while (nama.has(n.toLowerCase())) n = `${folder}/${safe(base)} (${i++}).${ext}`; nama.add(n.toLowerCase()); zip.file(n, buf); pakai.add(s);
+    };
+    const mau = ['kampus', 'instansi'].includes(req.query.jenis) ? [req.query.jenis] : ['kampus', 'instansi'];
+    for (const j of mau) for (const o of await tally(j)) { const s = slug(o.nama); if (s && !pakai.has(s + '|' + j)) { add(j, o.nama, s); } }
+    const semua = new Set([...up.keys(), ...(fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : [])]);
+    if (mau.includes('kampus')) for (const s of semua) if (!pakai.has(s)) add(req.query.jenis === 'kampus' ? 'kampus' : 'lainnya', s, s);
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="logo-${mau.length === 1 ? mau[0] : 'kampus-instansi'}.zip"` });
+    res.send(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+  });
+  /* daftar foto profil dan foto seremoni yang sudah diunggah alumni (untuk unduh ZIP di sisi peramban) */
+  r.get('/foto-daftar', ADMIN, async (req, res) => {
+    const rows = await q("SELECT u.name, u.member_no, u.angkatan, p.photo, p.photo2 FROM users u JOIN user_profiles p ON p.user_id=u.id WHERE u.username<>'admin' AND (COALESCE(p.photo,'')<>'' OR COALESCE(p.photo2,'')<>'') ORDER BY u.angkatan, u.name");
+    res.json({ rows: rows.map((x) => ({ nama: x.name, no: x.member_no || '', angkatan: x.angkatan || 0, profil: x.photo || '', seremoni: x.photo2 || '' })) });
+  });
   r.post('/logo', ADMIN, (req, res, next) => upload.single('file')(req, res, (e) => (e ? next(e.code === 'LIMIT_FILE_SIZE' ? new HttpError(400, 'Ukuran logo maksimal 3 MB') : e) : next())), async (req, res) => {
     const nama = norm(req.body.nama), s = slug(nama); if (!s) throw new HttpError(400, 'Nama tidak valid');
     if (!req.file) throw new HttpError(400, 'Pilih berkas logo');

@@ -14,7 +14,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /* ----- wilayah berantai (provinsi → kota/kab → kecamatan → kelurahan); depth = jumlah tingkat yang dipakai ----- */
 const addrHtml = (id, title, a, { depth = 4, extra = '', req = false, detail = true, all = false } = {}) => `<fieldset class="addr" data-addr="${id}" data-depth="${depth}"><legend>${esc(title)}</legend>${extra}
-  <div class="fgrid">${LV.slice(0, depth).map((lv) => f(LBL[lv] + (req && (all || (lv !== 'kec' && lv !== 'kel')) ? ' *' : ''), `<select class="in" data-lv="${lv}"><option value="">Pilih ${LBL[lv].toLowerCase()}…</option></select>`)).join('')}
+  <div class="fgrid" data-lvgrid>${LV.slice(0, depth).map((lv) => f(LBL[lv] + (req && (all || (lv !== 'kec' && lv !== 'kel')) ? ' *' : ''), `<select class="in" data-lv="${lv}"><option value="">Pilih ${LBL[lv].toLowerCase()}…</option></select>`)).join('')}
   ${detail ? `${f('Kode Pos' + (all ? ' *' : ''), inp('', a?.kode_pos || '', { d: 'kode_pos', max: 5, mode: 'numeric', ph: '5 digit' }))}` : ''}</div></fieldset>`;
 /* kolom ketik + daftar saring; nilai tetap disimpan di <select> tersembunyi, hanya pilihan dari daftar yang sah */
 function cbSync(s) { const c = s._cb; if (!c) return; const o = s.selectedOptions[0]; c.input.value = s.value && o ? o.textContent : ''; c.input.disabled = s.disabled; c.input.placeholder = s.options[0]?.textContent || ''; }
@@ -110,7 +110,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Organisasi Lain', `<label class="f">Apakah aktif di organisasi lain? <span class="req">*</span></label>${radios('orgs_ada', YN, P.orgs_ada || '')}<div id="org-w" hidden style="margin-top:14px"><div id="orgs"></div><button type="button" class="btn ghost sm" id="org-add" style="margin-top:12px">${icon('plus')} Tambah organisasi</button></div>`)}
   ${sec('Pencapaian dan Penghargaan', `<p class="small muted" style="margin:0 0 10px">Boleh dikosongkan (maksimal 5); bila ditambahkan, detail dan tahun wajib diisi.</p><div id="ach"></div><button type="button" class="btn ghost sm" id="ach-add" style="margin-top:12px">${icon('plus')} Tambah pencapaian</button>`)}
   ${sec('Kontribusi Sosial', `<label class="f">Apakah pernah melakukan kontribusi sosial? <span class="req">*</span></label>${radios('kontribusi_ada', YN, P.kontribusi_ada || (P.kontribusi?.length ? 'ya' : ''))}<div id="kon-w" hidden style="margin-top:14px"><div id="kon"></div><button type="button" class="btn ghost sm" id="kon-add" style="margin-top:12px">${icon('plus')} Tambah kontribusi sosial</button></div>`)}
-  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<div style="height:16px"></div>${addrHtml('dom', 'Alamat domisili terkini', null, { req: true, all: true })}`)}
+  ${sec('Alamat', `${addrHtml('ktp', 'Alamat asal / sesuai KTP', val('address.ktp', null), { req: true, all: true })}<div style="height:16px"></div>${addrHtml('dom', 'Alamat domisili terkini', null, { req: true, all: true, extra: `<div class="fgrid">${f('Lokasi domisili *', '<select class="in" data-dloc><option value="id">Di Indonesia</option><option value="ln">Di luar Indonesia</option></select>')}</div><div class="fgrid" data-ln hidden>${f('Negara *', '<select class="in" data-f="negara"><option value="">Pilih negara…</option></select>')}${f('Kota *', inp('', '', { d: 'kota_ln', max: 60, ph: 'mis. Berlin' }))}</div>` })}`)}
   ${sec('Media Sosial', `<div class="fgrid">${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Instagram *', inp('social.instagram', val('social.instagram') ? '@' + val('social.instagram') : '', { ph: '@namaanda', max: 80 }))}${f('LinkedIn', inp('social.linkedin', val('social.linkedin'), { ph: 'https://www.linkedin.com/in/namaanda', max: 250 }))}${f('TikTok', inp('social.tiktok', val('social.tiktok') ? '@' + val('social.tiktok') : '', { ph: '@namaanda', max: 80 }))}</div>`)}
   ${sec('Kontak Darurat', `<div class="fgrid">${f('Nama Kontak *', inp('emergency.nama', val('emergency.nama')))}${f('Hubungan *', sel('emergency.hubungan', O.hubungan, val('emergency.hubungan'), 'Pilih hubungan…'))}${f('Nomor WhatsApp *', inp('emergency.whatsapp', val('emergency.whatsapp'), { type: 'tel', max: 20 }))}</div><p class="small muted" style="margin:10px 0 0">Kontak darurat tidak ditampilkan di direktori.</p>`)}
   ${sec('Minat', `<label class="f">Hobi <span class="req">*</span></label><div class="chips" id="hobi">${O.hobi.map((h) => `<label class="chip-c"><input type="checkbox" value="${esc(h)}" ${(P.interests?.hobi || []).includes(h) ? 'checked' : ''}><span>${esc(h)}</span></label>`).join('')}</div>
@@ -171,6 +171,10 @@ export default async function (el, { tab } = {}) {
   const A = P.address || {}, legacy = A.same_as_ktp ? A.ktp : A.domisili;
   const domL = A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : []); const domCur = domL.find((x) => x.saat_ini) || domL[domL.length - 1] || null;
   const dom = form.querySelector('[data-addr=dom]'); wireAddr(dom); await setAddr(dom, domCur);
+  { const loc = dom.querySelector('[data-dloc]'), ln = dom.querySelector('[data-ln]'), grid = dom.querySelector('[data-lvgrid]'), ns = dom.querySelector('[data-f=negara]');
+    cbEnhance(ns); try { for (const c of await api('/negara')) ns.add(new Option(c.nama, c.kode)); } catch {}
+    const tog = () => { const x = loc.value === 'ln'; ln.hidden = !x; grid.hidden = x; };
+    loc.onchange = tog; if (domCur?.luar_negeri) { loc.value = 'ln'; ns.value = domCur.negara || ''; cbSync(ns); dom.querySelector('[data-f=kota_ln]').value = domCur.kota_ln || ''; } tog(); }
   const ktp = form.querySelector('[data-addr=ktp]'); wireAddr(ktp); await setAddr(ktp, val('address.ktp', null));
 
   /* tampilkan/sembunyikan bagian bersyarat */
@@ -187,7 +191,7 @@ export default async function (el, { tab } = {}) {
     });
     b.interests.hobi = [...hobi.querySelectorAll('input:checked')].map((x) => x.value); b.interests.minat = [...minat.querySelectorAll('input:checked')].map((x) => x.value);
     b.education = EDU.get(); b.jobs = JOBS.get(); b.orgs = ORGS.get(); b.orgs_sma = SMA.get(); b.achievements = ACH.get(); b.kontribusi = KON.get();
-    b.address = { ktp: getAddr(ktp), domisili_list: [{ ...getAddr(dom), saat_ini: true }] };
+    b.address = { ktp: getAddr(ktp), domisili_list: [dom.querySelector('[data-dloc]').value === 'ln' ? { luar_negeri: true, negara: dom.querySelector('[data-f=negara]').value, kota_ln: dom.querySelector('[data-f=kota_ln]').value.trim(), saat_ini: true } : { ...getAddr(dom), saat_ini: true }] };
     return b;
   }
   const refresh = async () => { if (!own) return; await refreshMe(); };

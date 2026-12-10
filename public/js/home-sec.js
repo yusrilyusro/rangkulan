@@ -77,19 +77,33 @@ function squarify(items, W, H) {
   return out;
 }
 
-const cards = (items, off = 0) => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="${k.logo ? `/uploads/logo-${slug(k.nama)}.webp?v=${k.logo}` : `/logos/${slug(k.nama)}.png`}" alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
-const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); i.complete ? ok() : i.addEventListener('load', ok); });
+const DEF_INSTANSI = '/logos/default-instansi.png'; // logo bawaan untuk instansi yang belum diunggah logonya
+const cards = (items, off = 0, def = '') => `<div class="kgrid">${items.map((k, i) => { const lock = k.rahasia && state.user.role !== 'admin'; return `<div class="kc ${lock ? 'lock' : 'click'}" data-i="${off + i}"><span class="kl"><span>${esc(mono(k.nama))}</span><img src="${k.logo ? `/uploads/logo-${slug(k.nama)}.webp?v=${k.logo}` : `/logos/${slug(k.nama)}.png`}" ${def ? `data-def="${def}"` : ''} alt=""></span><span class="kn" title="${esc(k.nama)}${lock ? ' (daftar nama tidak ditampilkan)' : ''}">${esc(k.nama)}</span><b title="${k.n} alumni">${k.n}</b></div>`; }).join('')}</div>`;
+const logos = (box) => box.querySelectorAll('.kl img').forEach((i) => { const ok = () => i.naturalWidth && i.classList.add('ok'); const bad = () => { if (i.dataset.def && !i.src.endsWith(i.dataset.def)) i.src = i.dataset.def; }; i.addEventListener('error', bad); i.complete ? (i.naturalWidth ? ok() : bad()) : i.addEventListener('load', ok); });
 const listModal = async (title, url, line) => {
   const m = modal(title, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
   try { const d = await api(url); m.body.innerHTML = d.rows.length ? `<div class="dl">${d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${line(r)}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; m.body.onclick = (e) => { if (e.target.closest('a')) m.close(); }; }
   catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 };
+/* popup berkelompok: tiap baris punya ikon v yang membuka daftar nama alumni (klik nama -> kartu alumni di Direktori); baris rahasia tidak bisa dibuka non-admin */
+function groupModal(title, head, items, line) {
+  const adm = state.user.role === 'admin';
+  const m = modal(title, `<p class="small muted" style="margin-top:0">${head}</p><div class="dl">${items.map((r, i) => { const lock = r.rahasia && !adm; return `<div class="gx" data-i="${i}"><div class="dl-r${lock ? '' : ' gx-h'}"${lock ? '' : ' role="button" tabindex="0" aria-expanded="false"'}><span>${esc(r.label)}</span><span class="dl-y">${r.n} alumni${lock ? '' : ` <i class="gx-c">${svg('<path d="m6 9 6 6 6-6"/>')}</i>`}</span></div><div class="gx-b" hidden></div></div>`; }).join('')}</div>`, { size: 'lg' });
+  const toggle = async (h) => {
+    const g = h.parentElement, b = g.querySelector('.gx-b'), open = b.hidden; b.hidden = !open; h.setAttribute('aria-expanded', open); g.classList.toggle('open', open);
+    if (!open || b.dataset.ok) return; b.innerHTML = '<div class="skeleton">Memuat…</div>';
+    try { const d = await api(items[+g.dataset.i].url); b.innerHTML = d.rows.length ? d.rows.map((r) => `<a class="dl-r" href="#/alumni/${esc(r.key)}"><span><b>${esc(r.name)}</b><small>${esc(angLabel(r.angkatan))} · ${esc(line(r))}</small></span><span class="dl-y">${esc(r.y)}</span></a>`).join('') : '<p class="muted small">Tidak ada data.</p>'; b.dataset.ok = 1; }
+    catch (er) { b.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
+  };
+  m.body.onclick = (e) => { if (e.target.closest('a')) { m.close(); return; } const h = e.target.closest('.gx-h'); if (h) toggle(h); };
+  m.body.onkeydown = (e) => { const h = e.target.closest('.gx-h'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(h); } };
+}
 /* kartu berhalaman: 5 baris per halaman (jumlah kolom mengikuti lebar) */
-function pager(el, items, onPick) {
+function pager(el, items, onPick, def = '') {
   let pg = 0, lw = 0; el.innerHTML = '<div class="kg"></div><div class="kpg"></div>'; const g = el.firstChild, p = el.lastChild;
   const draw = () => {
     const cols = Math.max(1, Math.floor(((el.clientWidth || 600) + 10) / 260)), size = cols * 5, pages = Math.max(1, Math.ceil(items.length / size)); pg = Math.min(pg, pages - 1);
-    g.innerHTML = cards(items.slice(pg * size, pg * size + size), pg * size); logos(g);
+    g.innerHTML = cards(items.slice(pg * size, pg * size + size), pg * size, def); logos(g);
     p.innerHTML = pages > 1 ? `<button data-d="-1" ${pg <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${pg + 1}/${pages}</span><button data-d="1" ${pg >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button>` : '';
   };
   el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { pg += +b.dataset.d; draw(); return; } const c = e.target.closest('.kc.click'); if (c) onPick(items[+c.dataset.i]); };
@@ -109,7 +123,7 @@ export function kampus(box) {
       ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div data-nm="${esc(r.nama)}" aria-label="${esc(r.nama)}: ${r.n} alumni" role="button" tabindex="0" class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(IC[r.ikon || r.nama] || IC.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : '<p class="muted small">Belum ada data jurusan.</p>'}`;
     box.querySelector('.tm')?.addEventListener('click', async (e) => {
       const b = e.target.closest('.tm-b'); if (!b) return; const nm = b.dataset.nm; const m = modal('Rumpun ' + nm, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
-      try { const x = await api('/rumpun-detail?' + qs({ nama: nm, angkatan: a, jenjang: f })); m.body.innerHTML = x.rows.length ? `<p class="small muted" style="margin-top:0">${x.rows.length} jurusan</p><div class="dl">${x.rows.map((r) => `<div class="dl-r"><span>${esc(r.jurusan)}</span><span class="dl-y">${r.n} alumni</span></div>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; }
+      try { const x = await api('/rumpun-detail?' + qs({ nama: nm, angkatan: a, jenjang: f })); m.close(); if (!x.rows.length) return modal('Rumpun ' + nm, '<p class="muted">Tidak ada data.</p>', { size: 'lg' }); groupModal('Rumpun ' + nm, x.rows.length + ' jurusan', x.rows.map((r) => ({ label: r.jurusan, n: r.n, rahasia: r.rahasia, url: '/jurusan-detail?' + qs({ nama: r.jurusan, angkatan: a, jenjang: f }) })), (r) => [r.jenjang, r.universitas].filter(Boolean).join(' · ') || 'Pendidikan'); }
       catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
     });
     box.querySelector('#kj').onchange = (e) => { f = e.target.value; load(a); };
@@ -128,11 +142,11 @@ export function pekerjaan(box) {
       ${tm.length ? `<div class="tm">${tm.map((r) => { const t = 0.28 + 0.72 * Math.pow(r.n / mx, 0.6); return `<div data-nm="${esc(r.nama)}" aria-label="${esc(r.nama)}: ${r.n} alumni" role="button" tabindex="0" class="tm-b ${t > 0.55 ? 'dk' : ''}${r.h < 6 || r.w < 9 ? ' sm' : ''}" style="left:${r.x}%;top:${(r.y / 25) * 100}%;width:${r.w}%;height:${(r.h / 25) * 100}%;--t:${t.toFixed(2)}" title="${esc(r.nama)}: ${r.n} alumni"><div>${svg(ICS[r.ikon || r.nama] || IC[r.ikon] || ICS.Lainnya)}<span>${esc(r.nama)}</span><b>${r.n}</b></div></div>`; }).join('')}</div>` : ''}`;
     box.querySelector('.tm')?.addEventListener('click', async (e) => {
       const b = e.target.closest('.tm-b'); if (!b) return; const m = modal('Sektor ' + b.dataset.nm, '<div class="skeleton">Memuat…</div>', { size: 'lg' });
-      try { const x = await api('/sektor-detail?' + qs({ nama: b.dataset.nm, angkatan: a, kategori: f })); m.body.innerHTML = x.rows.length ? `<p class="small muted" style="margin-top:0">${x.rows.length} instansi</p><div class="dl">${x.rows.map((r) => `<div class="dl-r"><span>${esc(r.instansi)}</span><span class="dl-y">${r.n} alumni</span></div>`).join('')}</div>` : '<p class="muted">Tidak ada data.</p>'; }
+      try { const x = await api('/sektor-detail?' + qs({ nama: b.dataset.nm, angkatan: a, kategori: f })); m.close(); if (!x.rows.length) return modal('Sektor ' + b.dataset.nm, '<p class="muted">Tidak ada data.</p>', { size: 'lg' }); groupModal('Sektor ' + b.dataset.nm, x.rows.length + ' instansi', x.rows.map((r) => ({ label: r.instansi, n: r.n, rahasia: r.rahasia, url: '/pekerjaan-detail?' + qs({ nama: r.instansi, angkatan: a, kategori: f }) })), (r) => r.jabatan || 'Bekerja'); }
       catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
     });
     box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
-    if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')));
+    if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')), DEF_INSTANSI);
   })('');
 }
 
@@ -141,17 +155,21 @@ export function ringkasan(box) {
   mkSection(box, '', async function load(a) {
     const d = await api('/alumni-ringkasan' + (a ? `?angkatan=${a}` : '')); const S = (k) => d.sections.find((s) => s.key === k)?.items || [];
     const g = S('gender'), L = g.find((i) => /laki/i.test(i.label))?.n || 0, P = g.find((i) => /perempuan/i.test(i.label))?.n || 0, T = L + P || 1, pl = Math.round((L / T) * 100);
-    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic, all = items) => { const mx = Math.max(1, ...all.map((i) => i.n)); return items.map((i) => `<div class="rl"><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
+    const ik = (l) => (l === 'Belum diisi' ? '<path d="M6 12h12"/>' : null); const list = (items, ic, all = items, bag = '') => { const mx = Math.max(1, ...all.map((i) => i.n)); return items.map((i) => `<div class="rl${bag ? ' rx' : ''}"${bag ? ` data-bag="${bag}" data-v="${esc(i.label)}" role="button" tabindex="0"` : ''}><span class="ri">${svg(ik(i.label) || ic(i.label))}</span><span class="rn">${esc(i.label)}</span><b>${i.n}</b><div class="bar-t"><i style="width:${Math.round((i.n / mx) * 100)}%"></i></div></div>`).join('') || '<p class="muted small" style="margin:0">Belum ada data.</p>'; };
     box.innerHTML = `<div style="margin-bottom:12px"><h3 style="margin:0">Ringkasan Alumni</h3><div class="muted small">${d.total} alumni${a ? ` · ${esc(angLabel(+a))}` : ''}</div></div>
       <section class="card" style="margin-bottom:16px"><h3>Jenis Kelamin</h3><div class="gb-l"><span>Laki-Laki · <b>${L}</b></span><span><b>${P}</b> · Perempuan</span></div><div class="gb"><div class="gb-a" style="width:${(L / T) * 100}%">${L ? pl + '%' : ''}</div><div class="gb-b" style="width:${(P / T) * 100}%">${P ? 100 - pl + '%' : ''}</div></div></section>
-      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>')}</section><section class="card"><h3>Hobi</h3><div data-pb="hobi"></div></section></div>
-      <section class="card" style="margin-top:16px"><h3>Minat</h3><div data-pb="minat"></div></section>`;
+      <div class="grid g2"><section class="card"><h3>Agama</h3>${list(S('agama'), (l) => AGAMA[l] || '<path d="M6 12h12"/>', S('agama'))}</section><section class="card"><h3>Golongan Darah</h3>${list(S('darah'), (l) => '<path d="M12 2.5s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>' + (/^(A|B|AB|O)$/.test(l) ? `<text x="12" y="17" text-anchor="middle" font-size="${l.length > 1 ? 7 : 8.5}" font-weight="700" font-family="sans-serif" fill="currentColor" stroke="none">${l}</text>` : ''), S('darah'))}</section></div>
+      <div class="grid g2" style="margin-top:16px"><section class="card"><h3>Hobi</h3><div data-pb="hobi"></div></section><section class="card"><h3>Minat</h3><div data-pb="minat"></div></section></div>`;
     /* hobi dan minat: 5 baris per halaman */
     const draw = (k) => {
       const items = S(k), pages = Math.max(1, Math.ceil(items.length / 5)); PG[k] = Math.min(PG[k], pages - 1); const el = box.querySelector(`[data-pb="${k}"]`);
-      el.innerHTML = list(items.slice(PG[k] * 5, PG[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${PG[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${PG[k] + 1}/${pages}</span><button data-d="1" ${PG[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
+      el.innerHTML = list(items.slice(PG[k] * 5, PG[k] * 5 + 5), (l) => HM[l] || HM.Lainnya, items, k) + (pages > 1 ? `<div class="kpg"><button data-d="-1" ${PG[k] <= 0 ? 'disabled' : ''} aria-label="Sebelumnya">‹</button><span>${PG[k] + 1}/${pages}</span><button data-d="1" ${PG[k] >= pages - 1 ? 'disabled' : ''} aria-label="Berikutnya">›</button></div>` : '');
       el.onclick = (e) => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) { PG[k] += +b.dataset.d; draw(k); } };
     };
     draw('hobi'); draw('minat');
+    const NM = { agama: 'Agama', darah: 'Golongan Darah', hobi: 'Hobi', minat: 'Minat' };
+    const open = (r) => listModal(`${NM[r.dataset.bag]}: ${r.dataset.v}`, '/ringkasan-detail?' + qs({ bagian: r.dataset.bag, nilai: r.dataset.v, angkatan: a }), (x) => esc(x.kota || 'Alumni'));
+    box.onclick = (e) => { const r = e.target.closest('.rx'); if (r) open(r); };
+    box.onkeydown = (e) => { const r = e.target.closest('.rx'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(r); } };
   })('');
 }
