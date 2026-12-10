@@ -222,7 +222,19 @@ export default async function (el, { tab } = {}) {
   }
   function logo() {
     const JN2 = [['kampus', 'Kampus'], ['instansi', 'Perusahaan / Instansi']];
-    pane.innerHTML = '<div style="margin-bottom:12px"><a class="btn" href="/api/logo-zip" download>Unduh semua logo (ZIP)</a></div>' + JN2.map(([k, l]) => `<div class="card" style="margin-bottom:16px" data-j="${k}"><h3 style="margin:0">${l}</h3><p class="small muted" style="margin:4px 0 10px">Unggah logo satu per satu (JPG, PNG, WebP, GIF; maks. 3 MB; otomatis dikompres). Tampil di Dashboard.</p><input class="in" data-q placeholder="Cari nama…" style="max-width:320px;margin-bottom:10px"><div data-box><p class="muted small">Memuat…</p></div></div>`).join('');
+    pane.innerHTML = '<div style="margin-bottom:12px"><a class="btn" href="/api/logo-zip?jenis=kampus" download>Unduh logo kampus (ZIP)</a> <a class="btn" href="/api/logo-zip?jenis=instansi" download>Unduh logo instansi (ZIP)</a> <button class="btn" data-fz="profil" type="button">Unduh foto profil (ZIP)</button> <button class="btn" data-fz="seremoni" type="button">Unduh foto seremoni (ZIP)</button> <span class="small muted" id="fzs"></span></div>' + JN2.map(([k, l]) => `<div class="card" style="margin-bottom:16px" data-j="${k}"><h3 style="margin:0">${l}</h3><p class="small muted" style="margin:4px 0 10px">Unggah logo satu per satu (JPG, PNG, WebP, GIF; maks. 3 MB; otomatis dikompres). Tampil di Dashboard.</p><input class="in" data-q placeholder="Cari nama…" style="max-width:320px;margin-bottom:10px"><div data-box><p class="muted small">Memuat…</p></div></div>`).join('');
+    pane.querySelectorAll('[data-fz]').forEach((bt) => bt.onclick = (e) => busy(e.currentTarget, async () => { const kind = bt.dataset.fz;
+      const st = pane.querySelector('#fzs'); try {
+        if (!window.JSZip) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/vendor/jszip.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('Gagal memuat pustaka ZIP')); document.head.append(sc); });
+        const { rows } = await api('/foto-daftar'), zip = new window.JSZip(), pakai = new Set(), jobs = [];
+        for (const r of rows) { const f = r[kind]; if (f) jobs.push({ r, f, dir: 'foto-' + kind }); }
+        if (!jobs.length) { st.textContent = 'Belum ada foto yang diunggah.'; return; }
+        let done = 0, gagal = 0; const next = async () => { while (jobs.length) { const { r, f, dir } = jobs.shift(); try { const res = await fetch('/uploads/' + encodeURIComponent(f), { credentials: 'same-origin' }); if (!res.ok) throw 0; const ext = f.split('.').pop(); const base = `${r.angkatan ? 'angkatan-' + r.angkatan + ' ' : ''}${r.nama}${r.no ? ' (' + r.no + ')' : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120); let n = `${dir}/${base}.${ext}`, i = 2; while (pakai.has(n.toLowerCase())) n = `${dir}/${base} (${i++}).${ext}`; pakai.add(n.toLowerCase()); zip.file(n, await res.blob()); } catch (_) { gagal++; } st.textContent = `Mengunduh ${++done} foto…`; } };
+        const total = jobs.length; await Promise.all([next(), next(), next(), next(), next(), next()]);
+        st.textContent = 'Menyusun ZIP…'; const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `foto-${kind}.zip`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        st.textContent = `Selesai: ${total - gagal} foto${gagal ? `, ${gagal} gagal` : ''}.`;
+      } catch (x) { st.textContent = ''; toast(x.message || 'Gagal mengunduh foto'); }
+    }));
     JN2.forEach(([jenis]) => {
       const card = pane.querySelector(`[data-j="${jenis}"]`), box = card.querySelector('[data-box]'); let rows = [], q = '';
       const draw = () => {

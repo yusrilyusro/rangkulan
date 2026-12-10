@@ -781,3 +781,9 @@ test('kolaborasi: ajakan, minat+kuota, komentar, laporan, moderasi galang dana, 
   assert.equal((await ani.put('/kolaborasi/' + dn.body.id, { judul: 'Bantu korban banjir 2', deskripsi: 'x', info_dana: 'Rek. baru' })).body.moderasi, 'Menunggu', 'ubah isi → disetujui ulang');
   assert.equal((await bima.del('/kolaborasi/' + id)).status, 403); assert.equal((await ani.del('/kolaborasi/' + id)).status, 200); assert.equal((await a.del('/kolaborasi/' + dn.body.id)).status, 200);
 });
+
+test('foto-daftar: admin melihat daftar foto profil/seremoni, non-admin ditolak', async () => {
+  const a = await ensureAdmin(); const r = await a.get('/foto-daftar'); assert.equal(r.status, 200); assert.ok(Array.isArray(r.body.rows));
+  await a.post('/users', { name: 'Foto Biasa', angkatan: 5, member_no: 'IKB-0802', password: 'sandi-awal-1' });
+  assert.equal((await (await login('fotobiasa', 'sandi-awal-1')).get('/foto-daftar')).status, 403);
+});
