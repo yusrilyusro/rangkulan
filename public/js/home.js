@@ -17,10 +17,19 @@ export default async function (el) {
   const p = state.progress || { pct: 0, complete: false }; const n = new Date();
   el.innerHTML = `<div class="hm-hero"><div class="hm-d">${HR[n.getDay()]}, ${n.getDate()} ${BLN[n.getMonth()]} ${n.getFullYear()}</div><h2>Selamat Datang, ${esc(state.user.name)}!</h2><p>Saling asah, asih, dan asuh dalam satu rangkulan</p></div>
     ${p.complete ? '' : `<div class="card hm-prog"><div><b>Lengkapi profil Anda</b><div class="small muted">Profil Anda ${p.pct}% lengkap. Profil yang lengkap membantu teman seangkatan menemukan Anda.</div><div class="pf-bar" style="margin-top:8px"><i style="width:${p.pct}%"></i></div></div><a class="btn" href="#/profile">${icon('edit')} Lengkapi sekarang</a></div>`}
-    <section id="an" style="margin-bottom:20px"></section><section id="kal" style="margin-bottom:20px"></section><section id="gal"></section>`;
+    <section id="an" style="margin-bottom:20px"></section><section id="kal" style="margin-bottom:20px"></section><section id="kol" style="margin-bottom:20px"></section><section id="gal"></section>`;
   pengumuman(el.querySelector('#an'));
   kalender(el.querySelector('#kal'));
+  kolab(el.querySelector('#kol'));
   momen(el.querySelector('#gal'));
+}
+
+/* ---------- ajakan kolaborasi terbaru (yang masih terbuka) ---------- */
+async function kolab(box) {
+  let d; try { d = await api('/kolaborasi?limit=3&status=Terbuka'); } catch (_) { return; }
+  if (!d.rows.length) return;
+  const { kartu } = await import('./kolaborasi.js');
+  box.innerHTML = `<div class="card"><div class="an-h"><h3 class="hm-t">${icon('handshake')} Ruang Kolaborasi</h3><a class="btn ghost" href="#/kolaborasi">Lihat semua</a></div><div class="kb-grid">${d.rows.map(kartu).join('')}</div></div>`;
 }
 
 /* ---------- momen terbaru (galeri, yang disetujui) ---------- */
