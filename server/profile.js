@@ -311,6 +311,7 @@ const SHADOW_RE = /\b(STIN|BIN)\b|intelijen/i;
 const shadowAuto = (d) => [...(d.education || []).flatMap((e) => [e.universitas, e.institusi, e.institusi_lain, e.fakultas, e.jurusan]), ...(d.jobs || []).flatMap((j) => [j.perusahaan, j.jabatan, j.bagian])].some((t) => SHADOW_RE.test(String(t || '')));
 const modeOf = (override, data) => (override === 'shadow' || override === 'show' ? override : shadowAuto(normData(data)) ? 'shadow' : 'show');
 module.exports.modeOf = modeOf;
+module.exports.progress = progress;
 module.exports.OPT = OPT;
 module.exports.progressRows = progressRows;
 module.exports.currentDom = currentDom;

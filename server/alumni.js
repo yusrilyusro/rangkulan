@@ -3,7 +3,7 @@
 const express = require('express');
 const { q, cq, q1, run, audit, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
-const { normData, currentDom, modeOf } = require('./profile');
+const { normData, currentDom, modeOf, progress } = require('./profile');
 const LOGO = require('./logo');
 const KAB = require('./data/kab.json');
 
@@ -37,7 +37,7 @@ const terkini = (d) => pekerjaan(d.jobs)[0]?.t || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d) };
+  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: domisili(d), kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d), lengkap: progress(d, r.name, !!r.photo, !!r.photo2, r.angkatan).kosong === 0 };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
@@ -133,6 +133,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     if (req.query.kab) rows = rows.filter((x) => x.kab === req.query.kab);
     if (req.query.provinsi) rows = rows.filter((x) => x.provinsi === req.query.provinsi);
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
+    if (req.query.lengkap === '1') rows = rows.filter((x) => x.lengkap);
     const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24)); const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     res.json({ rows: rows.slice((page - 1) * limit, page * limit).map(({ _p, ...x }) => x), total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), limit, angkatan, counts, provinsi_list, kab_list, all: total, pengurus });
   });
