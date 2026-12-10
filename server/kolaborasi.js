@@ -1,5 +1,5 @@
 'use strict';
-/* Ruang Kolaborasi: papan ajakan alumni dalam 7 jenis (lowongan/koneksi kerja, kewirausahaan, beasiswa, kerelawanan, bimbingan, proyek bersama, galang dana).
+/* Ruang Kolaborasi: papan ajakan alumni dalam 7 jenis (kerja, bimbingan, kewirausahaan, beasiswa, proyek, galang dana, kerelawanan, konsultasi profesi, minat/hobi).
    Semua anggota boleh membuat; Galang Dana wajib disetujui admin dulu. Peminat ("Saya tertarik") diterima/ditolak pembuat; komentar, laporan, sembunyikan oleh admin. */
 const crypto = require('crypto');
 const express = require('express');
@@ -19,6 +19,8 @@ const JENIS = {
   proyek: { label: 'Proyek Bersama', ikon: 'handshake', ket: 'Ide dan proyek lintas angkatan yang butuh rekan.', org: 'Nama proyek/kelompok', tautanLabel: 'Tautan informasi', batas: 'Batas bergabung', kuota: true },
   donasi: { label: 'Galang Dana dan Donasi', ikon: 'coins', ket: 'Penggalangan dana sosial yang diperiksa admin.', org: 'Penerima manfaat', tautanLabel: 'Tautan penggalangan', batas: 'Batas penggalangan', dana: true, moderasi: true },
   relawan: { label: 'Kerelawanan dan Bakti Sosial', ikon: 'heart', ket: 'Ajakan relawan dan kegiatan bakti sosial.', org: 'Penyelenggara', tautanLabel: 'Tautan informasi', batas: 'Batas pendaftaran', kuota: true },
+  konsultasi: { label: 'Konsultasi dan Profesi', ikon: 'user', ket: 'Konsultasi singkat dan berbagi ilmu dari alumni sesuai profesinya.', org: 'Bidang profesi', tautanLabel: 'Tautan profil/informasi', batas: 'Dibuka hingga', kuota: true },
+  hobi: { label: 'Minat dan Hobi', ikon: 'camera', ket: 'Komunitas, klub, dan kegiatan hobi antaralumni.', org: 'Nama komunitas', tautanLabel: 'Tautan grup/informasi', batas: 'Batas bergabung', kuota: true },
 };
 const STATUS = ['Terbuka', 'Berjalan', 'Selesai'];
 const MAX_KOMENTAR = 500, MAX_MINAT = 300;
