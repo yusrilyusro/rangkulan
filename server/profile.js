@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { q, q1, run, nowStr, todayStr, audit } = require('./db');
+const { q, q1, run, cq, cached, nowStr, todayStr, audit } = require('./db');
 const { HttpError, bad, str } = require('./util');
 const storage = require('./storage');
 const { sendDoc } = require('./export');
@@ -230,7 +230,7 @@ async function completeness(user) {
   return { complete: p.kosong === 0, ...p, contoh: p.missing.slice(0, 4) };
 }
 async function progressRows() {
-  const us = await q("SELECT u.id,u.username,u.name,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
+  const us = await cq("SELECT u.id,u.username,u.name,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
   return us.map((u) => {
     const started = !!(u.data && Object.keys(JSON.parse(u.data)).length); const p = progress(normData(u.data), u.name, !!u.photo, !!u.photo2, u.angkatan);
     return { id: u.id, name: u.name, username: u.username, member_no: u.member_no || '', angkatan: u.angkatan || '', status: !p.kosong ? 'Lengkap' : (started || u.photo || u.photo2 ? 'Belum lengkap' : 'Belum mulai'),
@@ -274,10 +274,13 @@ module.exports = function profileRouter() {
   });
   /* pilihan perusahaan/instansi dan bagian dari isian anggota lain (tanpa yang bermode shadow untuk non-admin) */
   r.get('/profile/opsi-kerja', async (req, res) => {
-    const P = new Map(), B = new Map(), adm = req.user.role === 'admin';
+    const adm = req.user.role === 'admin';
+    return res.json(await cached('opsi-kerja:' + adm, 300000, async () => {
+    const P = new Map(), B = new Map();
     for (const x of await q('SELECT data FROM user_profiles')) for (const j of normData(x.data).jobs || []) for (const [m, v] of [[P, j.perusahaan], [B, j.bagian]]) { const t = String(v || '').replace(/\s+/g, ' ').trim(); if (t && t.toLowerCase() !== 'lainnya' && (adm || !SHADOW_RE.test(t)) && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t); }
     const so = (m) => [...m.values()].sort((a, b) => a.localeCompare(b, 'id'));
-    res.json({ perusahaan: so(P), bagian: so(B) });
+    return { perusahaan: so(P), bagian: so(B) };
+    }));
   });
   r.get('/profile', async (req, res) => res.json(await view(req.tg)));
   r.put('/profile', async (req, res) => {

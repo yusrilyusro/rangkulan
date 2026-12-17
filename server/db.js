@@ -51,7 +51,8 @@ const q1 = async (sql, ...a) => (await exec(sql, a)).rows[0];
 /* cache hasil baca singkat (10 dtk) per instance; setiap penulisan mengosongkannya. Mengurangi bolak-balik ke database jarak jauh. */
 const CACHE = new Map();
 const cached = async (key, ttl, fn) => { const c = CACHE.get(key); if (c && Date.now() - c.t < ttl) return c.v; const v = await fn(); CACHE.set(key, { v, t: Date.now() }); return v; };
-const cq = async (sql, ...a) => [...(await cached(sql + JSON.stringify(a), 10000, () => q(sql, ...a)))];
+const CQ_TTL = Number(process.env.CACHE_TTL_MS) || 120000; // egress: pemuatan seluruh profil mahal, jadi cache lebih lama (tetap dikosongkan tiap penulisan di instance yang sama)
+const cq = async (sql, ...a) => [...(await cached(sql + JSON.stringify(a), CQ_TTL, () => q(sql, ...a)))];
 const run = async (sql, ...a) => { CACHE.clear(); const r = await exec(sql, a); return { changes: r.affectedRows ?? r.rowCount ?? 0, lastInsertRowid: r.rows?.[0]?.id }; };
 
 /* transaksi: semua penulisan diserialkan lewat advisory lock */
@@ -218,4 +219,4 @@ async function seed() {
 }
 onInit(seed);
 
-module.exports = { ready, onInit, q, cq, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR, UPLOAD_DIR };
+module.exports = { ready, onInit, q, cq, cached, q1, run, tx, nextCode, nowStr, todayStr, addDays, getSettings, setSetting, audit, DATA_DIR, UPLOAD_DIR };
