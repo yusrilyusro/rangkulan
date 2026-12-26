@@ -419,8 +419,17 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
     jobs: [{ kategori: 'ASN', jabatan: 'Analis', perusahaan: 'Badan Intelijen Negara (BIN)', bagian: 'Direktorat', sektor: 'Pemerintahan', tipe: 'Penuh Waktu', mulai: '2017-08', masih: true }] }) });
   assert.equal(pr.status, 200, JSON.stringify(pr.body));
   const v = await login('veralihat', 'sandi-awal-1');
-  const s = (await v.get('/alumni/IKB-0101')).body;
-  assert.equal(s.profil_terisi, false); assert.equal(s.name, 'Alumni Contoh'); assert.equal(s.kota, 'Kota Bandar Lampung'); assert.deepEqual(s.pekerjaan, []); assert.deepEqual(s.pendidikan, []); assert.equal(s.kontak.email, '');
+  const { run } = require('../server/db'); await run("UPDATE user_profiles SET photo='xena.jpg', photo2='xena2.jpg' WHERE user_id=(SELECT id FROM users WHERE member_no='IKB-0101')");
+  const cari = async (c, qs) => (await c.get('/alumni?limit=60&' + qs)).body.rows; const s = (await cari(v, 'q=Alumni%20Contoh')).find((r) => r.photo === 'xena.jpg'); assert.ok(s, 'foto dan nama tampil');
+  assert.deepEqual([s.name, s.kota, s.key, s.member_no, s.angkatan, s.pekerjaan, s.panggilan, s.status], ['Alumni Contoh', 'Kota Bandar Lampung', null, null, null, '', '', 'Alumni']); assert.ok(!('shadow' in s) && !('id' in s));
+  assert.equal((await cari(v, 'q=IKB-0101')).length, 0, 'tidak ditemukan lewat nomor anggota'); assert.ok(!(await cari(v, 'angkatan=4')).some((r) => r.photo === 'xena.jpg'), 'angkatan tidak terungkap lewat saringan'); assert.ok((await cari(v, 'kab=18.71')).some((r) => r.photo === 'xena.jpg'));
+  assert.ok((await cari(a, 'q=IKB-0101')).some((r) => r.key === 'IKB-0101' && r.angkatan === 4), 'admin melihat lengkap');
+  const uid = (await a.get('/users?q=Xena')).body.rows[0].id; for (const k of ['IKB-0101', 'ID' + uid]) { const t = await v.get('/alumni/' + k); assert.equal(t.status, 403, 'profil tidak dapat dibuka'); assert.deepEqual(Object.keys(t.body), ['error']); }
+  // galeri: pemilih dan daftar hadir
+  const pk = (await v.get('/galeri/alumni?q=Alumni%20Contoh')).body.rows.find((r) => r.id === uid); assert.deepEqual(pk, { id: uid, name: 'Alumni Contoh', photo: 'xena.jpg', angkatan: null, kota: 'Kota Bandar Lampung' });
+  assert.ok(!(await v.get('/galeri/alumni?angkatan=4')).body.rows.some((r) => r.id === uid)); assert.ok((await a.get('/galeri/alumni?angkatan=4')).body.rows.some((r) => r.id === uid && r.angkatan === 4));
+  const g = (await run("INSERT INTO galeri(nama_aktivitas,tanggal,prov_kode,prov_nama,kab_kode,kab_nama,tempat,file,thumb,status,dibuat_oleh,created_at) VALUES('Uji Shadow','2025-01-01','18','Lampung','18.71','Kota Bandar Lampung','Aula','a.jpg','a.jpg','Disetujui',?,'2025-01-01')", uid)).lastInsertRowid; await run('INSERT INTO galeri_hadir(galeri_id,user_id) VALUES(?,?)', g, uid);
+  assert.deepEqual((await v.get('/galeri/' + g)).body.hadir, [{ id: null, key: null, name: 'Alumni Contoh', photo: 'xena.jpg', angkatan: null, kota: 'Kota Bandar Lampung' }]); assert.equal((await a.get('/galeri/' + g)).body.hadir[0].key, 'IKB-0101'); await run('DELETE FROM galeri_hadir WHERE galeri_id=?', g); await run('DELETE FROM galeri WHERE id=?', g);
   const kd = (await v.get('/kampus-data')).body.kampus; assert.deepEqual(kd.map((k) => [k.nama, k.n, k.rahasia]), [['Sekolah Tinggi Intelijen Negara (STIN)', 1, true]], 'kartu STIN tampil untuk non-admin, kampus lain anggota shadow tidak dihitung');
   const pd = (await v.get('/pekerjaan-data')).body.instansi; assert.deepEqual(pd.map((k) => [k.nama, k.n, k.rahasia]), [['Badan Intelijen Negara (BIN)', 1, true]]);
   assert.equal((await v.get('/jurusan-detail?nama=' + encodeURIComponent('Intelijen Negara'))).status, 403, 'jurusan intelijen tidak bisa dibuka non-admin');
@@ -438,6 +447,16 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
   assert.equal((await a.get('/users?q=Xena')).body.rows[0].mode, 'show'); assert.equal((await v.get('/alumni/IKB-0101')).body.profil_terisi, true, 'override Show menampilkan penuh');
   assert.equal((await a.put('/users/' + row.id, { mode: 'ngawur' })).status, 400);
   await a.put('/users/' + row.id, { mode: '' }); assert.equal((await a.get('/users?q=Xena')).body.rows[0].mode, 'shadow');
+});
+
+test('organisasi SMA: daftar isian, gabung ejaan, dan pilihan di formulir profil', async () => {
+  const a = await ensureAdmin(); const isi = [['Org Satu', 'org1@contoh.id', 'Paskibra  Uji'], ['Org Dua', 'org2@contoh.id', 'paskibra uji'], ['Org Tiga', 'org3@contoh.id', 'Paskibraa Uji']]; const c = [];
+  for (const [n, e, org] of isi) { await a.post('/users', { name: n, angkatan: 5, email: e, password: 'sandi-org-1' }); const l = await login(e, 'sandi-org-1'); assert.equal((await l.put('/profile', { draft: true, orgs_sma_ada: 'ya', orgs_sma: [{ nama: org, posisi: 'Anggota', mulai: '2010', selesai: '2011' }] })).status, 200); c.push(l); }
+  const ada = async () => (await a.get('/merge-admin?jenis=org_sma')).body; let d = await ada(); assert.deepEqual(d.rows.filter((r) => /uji/i.test(r.nama)).map((r) => r.n), [2, 1], 'beda huruf dan spasi digabung'); assert.deepEqual(Object.keys(d.rows[0]).sort(), ['n', 'nama'], 'tanpa nama alumni'); assert.ok(d.saran.some((g) => g.length === 2 && g.every((r) => /uji/i.test(r.nama))), 'beda ejaan disarankan');
+  assert.equal((await c[0].get('/merge-admin?jenis=org_sma')).status, 403); assert.equal((await c[0].post('/merge', { jenis: 'org_sma', sumber: ['x'], tujuan: 'y' })).status, 403);
+  const m = await a.post('/merge', { jenis: 'org_sma', sumber: ['Paskibra Uji', 'Paskibraa Uji'], tujuan: 'Paskibraka Uji' }); assert.equal(m.body.profil, 3); d = await ada(); assert.deepEqual(d.rows.filter((r) => /uji/i.test(r.nama)), [{ nama: 'Paskibraka Uji', n: 3 }]);
+  const o = (await c[2].get('/profile')).body.profile.orgs_sma[0]; assert.deepEqual([o.nama, o.posisi, o.mulai], ['Paskibraka Uji', 'Anggota', '2010']); assert.ok((await c[2].get('/profile/opsi-kerja')).body.org_sma.includes('Paskibraka Uji'));
+  assert.equal((await a.post('/merge-hapus', { jenis: 'org_sma', nama: 'Paskibraka Uji' })).body.entri, 3); assert.ok(!(await ada()).rows.some((r) => /uji/i.test(r.nama)));
 });
 
 test('merge nama kampus/instansi dan logo (admin)', async () => {
@@ -667,7 +686,7 @@ test('domisili luar negeri: validasi, peta luar, filter direktori; anggota shado
   assert.deepEqual(lv.filter((p) => ['DE', 'JP'].includes(p.kode)).map((p) => p.kode), ['DE'], 'negara anggota shadow tersembunyi bagi non-admin');
   const dir = (await v.get('/alumni?negara=DE')).body.rows; assert.deepEqual(dir.map((r) => [r.name, r.kota]), [['Hans Jerman', 'Berlin, Jerman']]);
   assert.equal((await v.get('/alumni?negara=JP')).body.rows.length, 0);
-  assert.equal((await v.get('/alumni/IKB-0202')).body.kota, '', 'domisili luar negeri anggota shadow tidak bocor');
+  assert.equal((await v.get('/alumni/IKB-0202')).status, 403); assert.equal((await v.get('/alumni?q=Shin')).body.rows[0].kota, '', 'domisili luar negeri anggota shadow tidak bocor');
 });
 
 test('dashboard-stat: 4 kotak mengikuti filter angkatan', async () => {

@@ -1,4 +1,5 @@
-import { state, api, esc, icon, toast, modal, confirmBox, busy, field, fmtDate, photoUrl, avatar, badge, empty, compressImage, MAX_UPLOAD, REF, angOpts, angLabel, loadRef, can, opts } from './core.js';
+import { state, api, esc, icon, toast, modal, confirmBox, busy, field, fmtDate, photoUrl, avatar, badge, empty, compressImage, MAX_UPLOAD, REF, angOpts, angLabel, loadRef, can, opts, acardMati } from './core.js';
+const ket = (u) => (u.angkatan ? angLabel(u.angkatan) : u.kota || '');
 
 const MAX_HADIR = 100;
 const tempat = (x) => [x.tempat, x.kota, x.provinsi].filter(Boolean).join(', ');
@@ -48,10 +49,10 @@ function unggah(done) {
     if (f.size > MAX_UPLOAD) { e.target.value = ''; return err('Ukuran foto maksimal 25 MB'); }
     try { foto = await compressImage(f, 1600); err(); if (preview) URL.revokeObjectURL(preview); preview = URL.createObjectURL(foto); $('#u-prev').innerHTML = `<img src="${preview}" alt="" style="max-width:100%;max-height:220px;border-radius:8px">`; } catch (x) { e.target.value = ''; err(x.message); }
   };
-  const drawSel = () => { $('#u-sel').innerHTML = [...hadir.values()].map((u) => `<span class="chip">${esc(u.name)} <small>${esc(angLabel(u.angkatan))}</small><button type="button" data-rm="${u.id}" aria-label="Hapus ${esc(u.name)}">×</button></span>`).join(''); };
+  const drawSel = () => { $('#u-sel').innerHTML = [...hadir.values()].map((u) => `<span class="chip">${esc(u.name)} <small>${esc(ket(u))}</small><button type="button" data-rm="${u.id}" aria-label="Hapus ${esc(u.name)}">×</button></span>`).join(''); };
   const search = async () => {
     const r = (await api('/galeri/alumni?' + new URLSearchParams({ q: $('#u-q').value.trim(), angkatan: $('#u-a').value }))).rows;
-    $('#u-res').innerHTML = r.length ? r.map((u) => `<button type="button" class="u-it" data-add="${u.id}" ${hadir.has(u.id) ? 'disabled' : ''}>${avatar(u.photo, u.name)}<span><b>${esc(u.name)}</b><br><small class="muted">${esc(angLabel(u.angkatan))}</small></span></button>`).join('') : '<div class="small muted" style="padding:8px">Tidak ditemukan</div>';
+    $('#u-res').innerHTML = r.length ? r.map((u) => `<button type="button" class="u-it" data-add="${u.id}" ${hadir.has(u.id) ? 'disabled' : ''}>${avatar(u.photo, u.name)}<span><b>${esc(u.name)}</b><br><small class="muted">${esc(ket(u))}</small></span></button>`).join('') : '<div class="small muted" style="padding:8px">Tidak ditemukan</div>';
     $('#u-res')._rows = new Map(r.map((u) => [u.id, u]));
   };
   let tm; $('#u-q').oninput = () => { clearTimeout(tm); tm = setTimeout(() => search().catch(() => {}), 250); }; $('#u-a').onchange = () => search().catch(() => {}); search().catch(() => {});
@@ -85,7 +86,7 @@ async function detail(el, id) {
     ${x.status === 'Menunggu' ? `<div class="alert info">${adm ? 'Momen ini menunggu verifikasi Anda.' : 'Menunggu verifikasi admin; belum tampil di galeri.'}</div>` : ''}
     <div class="gact">${adm && x.status === 'Menunggu' ? `<button class="btn" id="g-ok">${icon('check')} Setujui</button><button class="btn danger" id="g-no">Tolak</button>` : ''}${x.bisa_hapus ? '<button class="btn ghost" id="g-del">Hapus</button>' : ''}</div>
     <h3 class="hm-t" style="margin:16px 0 8px">${icon('users')} Alumni yang hadir (${x.hadir.length})</h3>
-    ${x.hadir.length ? `<div class="agrid">${x.hadir.map((h) => `<a class="acard" href="#/alumni/${esc(h.key)}">${avatar(h.photo, h.name, 'lg')}<div class="acard-t"><b>${esc(h.name)}</b><span class="acard-a small muted">${esc(angLabel(h.angkatan))}</span></div></a>`).join('')}</div>` : '<p class="muted small">Belum ada alumni yang ditandai.</p>'}</div>`;
+    ${x.hadir.length ? `<div class="agrid">${x.hadir.map((h) => (!h.key ? acardMati(h) : `<a class="acard" href="#/alumni/${esc(h.key)}">${avatar(h.photo, h.name, 'lg')}<div class="acard-t"><b>${esc(h.name)}</b><span class="acard-a small muted">${esc(angLabel(h.angkatan))}</span></div></a>`)).join('')}</div>` : '<p class="muted small">Belum ada alumni yang ditandai.</p>'}</div>`;
   const $ = (s) => el.querySelector(s);
   $('#g-ok')?.addEventListener('click', (e) => busy(e.currentTarget, async () => { try { await api(`/galeri/${id}/approve`, { method: 'POST', body: {} }); toast('Momen disetujui'); detail(el, id); } catch (er) { toast(er.message, 'error'); } }));
   $('#g-no')?.addEventListener('click', async () => { const a = await confirmBox({ title: 'Tolak momen', message: 'Pengunggah akan melihat alasan penolakan.', confirmText: 'Tolak', danger: true, reasonLabel: 'Alasan penolakan' }); if (!a) return; try { await api(`/galeri/${id}/reject`, { method: 'POST', body: { alasan: a } }); toast('Momen ditolak'); detail(el, id); } catch (er) { toast(er.message, 'error'); } });

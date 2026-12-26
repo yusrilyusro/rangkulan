@@ -7,7 +7,7 @@ const { q, q1, run, tx, audit, nowStr, todayStr } = require('./db');
 const { HttpError, bad, like } = require('./util');
 const IMG = require('./images');
 const storage = require('./storage');
-const { wilNama } = require('./profile');
+const { wilNama, modeOf, domShadow } = require('./profile');
 
 const MAX_HADIR = 100;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG.MAX_BYTES, files: 1 } });
@@ -21,13 +21,17 @@ module.exports = function galeriRouter({ ADMIN } = {}) {
   const COLS = 'g.id,g.nama_aktivitas,g.tanggal,g.prov_nama,g.kab_nama,g.tempat,g.thumb,g.status,g.dibuat_oleh,g.created_at,u.name AS pengunggah,(SELECT COUNT(*) FROM galeri_hadir h WHERE h.galeri_id=g.id) AS jumlah_hadir';
   const kartu = (x, me) => ({ id: x.id, nama_aktivitas: x.nama_aktivitas, tanggal: x.tanggal, provinsi: x.prov_nama, kota: x.kab_nama, tempat: x.tempat, thumb: x.thumb, status: x.status, pengunggah: x.pengunggah, jumlah_hadir: Number(x.jumlah_hadir), milikku: x.dibuat_oleh === me.id, bisa_hapus: isAdmin(me) || x.dibuat_oleh === me.id });
 
-  /* pemilih alumni: hanya id, nama, angkatan, foto */
+  /* anggota shadow (dilihat non-admin): nama, foto, dan kota domisili saja; tanpa key berarti profilnya tidak dapat dibuka */
+  const shadow = (me, u) => !isAdmin(me) && modeOf(u.mode_override, u.data) === 'shadow';
+  const samar = (u) => ({ name: u.name, photo: u.photo || null, angkatan: null, kota: domShadow(u.data)?.kab?.nama || '' });
+
+  /* pemilih alumni: hanya id, nama, angkatan, foto. Anggota shadow tidak ikut saringan angkatan bagi non-admin. */
   r.get('/galeri/alumni', async (req, res) => {
     const a = []; let w = `WHERE ${MEMB}`;
     const s = String(req.query.q || '').trim().slice(0, 60); if (s) { w += " AND u.name LIKE ? ESCAPE '\\'"; a.push(like(s)); }
-    if (/^\d{1,2}$/.test(req.query.angkatan || '')) { w += ' AND u.angkatan=?'; a.push(Number(req.query.angkatan)); }
-    const rows = await q(`SELECT u.id,u.name,u.angkatan,p.photo FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id ${w} ORDER BY LOWER(u.name), u.id LIMIT 24`, ...a);
-    res.json({ rows });
+    const ang = /^\d{1,2}$/.test(req.query.angkatan || ''); if (ang) { w += ' AND u.angkatan=?'; a.push(Number(req.query.angkatan)); }
+    const rows = await q(`SELECT u.id,u.name,u.angkatan,u.mode_override,p.photo,p.data FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id ${w} ORDER BY LOWER(u.name), u.id LIMIT ${ang ? 1000 : 24}`, ...a);
+    res.json({ rows: rows.filter((u) => !ang || !shadow(req.user, u)).slice(0, 24).map((u) => (shadow(req.user, u) ? { id: u.id, ...samar(u) } : { id: u.id, name: u.name, angkatan: u.angkatan, photo: u.photo })) });
   });
 
   /* daftar: tab=semua (disetujui) | saya (milik sendiri, semua status) | menunggu (admin); filter q (nama/tempat/kota) dan dari/sampai (tanggal aktivitas) */
@@ -54,8 +58,8 @@ module.exports = function galeriRouter({ ADMIN } = {}) {
   };
   r.get('/galeri/:id', async (req, res) => {
     const x = await load(req);
-    const hadir = await q('SELECT u.id,u.name,u.angkatan,u.member_no,p.photo FROM galeri_hadir h JOIN users u ON u.id=h.user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE h.galeri_id=? ORDER BY LOWER(u.name)', x.id);
-    res.json({ id: x.id, nama_aktivitas: x.nama_aktivitas, tanggal: x.tanggal, provinsi: x.prov_nama, kota: x.kab_nama, tempat: x.tempat, file: x.file, status: x.status, alasan_tolak: x.dibuat_oleh === req.user.id || isAdmin(req.user) ? x.alasan_tolak : '', pengunggah: x.pengunggah, milikku: x.dibuat_oleh === req.user.id, bisa_hapus: isAdmin(req.user) || x.dibuat_oleh === req.user.id, hadir: hadir.map((h) => ({ id: h.id, key: key(h), name: h.name, angkatan: h.angkatan, photo: h.photo || null })) });
+    const hadir = await q('SELECT u.id,u.name,u.angkatan,u.member_no,u.mode_override,p.photo,p.data FROM galeri_hadir h JOIN users u ON u.id=h.user_id LEFT JOIN user_profiles p ON p.user_id=u.id WHERE h.galeri_id=? ORDER BY LOWER(u.name)', x.id);
+    res.json({ id: x.id, nama_aktivitas: x.nama_aktivitas, tanggal: x.tanggal, provinsi: x.prov_nama, kota: x.kab_nama, tempat: x.tempat, file: x.file, status: x.status, alasan_tolak: x.dibuat_oleh === req.user.id || isAdmin(req.user) ? x.alasan_tolak : '', pengunggah: x.pengunggah, milikku: x.dibuat_oleh === req.user.id, bisa_hapus: isAdmin(req.user) || x.dibuat_oleh === req.user.id, hadir: hadir.map((h) => (shadow(req.user, h) ? { id: null, key: null, ...samar(h) } : { id: h.id, key: key(h), name: h.name, angkatan: h.angkatan, photo: h.photo || null })) });
   });
 
   /* wilayah: provinsi + kota/kab opsional, harus turunan provinsi */

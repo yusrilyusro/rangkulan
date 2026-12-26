@@ -346,11 +346,14 @@ module.exports = function profileRouter() {
   });
   return r;
 };
-/* Mode shadow: pendidikan/pekerjaan menyebut STIN, BIN, atau "intelijen" → di direktori hanya nama dan domisili yang tampil. Admin dapat menimpa lewat users.mode_override ('shadow' | 'show'). */
+/* Mode shadow: pendidikan/pekerjaan menyebut STIN, BIN, atau "intelijen" → bagi non-admin, di Dashboard, Direktori, dan Galeri hanya nama lengkap, foto profil, dan kota domisili yang tampil; profilnya tidak dapat dibuka. Admin dapat menimpa lewat users.mode_override ('shadow' | 'show'). */
 const SHADOW_RE = /\b(STIN|BIN)\b|intelijen/i;
 const shadowAuto = (d) => [...(d.education || []).flatMap((e) => [e.universitas, e.institusi, e.institusi_lain, e.fakultas, e.jurusan]), ...(d.jobs || []).flatMap((j) => [j.perusahaan, j.jabatan, j.bagian])].some((t) => SHADOW_RE.test(String(t || '')));
 const modeOf = (override, data) => (override === 'shadow' || override === 'show' ? override : shadowAuto(normData(data)) ? 'shadow' : 'show');
 module.exports.modeOf = modeOf;
+/* domisili yang boleh tampil untuk anggota shadow: hanya di Indonesia (penempatan luar negeri tetap dirahasiakan) */
+const domShadow = (data) => { const a = currentDom(normData(data).address); return a && !a.luar_negeri ? a : null; };
+module.exports.domShadow = domShadow;
 module.exports.progress = progress;
 module.exports.OPT = OPT;
 module.exports.progressRows = progressRows;

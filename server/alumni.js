@@ -3,7 +3,7 @@
 const express = require('express');
 const { q, cq, q1, run, audit, todayStr } = require('./db');
 const { HttpError, like } = require('./util');
-const { normData, currentDom, modeOf, progress } = require('./profile');
+const { normData, currentDom, modeOf, domShadow, progress } = require('./profile');
 const LOGO = require('./logo');
 const KAB = require('./data/kab.json');
 const NEG = require('./data/negara.json'); const NEGK = Object.fromEntries(NEG.map((c) => [c.k, c]));
@@ -12,10 +12,10 @@ const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
 const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, u.mode_override, p.data, p.photo, p.photo2,
     EXISTS(SELECT 1 FROM org_members o WHERE (o.member_no=u.member_no OR lower(o.name)=lower(u.name)) AND o.status='Aktif') pengurus
   FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin'`;
-/* mode shadow (non-admin yang melihat): hanya nama dan domisili; selebihnya dianggap belum diisi */
+/* mode shadow (non-admin yang melihat): hanya nama, foto profil, dan kota domisili; tanpa nomor anggota dan angkatan (juga tidak ditemukan lewat keduanya), selebihnya dianggap belum diisi */
 function shade(req, rows) {
   if (req.user.role === 'admin') return rows;
-  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = currentDom(normData(x.data).address); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, shadow: true, dir_label: null, pengurus: 0, photo: null, photo2: null, data: dom && !dom.luar_negeri ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
+  return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = domShadow(x.data); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, _ang: x.angkatan, shadow: true, member_no: null, angkatan: null, dir_label: null, pengurus: 0, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
 }
 const cqs = async (req, sql) => shade(req, await cq(sql));
 /* statistik (kartu, treemap, ringkasan, peta) menghitung semua anggota termasuk shadow; mode shadow hanya menyembunyikan profil di direktori, daftar nama, dan kontak */
@@ -38,7 +38,7 @@ const terkini = (d) => pekerjaan(d.jobs)[0]?.t || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { key: r.member_no || 'ID' + r.id, member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: negaraOf(d) ? [negaraOf(d).kota_ln, NEGK[negaraOf(d).negara].n].filter(Boolean).join(', ') : domisili(d), negara: negaraOf(d)?.negara || '', kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d), lengkap: progress(d, r.name, !!r.photo, !!r.photo2, r.angkatan).kosong === 0 };
+  return { key: r.shadow ? null : r.member_no || 'ID' + r.id, /* tanpa key: kartu tidak dapat dibuka */ member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: negaraOf(d) ? [negaraOf(d).kota_ln, NEGK[negaraOf(d).negara].n].filter(Boolean).join(', ') : domisili(d), negara: negaraOf(d)?.negara || '', kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d), lengkap: progress(d, r.name, !!r.photo, !!r.photo2, r.angkatan).kosong === 0 };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
@@ -124,7 +124,7 @@ const byCount = (a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id');
 module.exports = function alumniRouter({ ADMIN } = {}) {
   const r = express.Router();
   r.get('/alumni', async (req, res) => {
-    let rows = (await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id')).map((x) => ({ ...card(x), _p: (x.name + ' ' + x.member_no).toLowerCase() }));
+    let rows = (await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id')).map((x) => ({ ...card(x), _p: (x.name + ' ' + (x.member_no || '')).toLowerCase() }));
     const angkatan = [...new Set(rows.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const counts = Object.fromEntries(angkatan.map((a) => [a, rows.filter((x) => x.angkatan === a).length]));
     const provinsi_list = Object.entries(rows.reduce((m, x) => (x.provinsi && (m[x.provinsi] = (m[x.provinsi] || 0) + 1), m), {})).map(([nama, n]) => ({ nama, n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
@@ -292,12 +292,12 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   });
   r.get('/alumni/:no', async (req, res) => {
     if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Anggota tidak ditemukan');
-    const byId = /^ID\d+$/i.test(req.params.no); let x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan'); x = shade(req, [x])[0];
+    const byId = /^ID\d+$/i.test(req.params.no); let x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan'); x = shade(req, [x])[0]; if (x.shadow) throw new HttpError(403, 'Profil alumni ini tidak dapat dibuka');
     const d = normData(x.data); const so = d.social; const adm = req.user.role === 'admin', i = d.identity;
     /* yang menyembunyikan kontaknya sendiri juga tidak dapat melihat WhatsApp/TikTok orang lain */
     const vp = adm ? null : await q1('SELECT data FROM user_profiles WHERE user_id=?', req.user.id); const vi = vp ? normData(vp.data).identity : {};
     const vWa = !!(vi.sembunyikan_wa ?? vi.sembunyikan_kontak), vTt = !!(vi.sembunyikan_tiktok ?? vi.sembunyikan_kontak); const hWa = !adm && (vWa || !!(i.sembunyikan_wa ?? i.sembunyikan_kontak)), hTt = !adm && (vTt || !!(i.sembunyikan_tiktok ?? i.sembunyikan_kontak));
-    res.json({ ...card(x), gelar_depan: d.identity.gelar_depan || '', gelar_belakang: d.identity.gelar_belakang || '', profil_terisi: !x.shadow && !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
+    res.json({ ...card(x), gelar_depan: d.identity.gelar_depan || '', gelar_belakang: d.identity.gelar_belakang || '', profil_terisi: !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
       jurusan_sma: d.identity.jurusan_sma || '', hobi: tags(d.interests.hobi, d.interests.hobi_lain), minat: tags(d.interests.minat, d.interests.minat_lain), karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: hWa || hTt, anda_wa: vWa, anda_tiktok: vTt, wa_disembunyikan: hWa, tiktok_disembunyikan: hTt,
       kontak: { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', facebook: so.facebook || '', twitter: so.twitter || '', threads: so.threads || '', lainnya: Array.isArray(so.lainnya) ? so.lainnya : [], whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
   });
@@ -307,9 +307,9 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const today = todayStr(); const mon = /^(0?[1-9]|1[0-2])$/.test(req.query.bulan || '') ? String(req.query.bulan).padStart(2, '0') : today.slice(5, 7);
     const out = [];
     for (const x of await cqs(req, SELECT + ' ORDER BY u.name')) {
-      const tl = x._tl ?? normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue; /* Shadow: tanggal-bulan lahir tetap dipakai untuk kalender (foto tetap kosong) */
+      const tl = x._tl ?? normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue; /* Shadow: tanggal-bulan lahir tetap dipakai untuk kalender (foto tetap kosong, angkatan tampil) */
       if (tl.slice(5, 7) !== mon) continue;
-      out.push({ ...card(x), id: x.id, tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });
+      out.push({ ...card(x), ...(x.shadow ? { angkatan: x._ang, photo: null } : {}), id: x.id, tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });
     }
     const thn = Number(today.slice(0, 4)); const pr = new Map((await q('SELECT user_id, COUNT(*) n, SUM(CASE WHEN dari_id=? THEN 1 ELSE 0 END) saya FROM perayaan WHERE tahun=? GROUP BY user_id', req.user.id, thn)).map((z) => [z.user_id, z]));
     for (const o of out) { const z = pr.get(o.id); o.perayaan = z ? Number(z.n) : 0; o.sudah = !!(z && Number(z.saya)); o.diri = o.id === req.user.id; }

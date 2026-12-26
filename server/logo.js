@@ -17,8 +17,8 @@ const norm = (x) => String(x || '').replace(/\s+/g, ' ').trim();
 const lc = (x) => norm(x).toLowerCase();
 const slug = (n) => String(n || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const fname = (s) => `logo-${s}.webp`;
-const JENIS = { kampus: 'Kampus', instansi: 'Perusahaan/Instansi', jurusan: 'Jurusan' };
-const MAXLEN = { kampus: 120, instansi: 150, jurusan: 100 };
+const JENIS = { kampus: 'Kampus', instansi: 'Perusahaan/Instansi', jurusan: 'Jurusan', org_sma: 'Organisasi SMA' };
+const MAXLEN = { kampus: 120, instansi: 150, jurusan: 100, org_sma: 150 };
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMG.MAX_BYTES, files: 1 } });
 const jenisOf = (v, allow) => { if (!allow.includes(v)) throw new HttpError(400, 'Jenis tidak dikenal'); return v; };
 
@@ -34,6 +34,7 @@ function names(jenis, data) {
   const d = normData(data);
   if (jenis === 'kampus') return (d.education || []).map((e) => norm(e.universitas || kampusRaw(e)));
   if (jenis === 'jurusan') return (d.education || []).map((e) => norm(e.jurusan));
+  if (jenis === 'org_sma') return d.orgs_sma.map((o) => norm(o?.nama));
   return (d.jobs || []).map((j) => norm(j.perusahaan));
 }
 async function tally(jenis) {
@@ -163,7 +164,7 @@ module.exports = function logoRouter({ ADMIN }) {
 
   /* hapus nama: nilainya dikosongkan di semua profil yang memakainya (entri pendidikan/pekerjaan tetap ada). jenis: kampus|jurusan|instansi|bagian; induk untuk bagian (wajib) dan jurusan pada kampus tertentu */
   r.post('/merge-hapus', ADMIN, async (req, res) => {
-    const jenis = jenisOf(req.body.jenis, ['kampus', 'jurusan', 'instansi', 'bagian']); const nama = lc(req.body.nama), induk = lc(req.body.induk);
+    const jenis = jenisOf(req.body.jenis, ['kampus', 'jurusan', 'instansi', 'bagian', 'org_sma']); const nama = lc(req.body.nama), induk = lc(req.body.induk);
     if (!nama) throw new HttpError(400, 'Nama wajib diisi'); if (jenis === 'bagian' && !induk) throw new HttpError(400, 'Instansi wajib diisi');
     let profil = 0, entri = 0;
     await tx(async () => {
@@ -173,6 +174,7 @@ module.exports = function logoRouter({ ADMIN }) {
           if (jenis === 'kampus' && lc(e.universitas || kampusRaw(e)) === nama) { e.institusi = ''; e.institusi_lain = ''; e.universitas = ''; ch++; }
           else if (jenis === 'jurusan' && lc(e.jurusan) === nama && (!induk || lc(e.universitas || kampusRaw(e)) === induk)) { e.jurusan = ''; ch++; }
         }
+        if (jenis === 'org_sma') for (const o of d.orgs_sma || []) if (lc(o?.nama) === nama) { o.nama = ''; ch++; }
         for (const j of d.jobs || []) {
           if (jenis === 'instansi' && lc(j.perusahaan) === nama) { j.perusahaan = ''; ch++; }
           else if (jenis === 'bagian' && lc(j.perusahaan) === induk && lc(j.bagian) === nama) { j.bagian = ''; ch++; }
@@ -204,6 +206,7 @@ module.exports = function logoRouter({ ADMIN }) {
       for (const row of await q('SELECT user_id, data FROM user_profiles')) {
         let d; try { d = JSON.parse(row.data || '{}'); } catch (_) { continue; } let ch = 0;
         if (jenis === 'instansi') for (const j of d.jobs || []) { const v = lc(j.perusahaan); if (!v || !set.has(v)) continue; const baru = norm(j.perusahaan) !== tujuan || (bagian && norm(j.bagian) !== bagian); if (baru) { j.perusahaan = tujuan; if (bagian) j.bagian = bagian; ch++; } }
+        else if (jenis === 'org_sma') { for (const o of d.orgs_sma || []) if (set.has(lc(o?.nama)) && norm(o.nama) !== tujuan) { o.nama = tujuan; ch++; } }
         else for (const e of d.education || []) {
           if (jenis === 'jurusan') { const v = lc(e.jurusan); if (!v || !set.has(v)) continue; const baru = norm(e.jurusan) !== tujuan || (kampus && lc(kampusRaw(e)) !== lc(kampus)); if (baru) { e.jurusan = tujuan; if (kampus) setKampus(e, kampus); ch++; } continue; }
           const v = lc(kampusRaw(e)); if (!v || !set.has(v) || kampusRaw(e) === tujuan) continue;
@@ -212,7 +215,7 @@ module.exports = function logoRouter({ ADMIN }) {
         if (ch) { await run('UPDATE user_profiles SET data=?, updated_at=? WHERE user_id=?', JSON.stringify(d), nowStr(), row.user_id); profil++; entri += ch; }
       }
       /* logo dan pengelompokan: nama tujuan mewarisi dari sumber bila belum punya */
-      if (jenis !== 'jurusan') {
+      if (jenis === 'kampus' || jenis === 'instansi') {
         const ts = slug(tujuan);
         for (const s of sumber.map(slug).filter((x) => x && x !== ts)) {
           if (ts && !(await storage.exists(fname(ts))) && (await storage.exists(fname(s)))) await run('INSERT INTO files(name,mime,b64) SELECT ?, mime, b64 FROM files WHERE name=?', fname(ts), fname(s));

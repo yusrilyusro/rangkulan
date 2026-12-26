@@ -217,6 +217,9 @@ export const badge = (s) => `<span class="badge ${BADGE[s] || 'b-gray'}">${esc(s
 export const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 export const avatar = (photo, name, cls = '') => (photo ? `<img class="ik-av ${cls}" src="${photoUrl(photo)}" alt="${esc(name)}" loading="lazy">` : `<span class="ik-av ph ${cls}" aria-hidden="true">${esc(initials(name))}</span>`);
 
+/* kartu alumni yang profilnya tidak dapat dibuka: nama, foto, dan kota domisili saja */
+export const acardMati = (r) => `<div class="acard mati">${avatar(r.photo, r.name, 'lg')}<div class="acard-t"><b>${esc(r.name)}</b>${r.kota ? `<span class="acard-a">${esc(r.kota)}</span>` : ''}</div></div>`;
+
 /* data rujukan bersama dari server (angkatan, daftar institusi, …) */
 export const REF = { ANGKATAN: [] };
 export const angLabel = (n) => (n ? REF.ANGKATAN[n - 1] || String(n) : '–');

@@ -1,5 +1,5 @@
 import { cropCircle } from './profile.js';
-import { state, api, esc, icon, modal, avatar, badge, empty, qs, opts, angLabel, photoUrl, toast, busy, confirmBox, angOpts, compressImage, MAX_UPLOAD } from './core.js';
+import { state, api, esc, icon, modal, avatar, acardMati, badge, empty, qs, opts, angLabel, photoUrl, toast, busy, confirmBox, angOpts, compressImage, MAX_UPLOAD } from './core.js';
 
 const waLink = (n) => 'https://wa.me/' + String(n).replace(/\D/g, '');
 
@@ -35,7 +35,7 @@ export default async function (el, { tab } = {}) {
       fk.innerHTML = `<option value="">Semua</option>` + kl.map((k) => `<option value="${esc(k.kode)}">${esc(k.nama)} (${k.n})</option>`).join(''); fk.value = st.kab;
       pane.querySelector('#fp').value = st.provinsi; pane.querySelector('#fa').value = st.angkatan;
       pane.querySelector('#meta').textContent = `${d.total} alumni${st.q || st.angkatan || st.provinsi || st.kab || st.negara || st.lengkap ? ' ditemukan' : ''}`;
-      pane.querySelector('#grid').innerHTML = d.rows.length ? `<div class="agrid">${d.rows.map((r) => `<a class="acard" href="#/alumni/${esc(r.key)}" data-no="${esc(r.key)}">${avatar(r.photo, r.name, 'lg')}<div class="acard-t"><b>${esc(r.name)}</b><span class="acard-a">${esc(angLabel(r.angkatan))}</span></div>${r.provinsi ? `<span class="acard-p">${esc(r.provinsi)}</span>` : ''}</a>`).join('')}</div>`
+      pane.querySelector('#grid').innerHTML = d.rows.length ? `<div class="agrid">${d.rows.map((r) => (!r.key ? acardMati(r) : `<a class="acard" href="#/alumni/${esc(r.key)}" data-no="${esc(r.key)}">${avatar(r.photo, r.name, 'lg')}<div class="acard-t"><b>${esc(r.name)}</b><span class="acard-a">${esc(angLabel(r.angkatan))}</span></div>${r.provinsi ? `<span class="acard-p">${esc(r.provinsi)}</span>` : ''}</a>`)).join('')}</div>`
         : empty('Alumni tidak ditemukan', 'Coba kata kunci atau filter yang lain.');
       pane.querySelector('#pg').innerHTML = d.pages > 1 ? `<div class="pager" style="border:0"><span>Hal. ${d.page}/${d.pages}</span><span class="sp"></span><button data-p="${d.page - 1}" ${d.page <= 1 ? 'disabled' : ''}>‹ Sebelumnya</button><button data-p="${d.page + 1}" ${d.page >= d.pages ? 'disabled' : ''}>Berikutnya ›</button></div>` : '';
     };
