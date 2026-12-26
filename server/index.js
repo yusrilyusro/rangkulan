@@ -202,7 +202,7 @@ api.use(akses.penjaga); // menu terkunci sampai syarat profilnya terpenuhi
 
 api.get('/auth/me', auth, async (req, res) => {
   const s = await getSettings(); const g = await completeness(req.user);
-  res.json({ user: publicUser(req.user), settings: s, akses: akses.status(req.user, s, g), progress: { pct: g.pct, kosong: g.kosong, complete: g.complete, bagian: g.bagian.map((b) => ({ key: b.key, label: b.label, kosong: b.missing.length })) } });
+  res.json({ user: publicUser(req.user), photo: g.photo, settings: s, akses: akses.status(req.user, s, g), progress: { pct: g.pct, kosong: g.kosong, complete: g.complete, bagian: g.bagian.map((b) => ({ key: b.key, label: b.label, kosong: b.missing.length })) } });
 });
 api.post('/auth/password', async (req, res) => {
   const { current, next } = req.body;

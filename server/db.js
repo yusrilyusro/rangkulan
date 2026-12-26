@@ -2,6 +2,7 @@
 process.env.TZ = 'Asia/Jakarta';
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { AsyncLocalStorage } = require('async_hooks');
 
@@ -46,14 +47,45 @@ async function exec(sql, a = []) {
   if (pglite) await chain;
   return base.query(t, args);
 }
-const q = async (sql, ...a) => (await exec(sql, a)).rows;
-const q1 = async (sql, ...a) => (await exec(sql, a)).rows[0];
-/* cache hasil baca singkat (10 dtk) per instance; setiap penulisan mengosongkannya. Mengurangi bolak-balik ke database jarak jauh. */
+/* cache hasil baca per instance. Tiap penulisan mengosongkannya SESUDAH tersimpan (dalam transaksi: sesudah COMMIT), lalu menaikkan
+   nomor versi di database; instance lain memeriksa nomor itu paling sering tiap 3 detik, jadi data basi paling lama ±3 detik. */
 const CACHE = new Map();
-const cached = async (key, ttl, fn) => { const c = CACHE.get(key); if (c && Date.now() - c.t < ttl) return c.v; const v = await fn(); CACHE.set(key, { v, t: Date.now() }); return v; };
-const CQ_TTL = Number(process.env.CACHE_TTL_MS) || 120000; // egress: pemuatan seluruh profil mahal, jadi cache lebih lama (tetap dikosongkan tiap penulisan di instance yang sama)
+const CQ_TTL = Number(process.env.CACHE_TTL_MS) || 120000; // egress: pemuatan seluruh profil mahal
+const CEK_VERSI = 3000; let versi = -1, cekPada = 0, cekP = null;
+/* tabel yang isinya tidak pernah di-cache: penulisannya (mis. setiap login) tidak perlu mengosongkan cache */
+const TAK_DICACHE = /^\s*(INSERT (OR IGNORE )?INTO|UPDATE|DELETE FROM)\s+(audit_logs|email_tokens|idempotency|files|counters)\b|^\s*UPDATE users SET last_login=\? WHERE/i;
+const mengubah = (sql) => !/^\s*SELECT\b/i.test(sql) && !TAK_DICACHE.test(sql);
+async function kosongkan() {
+  CACHE.clear();
+  try {
+    const v = (await exec("INSERT INTO counters(name,val) VALUES('versi_data',1) ON CONFLICT(name) DO UPDATE SET val=counters.val+1 RETURNING val")).rows[0].val;
+    if (v !== versi + 1) CACHE.clear(); // instance lain juga menulis
+    versi = Math.max(versi, v);
+  } catch (e) { console.error('Versi cache gagal dinaikkan:', e.message); } // data sudah tersimpan: jangan gagalkan permintaannya
+}
+const segarkan = () => {
+  if (Date.now() - cekPada < CEK_VERSI) return cekP;
+  cekPada = Date.now();
+  return (cekP = exec("SELECT val FROM counters WHERE name='versi_data'").then((r) => { const v = r.rows[0]?.val ?? 0; if (v > versi) { CACHE.clear(); versi = v; } })
+    .catch((e) => { cekPada = 0; throw e; }));
+};
+/* permintaan bersamaan untuk kunci yang sama berbagi satu pemuatan */
+async function cached(key, ttl, fn) {
+  if (als.getStore()) return fn(); // di dalam transaksi: baca langsung, jangan simpan data yang belum di-COMMIT
+  await segarkan();
+  const c = CACHE.get(key); if (c && Date.now() - c.t < ttl) return c.v;
+  const e = { v: fn(), t: Date.now() }; CACHE.set(key, e);
+  try { return await e.v; } catch (err) { if (CACHE.get(key) === e) CACHE.delete(key); throw err; }
+}
+async function tulis(sql, a) {
+  const st = als.getStore(), ubah = mengubah(sql);
+  if (st) { st.ubah ||= ubah; return exec(sql, a); }
+  const r = await exec(sql, a); if (ubah) await kosongkan(); return r;
+}
+const q = async (sql, ...a) => (await tulis(sql, a)).rows;
+const q1 = async (sql, ...a) => (await tulis(sql, a)).rows[0];
 const cq = async (sql, ...a) => [...(await cached(sql + JSON.stringify(a), CQ_TTL, () => q(sql, ...a)))];
-const run = async (sql, ...a) => { CACHE.clear(); const r = await exec(sql, a); return { changes: r.affectedRows ?? r.rowCount ?? 0, lastInsertRowid: r.rows?.[0]?.id }; };
+const run = async (sql, ...a) => { const r = await tulis(sql, a); return { changes: r.affectedRows ?? r.rowCount ?? 0, lastInsertRowid: r.rows?.[0]?.id }; };
 
 /* transaksi: semua penulisan diserialkan lewat advisory lock */
 async function tx(fn) {
@@ -61,11 +93,14 @@ async function tx(fn) {
   let release = () => {}, client, prev;
   if (pglite) { prev = chain; chain = new Promise((r) => { release = r; }); await prev; client = pglite; }
   else client = await base.connect();
+  const st = { client, ubah: false }; let r;
   try {
     await client.query('BEGIN'); await client.query('SELECT pg_advisory_xact_lock(7315)');
-    const r = await als.run({ client }, fn); await client.query('COMMIT'); return r;
+    r = await als.run(st, fn); await client.query('COMMIT');
   } catch (e) { try { await client.query('ROLLBACK'); } catch (_) {} throw e; }
   finally { if (pglite) release(); else client.release(); }
+  if (st.ubah) await kosongkan();
+  return r;
 }
 
 const ddl = (s) => s.replace(/\bid INTEGER PRIMARY KEY/g, 'id SERIAL PRIMARY KEY');
@@ -149,25 +184,28 @@ CREATE INDEX IF NOT EXISTS ix_audit_date ON audit_logs(created_at);
 const inits = [];
 const onInit = (fn) => inits.push(fn);
 let readyP;
+/* skema dijalankan sekali per versi (sidik isi skema dicatat di counters), bukan tiap cold start: ALTER TABLE mengunci tabel dan pernah deadlock dengan pembaca */
+const GUARD = `DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_kewenangan_check' AND conrelid='users'::regclass) THEN
+    ALTER TABLE users ADD CONSTRAINT users_kewenangan_check CHECK (role IN ('admin','pengurus','alumni'));
+  END IF;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
+const PERNYATAAN = SCHEMA.split(';').map((x) => x.trim()).filter(Boolean);
+const SKEMA_ID = 'skema:' + crypto.createHash('sha256').update(SCHEMA + GUARD).digest('hex').slice(0, 16);
+async function skemaTerpasang() {
+  try { return (await base.query('SELECT 1 FROM counters WHERE name=$1', [SKEMA_ID])).rows.length > 0; }
+  catch (e) { if (e.code === '42P01') return false; throw e; } // database baru: tabel counters belum ada
+}
 const ready = () => readyP || (readyP = (async () => {
-  const GUARD = `DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_kewenangan_check' AND conrelid='users'::regclass) THEN
-      ALTER TABLE users ADD CONSTRAINT users_kewenangan_check CHECK (role IN ('admin','pengurus','alumni'));
-    END IF;
-  EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
-  if (!pglite) { // Postgres jauh: satu kali bolak-balik, dikunci agar dua instance tidak bentrok
+  if (!pglite && !(await skemaTerpasang())) { // hanya pada start pertama setelah skema berubah
     const c = await base.connect();
-    /* kunci tingkat transaksi (aman untuk pooler Supabase mode transaksi; kunci sesi bisa tersangkut dan menggantung semua instance) */
-    try { await c.query('BEGIN'); await c.query("SET LOCAL lock_timeout = '15s'"); await c.query('SELECT pg_advisory_xact_lock(7317)'); await c.query(SCHEMA + ';\n' + GUARD); await c.query('COMMIT'); }
-    catch (e) { try { await c.query('ROLLBACK'); } catch (_) {} throw e; } finally { c.release(); }
-  } else {
-  for (const st of SCHEMA.split(';').map((x) => x.trim()).filter(Boolean)) await base.query(st);
-  await base.query(`DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_kewenangan_check' AND conrelid='users'::regclass) THEN
-      ALTER TABLE users ADD CONSTRAINT users_kewenangan_check CHECK (role IN ('admin','pengurus','alumni'));
-    END IF;
-  EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
+    /* satu transaksi per pernyataan: DDL tidak pernah memegang kunci dua tabel sekaligus, jadi tidak bisa deadlock dengan pembaca.
+       Kunci tingkat transaksi (aman untuk pooler Supabase mode transaksi) mencegah dua instance menjalankan DDL bersamaan. */
+    try {
+      for (const st of [...PERNYATAAN, GUARD, `INSERT INTO counters(name,val) VALUES('${SKEMA_ID}',1) ON CONFLICT DO NOTHING`]) await c.query(`BEGIN; SET LOCAL lock_timeout = '15s'; SELECT pg_advisory_xact_lock(7317); ${st}; COMMIT`);
+    } catch (e) { try { await c.query('ROLLBACK'); } catch (_) {} throw e; } finally { c.release(); }
   }
+  if (pglite) for (const st of [...PERNYATAAN, GUARD]) await base.query(st);
   for (const f of inits) await f();
 })().catch((e) => { readyP = null; throw e; })); // gagal → coba lagi pada permintaan berikutnya (mis. dua instance start bersamaan)
 

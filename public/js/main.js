@@ -181,12 +181,13 @@ async function route() {
 }
 
 export async function refreshMe() {
-  const d = await api('/auth/me'); state.user = d.user; state.settings = d.settings; state.akses = d.akses; state.progress = d.progress; navLocks(); return d;
+  const d = await api('/auth/me'); state.user = d.user; state.photo = d.photo; state.settings = d.settings; state.akses = d.akses; state.progress = d.progress; navLocks(); return d;
 }
 async function start() {
-  await loadRef();
-  try { await refreshMe(); } catch { return entry(); }
-  try { const p = await api('/profile'); state.photo = p.photo; } catch { /* abaikan */ }
+  /* bersamaan, bukan berantai: data rujukan, sesi, dan modul halaman tujuan */
+  const [, tuju = 'home'] = location.hash.match(/^#\/([a-z]+)/) || []; if (location.pathname === '/' && Object.hasOwn(PAGES, tuju)) PAGES[tuju]().catch(() => {});
+  const ref = loadRef(), me = refreshMe().then(() => true, () => false); await ref;
+  if (!(await me)) return entry();
   if (location.pathname !== '/') history.replaceState(null, '', '/' + (/^#\/[a-z]/.test(location.hash) ? location.hash : '#/home'));
   layout(); setFavicon('/favicon-32x32.png');
   if (state.user.must_change_password) location.hash = '#/akun'; // peringatannya tampil di halaman Akun

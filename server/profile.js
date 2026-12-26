@@ -259,7 +259,7 @@ const view = async (user) => {
 async function completeness(user) {
   const row = await q1('SELECT data, photo, photo2 FROM user_profiles WHERE user_id=?', user.id);
   const p = progress(normData(row?.data), user.name, !!row?.photo, !!row?.photo2, user.angkatan);
-  return { complete: p.kosong === 0, ...p, contoh: p.missing.slice(0, 4) };
+  return { complete: p.kosong === 0, photo: row?.photo || null, ...p, contoh: p.missing.slice(0, 4) };
 }
 async function progressRows() {
   const us = await cq("SELECT u.id,u.username,u.name,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
