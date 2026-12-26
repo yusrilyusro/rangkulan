@@ -100,8 +100,8 @@ test('kewenangan alumni: tidak bisa mengelola pengguna, struktur, atau pemantaua
 test('profil: draf boleh tidak lengkap; simpan penuh menolak isian wajib kosong', async () => {
   const al = await login('ani@example.com', 'sandi-awal-1');
   assert.equal((await al.put('/profile', { draft: true, identity: { jenis_kelamin: 'Perempuan' } })).status, 200);
-  const r = await al.put('/profile', { draft: false, identity: { jenis_kelamin: 'Perempuan' } }); assert.equal(r.status, 400); assert.match(r.body.error, /Pas foto/);
-  const me = (await al.get('/profile')).body; assert.ok(me.progress.pct < 100); assert.ok(me.progress.missing.includes('Pas foto') && me.progress.missing.includes('Foto seremoni (full body)') && me.progress.missing.includes('Angkatan') === false);
+  const r = await al.put('/profile', { draft: false, identity: { jenis_kelamin: 'Perempuan' } }); assert.equal(r.status, 400); assert.match(r.body.error, /Nama panggilan/);
+  const me = (await al.get('/profile')).body; assert.ok(me.progress.pct < 100); assert.ok(me.progress.missing.includes('Foto profil') && !me.progress.missing.some((m) => /seremoni/i.test(m)) && me.progress.missing.includes('Angkatan') === false);
 });
 
 test('profil: hanya satu domisili terkini tersimpan (data lama dengan riwayat dipangkas)', async () => {
@@ -231,15 +231,16 @@ test('profil baru: jurusan SMA hanya IPA/IPS, status perkawinan, angkatan bernam
   const r = await put({ angkatan: 6 }); assert.equal(r.status, 200); assert.equal(r.body.account.angkatan, 6);
 });
 
-test('pendidikan: kategori menentukan daftar institusi; "Lainnya" wajib diketik; tanpa pertanyaan Ya/Tidak', async () => {
+test('pendidikan: kategori disimpulkan dari institusi; periode cukup tahun; "Lainnya" wajib diketik; tanpa pertanyaan Ya/Tidak', async () => {
   const al = await login('ciciparamita', 'sandi-baru-1'); const put = (education) => al.put('/profile', { draft: true, education });
   const ok = { kategori: 'Perguruan Tinggi', jenjang: 'Sarjana atau Setara', institusi: 'Universitas Lampung', jurusan: 'Teknik', mulai: '2013-08', selesai: '2017-07' };
   assert.equal((await put([ok])).status, 200);
-  assert.equal((await put([{ ...ok, kategori: 'Ikatan Dinas' }])).status, 400, 'Universitas Lampung bukan sekolah ikatan dinas');
+  const th = await put([{ jenjang: 'Diploma', institusi: 'Universitas Lampung', fakultas: 'Teknik', jurusan: 'Sipil', mulai: '2013', selesai: '2013-07' }]); assert.equal(th.status, 200, JSON.stringify(th.body)); assert.equal(th.body.profile.education[0].kategori, 'Perguruan Tinggi'); assert.equal(th.body.profile.education[0].mulai, '2013');
+  assert.equal((await put([{ ...ok, institusi: 'Kampus Karangan' }])).status, 400, 'institusi di luar daftar harus lewat Lainnya'); assert.equal((await put([{ ...ok, mulai: '2018', selesai: '2017' }])).status, 400, 'selesai sebelum mulai');
   assert.equal((await put([{ ...ok, jenjang: 'S1' }])).status, 400, 'jenjang lama ditolak');
-  assert.equal((await put([{ ...ok, mulai: '2013-08-01' }])).status, 400, 'periode hanya bulan-tahun');
+  assert.equal((await put([{ ...ok, mulai: '2013-08-01' }])).status, 400, 'periode hanya tahun (atau tahun-bulan data lama)');
   const lain = await put([{ ...ok, institusi: 'Lainnya', institusi_lain: 'Kampus Swasta X' }]); assert.equal(lain.status, 200); assert.equal(lain.body.profile.education[0].universitas, 'Kampus Swasta X');
-  const dinas = await put([{ kategori: 'Ikatan Dinas', jenjang: 'Diploma', institusi: 'Politeknik Keuangan Negara STAN (PKN STAN)', jurusan: 'Akuntansi', mulai: '2013-08', saat_ini: true }]); assert.equal(dinas.status, 200);
+  const dinas = await put([{ jenjang: 'Diploma', institusi: 'Politeknik Keuangan Negara STAN (PKN STAN)', jurusan: 'Akuntansi', mulai: '2013', saat_ini: true }]); assert.equal(dinas.status, 200); assert.equal(dinas.body.profile.education[0].kategori, 'Ikatan Dinas');
   const me = (await al.get('/profile')).body; assert.ok(!me.progress.missing.some((m) => /Pendidikan lanjutan/.test(m)), 'tidak ada pertanyaan Ya/Tidak pendidikan');
   await put([{ ...ok, institusi: 'Lainnya', institusi_lain: '' }]); assert.ok((await al.get('/profile')).body.progress.missing.includes('Pendidikan lanjut 1: Nama institusi'));
 });
@@ -255,11 +256,27 @@ test('organisasi SMA Kebangsaan dan organisasi lain: wajib jawab Ya/Tidak; "Ya" 
   const d = (await login('ani@example.com', 'sandi-awal-1')).get; assert.deepEqual((await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body.organisasi_sma, [{ t: 'Ketua · OSIS', y: '2011 - 2012' }]); void d;
 });
 
-test('kelengkapan 100% butuh pas foto DAN foto seremoni', async () => {
+test('profil: field baru (remote, luar negeri, sosmed), progres per bagian, dan detail alamat lama dipertahankan', async () => {
+  const al = await login('ciciparamita', 'sandi-baru-1'); const put = (over) => al.put('/profile', { draft: true, ...over });
+  const kerja = { jabatan: 'Analis', perusahaan: 'PT  Contoh Maju', bagian: 'Data', sektor: 'Pendidikan', tipe: 'Kontrak', mulai: '2020', masih: true, remote: true };
+  let r = await put({ jobs: [{ ...kerja, luar_negeri: true, negara: 'DE', kota_ln: 'Berlin' }] }); assert.equal(r.status, 200, JSON.stringify(r.body)); const j = r.body.profile.jobs[0]; assert.equal(j.remote, true); assert.equal(j.negara, 'DE'); assert.equal(j.kategori, ''); assert.ok(!r.body.progress.missing.some((m) => /^Pekerjaan 1/.test(m)), 'kategori tidak lagi wajib');
+  assert.equal((await put({ jobs: [{ ...kerja, luar_negeri: true, negara: 'XX' }] })).status, 400); r = await put({ jobs: [{ ...kerja, luar_negeri: true, negara: '' }] }); assert.ok(r.body.progress.missing.includes('Pekerjaan 1: Negara'));
+  const sos = (akun) => put({ social: { email: 'a@example.com', akun } });
+  r = await sos([{ platform: 'facebook', akun: 'https://m.facebook.com/cici.p' }, { platform: 'twitter', akun: 'https://x.com/cici_p' }, { platform: 'threads', akun: 'https://www.threads.net/@cici' }, { platform: 'lainnya', nama: 'YouTube', akun: '@cicitube' }]); assert.equal(r.status, 200, JSON.stringify(r.body));
+  const s = r.body.profile.social; assert.deepEqual([s.facebook, s.twitter, s.threads, s.instagram, s.lainnya], ['cici.p', 'cici_p', 'cici', '', [{ nama: 'YouTube', akun: '@cicitube' }]]);
+  r = await sos([{ platform: 'facebook', akun: 'facebook.com/profile.php?id=1000123' }]); assert.equal(r.body.profile.social.facebook, 'https://facebook.com/profile.php?id=1000123');
+  assert.equal((await sos([{ platform: 'tiktok', akun: 'a1' }, { platform: 'tiktok', akun: 'a2' }])).status, 400, 'platform ganda'); assert.equal((await sos([{ platform: 'friendster', akun: 'x' }])).status, 400); assert.equal((await sos([{ platform: 'lainnya', akun: 'x' }])).status, 400);
+  const penuh = COMPLETE().address, kec = { prov: { kode: '18' }, kab: { kode: '18.71' }, kec: { kode: '18.71.01' } }; await put({ address: penuh });
+  r = await put({ address: { ktp: kec, domisili_list: [{ ...kec, saat_ini: true }] } }); assert.equal(r.body.profile.address.ktp.kel.kode, '18.71.01.1003', 'kelurahan lama tidak hilang'); assert.equal(r.body.profile.address.domisili_list[0].kode_pos, '35111');
+  r = await put({ address: { ktp: { ...kec, kec: { kode: '18.71.02' } }, domisili_list: [] } }); assert.equal(r.body.profile.address.ktp.kel, null, 'kecamatan berganti: kelurahan lama dibuang');
+  assert.deepEqual(r.body.progress.bagian.map((b) => b.key), ['identitas', 'foto', 'alamat', 'pendidikan', 'pekerjaan', 'pencapaian', 'organisasi', 'minat', 'darurat', 'sosmed']); assert.equal(r.body.progress.bagian[9].total, 0, 'media sosial opsional');
+});
+
+test('kelengkapan 100% butuh foto profil; foto seremoni opsional', async () => {
   const sharp = require('sharp'); const png = await sharp({ create: { width: 64, height: 96, channels: 3, background: '#335' } }).png().toBuffer();
   const al = await login('ciciparamita', 'sandi-baru-1'); const up = async (kind) => { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'f.png'); const r = await fetch(`${base}/profile/photo?kind=${kind}`, { method: 'POST', headers: { Cookie: al.cookie() }, body: fd }); return r.status; };
   await al.put('/profile', { draft: true, ...COMPLETE({ angkatan: 6, orgs_sma_ada: 'tidak' }) });
-  assert.equal(await up('photo'), 201); let p = (await al.get('/profile')).body; assert.deepEqual(p.progress.missing, ['Foto seremoni (full body)']); assert.ok(p.photo && !p.photo2);
+  assert.deepEqual((await al.get('/profile')).body.progress.missing, ['Foto profil']); assert.equal(await up('photo'), 201); let p = (await al.get('/profile')).body; assert.equal(p.progress.pct, 100); assert.ok(p.photo && !p.photo2);
   assert.equal(await up('seremoni'), 201); p = (await al.get('/profile')).body; assert.equal(p.progress.pct, 100); assert.ok(p.photo2);
   assert.equal((await al.put('/profile', { draft: false, ...COMPLETE({ angkatan: 6 }) })).status, 200, 'simpan penuh berhasil saat lengkap');
   const det = (await (await login('ani@example.com', 'sandi-awal-1')).get('/alumni/IKB-0003')).body; assert.ok(det.foto_seremoni); assert.equal(det.status_kawin, 'Belum Kawin');

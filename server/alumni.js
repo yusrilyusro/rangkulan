@@ -26,7 +26,7 @@ const yr = (mulai, selesai, saat) => (mulai ? year(mulai) + (saat ? ' - Sekarang
 const newest = (a, b, flag) => { const k = (x) => (x[flag] ? '9999-99' : x.selesai || x.mulai || ''); return k(b).localeCompare(k(a)) || String(b.mulai || '').localeCompare(String(a.mulai || '')); };
 const ent = (l, flag, ok, text) => [...l].sort((a, b) => newest(a, b, flag)).filter(ok).map((e) => ({ t: text(e), y: yr(e.mulai, e.selesai, e[flag]) }));
 const pendidikan = (l) => ent(l, 'saat_ini', (e) => e.jenjang || e.universitas, (e) => [e.jenjang, [e.jurusan, e.universitas].filter(Boolean).join(' ')].filter(Boolean).join(' · '));
-const pekerjaan = (l) => ent(l, 'masih', (j) => j.jabatan || j.perusahaan, (j) => [j.jabatan, j.perusahaan].filter(Boolean).join(' · '));
+const pekerjaan = (l) => ent(l, 'masih', (j) => j.jabatan || j.perusahaan, (j) => [j.jabatan, j.perusahaan, j.remote && 'Remote'].filter(Boolean).join(' · '));
 const tags = (list, lain, extra) => (list || []).map((x) => (x === 'Lainnya' ? lain || '' : x)).filter(Boolean);
 const pencapaian = (l) => [...l].filter((a) => a.detail).sort((a, b) => String(b.tahun || '').localeCompare(String(a.tahun || ''))).map((a) => ({ t: a.detail, y: a.tahun ? String(a.tahun) : '' }));
 const organisasi = (l) => ent(l, 'masih', (o) => o.nama, (o) => [o.posisi, o.nama].filter(Boolean).join(' · '));
@@ -299,7 +299,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const vWa = !!(vi.sembunyikan_wa ?? vi.sembunyikan_kontak), vTt = !!(vi.sembunyikan_tiktok ?? vi.sembunyikan_kontak); const hWa = !adm && (vWa || !!(i.sembunyikan_wa ?? i.sembunyikan_kontak)), hTt = !adm && (vTt || !!(i.sembunyikan_tiktok ?? i.sembunyikan_kontak));
     res.json({ ...card(x), gelar_depan: d.identity.gelar_depan || '', gelar_belakang: d.identity.gelar_belakang || '', profil_terisi: !x.shadow && !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
       jurusan_sma: d.identity.jurusan_sma || '', hobi: tags(d.interests.hobi, d.interests.hobi_lain), minat: tags(d.interests.minat, d.interests.minat_lain), karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: hWa || hTt, anda_wa: vWa, anda_tiktok: vTt, wa_disembunyikan: hWa, tiktok_disembunyikan: hTt,
-      kontak: { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
+      kontak: { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', facebook: so.facebook || '', twitter: so.twitter || '', threads: so.threads || '', lainnya: Array.isArray(so.lainnya) ? so.lainnya : [], whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
   });
 
   /* Ulang tahun: hanya bulan-tanggal yang dibuka (tahun lahir tidak ditampilkan). ?bulan=1..12 (bawaan: bulan ini) */

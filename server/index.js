@@ -198,7 +198,7 @@ api.get('/public/landing', async (req, res) => {
 api.use(auth);
 api.use(async (req, res, next) => { try { await require('./opsi').sync(); } catch (_) { /* pakai pilihan bawaan */ } next(); });
 /* kunci profil (opsional, Pengaturan): bukan admin yang profilnya belum 100% hanya dapat membuka Profil */
-const LOCK_OPEN = [/^\/auth\//, /^\/profile(\/|$)/, /^\/wilayah/, /^\/settings$/];
+const LOCK_OPEN = [/^\/auth\//, /^\/profile(\/|$)/, /^\/wilayah/, /^\/negara$/, /^\/settings$/];
 api.use(async (req, res, next) => {
   if (req.user.role === 'admin' || LOCK_OPEN.some((re) => re.test(req.path))) return next();
   if ((await getSettings()).profile_lock !== '1') return next();
