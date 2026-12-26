@@ -9,6 +9,7 @@ const { ready, onInit, q, q1, run, tx, nextCode, nowStr, todayStr, addDays, getS
 const { HttpError, bad, str, need, oneOf, like } = require('./util');
 const storage = require('./storage');
 const { completeness, modeOf } = require('./profile');
+const akses = require('./akses');
 const mail = require('./mail');
 const master = require('./master');
 
@@ -29,7 +30,7 @@ app.use((req, res, next) => {
 
 /* ---------- auth ---------- */
 const cookie = (req, n) => (req.headers.cookie || '').split(';').map((s) => s.trim().split('=')).find((p) => p[0] === n)?.[1];
-const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, member_no: u.member_no || null, angkatan: u.angkatan || null, verif_angkatan: u.verif_angkatan || null, must_change_password: !!u.must_change_password });
+const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email || null, name: u.name, role: u.role, member_no: u.member_no || null, angkatan: u.angkatan || null, verif_angkatan: u.verif_angkatan || null, must_change_password: !!u.must_change_password });
 async function auth(req, res, next) {
   try {
     const t = cookie(req, 'rk_token'); if (!t) throw 0;
@@ -197,19 +198,11 @@ api.get('/public/landing', async (req, res) => {
 
 api.use(auth);
 api.use(async (req, res, next) => { try { await require('./opsi').sync(); } catch (_) { /* pakai pilihan bawaan */ } next(); });
-/* kunci profil (opsional, Pengaturan): bukan admin yang profilnya belum 100% hanya dapat membuka Profil */
-const LOCK_OPEN = [/^\/auth\//, /^\/profile(\/|$)/, /^\/wilayah/, /^\/negara$/, /^\/settings$/];
-api.use(async (req, res, next) => {
-  if (req.user.role === 'admin' || LOCK_OPEN.some((re) => re.test(req.path))) return next();
-  if ((await getSettings()).profile_lock !== '1') return next();
-  const g = await completeness(req.user); if (g.complete) return next();
-  res.status(403).json({ error: 'Lengkapi profil Anda hingga 100% untuk membuka menu lain.', locked: true, kosong: g.kosong, contoh: g.contoh });
-});
+api.use(akses.penjaga); // menu terkunci sampai syarat profilnya terpenuhi
 
 api.get('/auth/me', auth, async (req, res) => {
   const s = await getSettings(); const g = await completeness(req.user);
-  const lock = s.profile_lock === '1' && req.user.role !== 'admin' && !g.complete ? { kosong: g.kosong, contoh: g.contoh } : null;
-  res.json({ user: publicUser(req.user), settings: s, profile_lock: lock, progress: { pct: g.pct, kosong: g.kosong, complete: g.complete } });
+  res.json({ user: publicUser(req.user), settings: s, akses: akses.status(req.user, s, g), progress: { pct: g.pct, kosong: g.kosong, complete: g.complete, bagian: g.bagian.map((b) => ({ key: b.key, label: b.label, kosong: b.missing.length })) } });
 });
 api.post('/auth/password', async (req, res) => {
   const { current, next } = req.body;
@@ -241,13 +234,16 @@ app.get('/uploads/:file', auth, async (req, res) => {
 });
 
 /* ---------- pengaturan ---------- */
-const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'open_registration', 'profile_lock', 'alumni_total'];
+const SETTING_KEYS = ['org_name', 'org_full', 'school_name', 'org_city', 'report_footer', 'open_registration', 'akses_menu', 'alumni_total'];
 api.get('/settings', async (req, res) => res.json(await getSettings()));
 api.put('/settings', ADMIN, async (req, res) => {
   const b = req.body || {}; const changed = {};
   for (const k of SETTING_KEYS) {
     if (b[k] === undefined) continue; let v = b[k];
-    if (['open_registration', 'profile_lock'].includes(k)) v = v === true || v === '1' || v === 1 ? '1' : '0';
+    if (k === 'open_registration') v = v === true || v === '1' || v === 1 ? '1' : '0';
+    else if (k === 'akses_menu') { // hanya menu yang dikirim yang berubah
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('Syarat akses menu tidak valid'); for (const [m, x] of Object.entries(v)) if (!Object.hasOwn(akses.BAWAAN, m) || !akses.SYARAT.includes(x)) throw bad('Syarat akses menu tidak valid');
+      v = JSON.stringify({ ...akses.syarat(await getSettings()), ...v }); }
     else if (k === 'alumni_total') { v = String(v).replace(/\D/g, '').slice(0, 7); }
     else { v = str(v, 150); if (!v) throw bad('Isian tidak boleh kosong'); }
     await setSetting(k, v); changed[k] = v;

@@ -22,6 +22,8 @@ function client() {
   return { cookie: () => cookie, get: (u) => call('GET', u), post: (u, b) => call('POST', u, b ?? {}), put: (u, b) => call('PUT', u, b), del: (u) => call('DELETE', u) };
 }
 const login = async (username, password) => { const c = client(); const r = await c.post('/auth/login', { username, password }); assert.equal(r.status, 200, JSON.stringify(r.body)); return c; };
+const MENU = ['home', 'dashboard', 'agenda', 'kolaborasi', 'alumni', 'galeri', 'struktur', 'kelengkapan', 'verifikasi']; const TERBUKA = Object.fromEntries(MENU.map((m) => [m, 'buka']));
+const BAWAAN = { ...Object.fromEntries(MENU.map((m) => [m, 'penuh'])), home: 'dasar', agenda: 'dasar', struktur: 'dasar' };
 let admin;
 const ensureAdmin = async () => (admin ||= await login('admin', 'admin-pass-123'));
 const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', angkatan: 5, identity: { nama_panggilan: 'Alumni', agama: 'Islam', golongan_darah: 'O', jenis_kelamin: 'Laki-Laki', whatsapp: '081234567890', tempat_lahir: 'Metro', tanggal_lahir: '1995-05-17', jurusan_sma: 'IPA', status_kawin: 'Belum Kawin' }, orgs_sma_ada: 'tidak', orgs_ada: 'tidak', edu_ada: 'tidak', jobs_ada: 'tidak', kontribusi_ada: 'tidak', emergency: { nama: 'Ibu', hubungan: 'Ayah', whatsapp: '081234567891' },
@@ -30,7 +32,7 @@ const COMPLETE = (over = {}) => ({ full_name: 'Alumni Contoh', angkatan: 5, iden
 test('login: admin awal berhasil, sandi salah ditolak', async () => {
   const c = client(); assert.equal((await c.post('/auth/login', { username: 'admin', password: 'salah' })).status, 401);
   const r = await c.post('/auth/login', { username: 'admin', password: 'admin-pass-123' }); assert.equal(r.status, 200); assert.equal(r.body.user.role, 'admin');
-  await c.put('/settings', { profile_lock: false }); // bawaan produksi: terkunci; tes lain mengandaikan terbuka
+  await c.put('/settings', { akses_menu: TERBUKA }); // bawaan produksi: terkunci; tes lain mengandaikan terbuka
 });
 
 test('endpoint terlindungi menolak tamu (401)', async () => {
@@ -192,14 +194,24 @@ test('ganti kata sandi: wajib sandi lama, minimal 8 karakter, harus berbeda', as
   await login('ciciparamita', 'sandi-baru-1');
 });
 
-test('kunci profil: bila aktif, alumni dengan profil belum lengkap hanya dapat membuka Profil', async () => {
-  const a = await ensureAdmin(); await a.put('/settings', { profile_lock: true });
+test('akses menu: syarat dasar dan 100% per menu, setelan admin, data terkunci tidak dikirim', async () => {
+  const a = await ensureAdmin(); assert.deepEqual(require('../server/akses').BAWAAN, BAWAAN); await a.put('/settings', { akses_menu: BAWAAN });
+  const url = { home: '/pengumuman', agenda: '/agenda', struktur: '/struktur', dashboard: '/dashboard-stat', alumni: '/alumni', galeri: '/galeri', kolaborasi: '/kolaborasi' };
+  const al = await login('bimasakti', 'sandi-awal-1'); const cek = async (c = al) => { const o = {}; for (const [m, u] of Object.entries(url)) o[m] = (await c.get(u)).status; return o; }; const semua = (v) => Object.fromEntries(Object.keys(url).map((m) => [m, v]));
   try {
-    const al = await login('bimasakti', 'sandi-awal-1');
-    const r = await al.get('/alumni'); assert.equal(r.status, 403); assert.equal(r.body.locked, true);
-    assert.equal((await al.get('/profile')).status, 200, 'Profil tetap terbuka');
-    assert.equal((await a.get('/alumni')).status, 200, 'admin tidak terkunci');
-  } finally { await a.put('/settings', { profile_lock: false }); }
+    assert.deepEqual(await cek(), semua(403)); const r = await al.get('/alumni'); assert.deepEqual([r.body.locked, r.body.syarat, r.body.rows], [true, 'penuh', undefined]); assert.equal((await al.get('/agenda')).body.syarat, 'dasar');
+    for (const u of ['/profile', '/profile/opsi-kerja', '/wilayah', '/negara', '/auth/me', '/settings']) assert.equal((await al.get(u)).status, 200, u + ' tetap terbuka'); assert.deepEqual(await cek(a), semua(200), 'admin bebas');
+    for (const u of ['/ulang-tahun?bulan=1', '/kegiatan?bulan=2026-01', '/agenda-notif', '/angkatan', '/peta', '/kampus-data', '/alumni-ringkasan', '/berpulang', '/kolaborasi/hitung', '/galeri/alumni', '/ALUMNI', '/alumni/', '/tidak-ada']) assert.equal((await al.get(u)).status, 403, u);
+    assert.equal((await al.put('/agenda/1/rsvp', { status: 'hadir' })).body.locked, true, 'RSVP ikut terkunci');
+    // Identitas + Alamat tanpa foto belum cukup; dengan foto, menu dasar terbuka
+    const { identity, address, social } = COMPLETE(); assert.equal((await al.put('/profile', { draft: true, angkatan: 5, identity, address, social: { ...social, email: 'bima.uji@example.com' } })).status, 200); assert.equal((await al.get('/agenda')).status, 403, 'foto belum ada');
+    const { run } = require('../server/db'); await run("UPDATE user_profiles SET photo='uji.jpg' WHERE user_id=(SELECT id FROM users WHERE username='bimasakti')");
+    assert.deepEqual(await cek(), { ...semua(403), home: 200, agenda: 200, struktur: 200 }); assert.notEqual((await al.put('/agenda/999999/rsvp', { status: 'hadir' })).status, 403);
+    const me = (await al.get('/auth/me')).body; assert.equal(me.user.email, 'bima.uji@example.com'); assert.deepEqual([me.akses.home, me.akses.galeri], [{ syarat: 'dasar', ok: true }, { syarat: 'penuh', ok: false }]); assert.equal(me.progress.bagian.find((b) => b.key === 'foto').kosong, 0);
+    // setelan admin per menu; menu lain tidak ikut berubah
+    assert.equal((await a.put('/settings', { akses_menu: { galeri: 'buka', agenda: 'penuh' } })).status, 200); assert.deepEqual(await cek(), { ...semua(403), home: 200, struktur: 200, galeri: 200 });
+    for (const x of [{ galeri: 'bebas' }, { asing: 'buka' }, { constructor: 'buka' }, 'buka', null]) assert.equal((await a.put('/settings', { akses_menu: x })).status, 400, JSON.stringify(x)); assert.equal((await al.put('/settings', { akses_menu: TERBUKA })).status, 403);
+  } finally { await a.put('/settings', { akses_menu: TERBUKA }); }
 });
 
 test('akun dinonaktifkan tidak dapat masuk; admin tidak dapat menurunkan diri sendiri', async () => {
@@ -398,7 +410,7 @@ test('sektor industri + ringkasan hobi/minat: admin kelola sektor', async () => 
 });
 
 test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-admin; admin bisa menimpa', async () => {
-  const a = await ensureAdmin(); await a.put('/settings', { profile_lock: false });
+  const a = await ensureAdmin(); await a.put('/settings', { akses_menu: TERBUKA });
   await a.post('/users', { name: 'Xena Agen', angkatan: 4, member_no: 'IKB-0101', password: 'sandi-awal-1' });
   await a.post('/users', { name: 'Vera Lihat', angkatan: 4, member_no: 'IKB-0102', password: 'sandi-awal-1' });
   const x = await login('xenaagen', 'sandi-awal-1');
@@ -494,7 +506,7 @@ test('journey kelengkapan: total per angkatan', async () => {
 });
 
 test('profil: nama lengkap tanpa - . \' dan tiap kata berawal huruf kapital', async () => {
-  const ad = await ensureAdmin(); await ad.put('/settings', { profile_lock: false }); await ad.post('/users', { name: 'Nama Uji', angkatan: 2, member_no: 'IKB-0777', password: 'sandi-awal-1' }); const al = await login('namauji', 'sandi-awal-1'); const put = (n) => al.put('/profile', { draft: true, full_name: n });
+  const ad = await ensureAdmin(); await ad.put('/settings', { akses_menu: TERBUKA }); await ad.post('/users', { name: 'Nama Uji', angkatan: 2, member_no: 'IKB-0777', password: 'sandi-awal-1' }); const al = await login('namauji', 'sandi-awal-1'); const put = (n) => al.put('/profile', { draft: true, full_name: n });
   for (const n of ['Budi-Santoso', 'Budi S. Santoso', "D'Arc Putri", 'budi santoso', 'Budi santoso']) assert.equal((await put(n)).status, 400, n);
   const ok = await put('Bima Sakti'); assert.equal(ok.status, 200, JSON.stringify(ok.body));
 });
@@ -642,7 +654,7 @@ test('rapikan nama: pratinjau lalu terapkan', async () => {
 });
 
 test('domisili luar negeri: validasi, peta luar, filter direktori; anggota shadow disembunyikan', async () => {
-  const a = await ensureAdmin(); await a.put('/settings', { profile_lock: false });
+  const a = await ensureAdmin(); await a.put('/settings', { akses_menu: TERBUKA });
   for (const [n, no] of [['Hans Jerman', 'IKB-0201'], ['Shin Jepang', 'IKB-0202'], ['Lia Pengamat', 'IKB-0203']]) await a.post('/users', { name: n, angkatan: 5, member_no: no, password: 'sandi-awal-1' });
   const neg = (await a.get('/negara')).body; assert.ok(neg.length > 200 && neg.some((c) => c.kode === 'DE' && c.nama === 'Jerman') && !neg.some((c) => c.kode === 'ID'));
   const h = await login('hansjerman', 'sandi-awal-1'), s = await login('shinjepang', 'sandi-awal-1'), v = await login('liapengamat', 'sandi-awal-1');

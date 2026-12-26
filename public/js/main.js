@@ -3,13 +3,16 @@ import { ROLE, state, api, esc, icon, rkLogo, setFavicon, toast, busy, field, ey
 const app = document.getElementById('app');
 /* [id, label, ikon, kewenangan yang boleh melihat (kosong = semua)] */
 const NAV = [['home', 'Homepage', 'home'], ['dashboard', 'Dashboard', 'grid'], ['agenda', 'Agenda', 'calendar'], ['kolaborasi', 'Ruang Kolaborasi', 'handshake'], ['alumni', 'Direktori Alumni', 'users'], ['galeri', 'Galeri', 'image'], ['struktur', 'Struktur Organisasi dan Angkatan', 'sitemap'], ['kelengkapan', 'Kelengkapan Profil', 'check', ['admin', 'pengurus']], ['verifikasi', 'Verifikasi Pendaftaran', 'shield', null, true]];
-const HIDDEN = [['profile', 'Profil', 'user'], ['settings', 'Pengaturan', 'sliders', ['admin']]]; // dibuka dari menu pengguna
+const HIDDEN = [['profile', 'Profil', 'user'], ['akun', 'Akun', 'lock'], ['settings', 'Pengaturan', 'sliders', ['admin']]]; // dibuka dari menu pengguna
 const SOON = new Set();
 const soon = async () => ({ default: (el) => { el.innerHTML = `<div class="card" style="text-align:center;padding:48px 20px"><h3 style="margin:0 0 8px">Segera hadir</h3><p class="muted" style="margin:0">Fitur ini sedang disiapkan dan akan tersedia dalam waktu dekat.</p></div>`; } });
 const PAGES = {
   home: () => import('./home.js'), dashboard: () => import('./dashboard.js'), kolaborasi: () => import('./kolaborasi.js'), alumni: () => import('./alumni.js'), agenda: () => import('./agenda.js'), galeri: () => import('./galeri.js'), struktur: () => import('./struktur.js'),
-  kelengkapan: () => import('./kelengkapan.js'), profile: () => import('./profile.js'), settings: () => import('./settings.js'), verifikasi: () => import('./verifikasi.js'),
+  kelengkapan: () => import('./kelengkapan.js'), profile: () => import('./profile.js'), akun: () => import('./akun.js'), settings: () => import('./settings.js'), verifikasi: () => import('./verifikasi.js'),
 };
+/* menu yang boleh dilihat pengguna ini beserta syaratnya, untuk Profil dan Pengaturan */
+export const menus = (semua) => NAV.filter(([id]) => semua || allowed(id)).map(([id, label]) => ({ id, label, syarat: state.akses?.[id]?.syarat }));
+const terkunci = (id) => state.akses?.[id]?.ok === false;
 const allowed = (id) => { const e = [...NAV, ...HIDDEN].find((x) => x[0] === id); return !!e && (!e[3] || e[3].includes(state.user.role)) && (!e[4] || !!state.user.verif_angkatan); };
 const brand = () => state.settings.org_name || 'Ikasbangsa';
 const full = () => state.settings.org_full || 'Ikatan Keluarga Alumni SMA Kebangsaan';
@@ -115,52 +118,70 @@ function entry() {
 
 /* ---------- kerangka aplikasi ---------- */
 function layout() {
-  const u = state.user; const link = ([id, l, ic]) => (allowed(id) ? `<a href="#/${id}" data-nav="${id}">${icon(ic)}<span>${l}</span>${SOON.has(id) ? '<small class="soon">Segera hadir</small>' : ''}</a>` : '');
+  const u = state.user; const link = ([id, l, ic]) => (allowed(id) ? `<a href="#/${id}" data-nav="${id}">${icon(ic)}<span>${l}</span>${SOON.has(id) ? '<small class="soon">Segera hadir</small>' : ''}<i class="nav-lk" title="Terkunci sampai profil dilengkapi">${icon('lock')}</i></a>` : '');
   const ini = u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   app.innerHTML = `<div class="shell"><aside class="sidebar" id="sb"><div class="brand">${rkLogo(46)}<div><b>RANGKULAN</b><span>${esc(brand())}</span></div></div>
-    <nav class="nav" aria-label="Navigasi utama">${state.lock ? `<a href="#/profile" data-nav="profile">${icon('user')}<span>Lengkapi Profil</span></a>` : NAV.map(link).join('')}</nav>
+    <nav class="nav" aria-label="Navigasi utama"><a href="#/profile" data-nav="profile" id="nav-pf" hidden>${icon('user')}<span>Lengkapi Profil</span></a>${NAV.map(link).join('')}</nav>
     <div class="side-foot">Rangkulan Ikasbangsa<small class="side-by">designed by Ahmad Yusril Yusro</small></div></aside><div class="scrim" id="scrim"></div>
     <div class="main"><header class="topbar"><button class="iconbtn burger" id="burger" aria-label="Menu">${icon('menu')}</button><h1 id="title"></h1>
       <div class="menu-wrap"><button class="iconbtn" id="bl" aria-label="Notifikasi">${icon('bell')}<span class="bdot" id="bc" hidden></span></button><div class="menu" id="bm"><div class="mh">Notifikasi</div><div id="bl-list"></div></div></div>
       <div class="menu-wrap"><button class="userchip" id="uc"><span class="avatar" id="av">${esc(ini)}</span><span class="who"><b>${esc(u.name)}</b><span>${esc(ROLE[u.role])}</span></span></button>
-        <div class="menu" id="um"><div class="mh">${esc(u.member_no || u.username)}</div><a href="#/profile">${icon('user')} Profil</a>${u.role === 'admin' ? `<a href="#/settings">${icon('sliders')} Pengaturan</a>` : ''}<button class="mi" id="lo">${icon('logout')} Keluar</button></div></div></header>
+        <div class="menu" id="um"><div class="mh">${esc(u.member_no || u.username)}</div><a href="#/profile">${icon('user')} Profil</a><a href="#/akun">${icon('lock')} Akun</a>${u.role === 'admin' ? `<a href="#/settings">${icon('sliders')} Pengaturan</a>` : ''}<button class="mi" id="lo">${icon('logout')} Keluar</button></div></div></header>
       <main class="content" id="view" tabindex="-1"></main></div></div>`;
   const sb = document.getElementById('sb'), sc = document.getElementById('scrim'); const tog = (o) => { sb.classList.toggle('open', o); sc.classList.toggle('open', o); };
   document.getElementById('burger').onclick = () => tog(true); sc.onclick = () => tog(false); sb.onclick = (e) => e.target.closest('a') && tog(false);
   const um = document.getElementById('um'); document.getElementById('uc').onclick = (e) => { e.stopPropagation(); um.classList.toggle('open'); };
   document.addEventListener('click', () => um.classList.remove('open')); um.onclick = (e) => e.target.closest('a') && um.classList.remove('open');
   const bm = document.getElementById('bm'); document.getElementById('bl').onclick = (e) => { e.stopPropagation(); um.classList.remove('open'); bm.classList.toggle('open'); }; bm.onclick = (e) => e.target.closest('a') && bm.classList.remove('open'); document.addEventListener('click', () => bm.classList.remove('open'));
-  refreshNotif();
+  refreshNotif(); navLocks();
   document.getElementById('lo').onclick = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); state.user = null; publicView('landing'); };
   if (state.photo) { const av = document.getElementById('av'); av.innerHTML = `<img src="/uploads/${encodeURIComponent(state.photo)}" alt="">`; }
 }
 
 /* lonceng: ajakan konfirmasi kehadiran agenda mendatang */
 export async function refreshNotif() {
-  const c = document.getElementById('bc'), l = document.getElementById('bl-list'); if (!c || !l || state.lock) return;
+  const c = document.getElementById('bc'), l = document.getElementById('bl-list'); if (!c || !l) return;
+  if (terkunci('agenda')) { c.hidden = true; l.innerHTML = '<div class="small muted" style="padding:14px">Notifikasi agenda tampil setelah menu Agenda terbuka.</div>'; return; }
   try { const d = await api('/agenda-notif'); c.hidden = !d.rows.length; c.textContent = d.rows.length;
     l.innerHTML = d.rows.length ? d.rows.map((x) => `<a href="#/agenda"><span style="color:var(--primary)">${icon('calendar')}</span><span><b class="small">${x.aksi === 'transport' ? 'Lengkapi transportasi' : 'Konfirmasi kehadiran'}: ${esc(x.judul)}</b><br><span class="small muted">${x.tanggal.slice(8, 10)}/${x.tanggal.slice(5, 7)}/${x.tanggal.slice(0, 4)}${x.jam ? ' · ' + esc(x.jam) : ''} · ${x.aksi === 'transport' ? 'Pilih bus atau kendaraan pribadi' : 'Hadir atau tidak?'}</span></span></a>`).join('') : '<div class="small muted" style="padding:14px">Tidak ada notifikasi.</div>'; } catch (_) { /* abaikan */ }
+}
+
+/* gembok di sidebar mengikuti syarat yang sudah terpenuhi */
+function navLocks() {
+  document.querySelectorAll('.nav [data-nav]').forEach((a) => a.classList.toggle('lk', terkunci(a.dataset.nav)));
+  const p = document.getElementById('nav-pf'); if (p) p.hidden = !NAV.some(([id]) => allowed(id) && terkunci(id));
+}
+/* halaman terkunci: bentuk kabur (tiruan, bukan data) di belakang ajakan melengkapi profil */
+function lockHtml(id, label) {
+  const dasar = state.akses[id].syarat === 'dasar'; const kurang = state.progress.bagian.filter((b) => b.kosong && (!dasar || ['identitas', 'foto', 'alamat'].includes(b.key)));
+  const n = (k) => Array.from({ length: k }); const bar = (w) => `<i style="width:${w}%"></i>`;
+  const isi = id === 'dashboard' ? `<div class="lk-g s">${n(4).map(() => `<div class="card">${bar(50)}${bar(30)}</div>`).join('')}</div><div class="card lk-ch">${[40, 65, 50, 85, 70, 95, 60].map((h) => `<b style="height:${h}%"></b>`).join('')}</div>`
+    : ['home', 'agenda', 'kelengkapan', 'verifikasi'].includes(id) ? n(5).map((_, i) => `<div class="card lk-row"><em></em><div>${bar(45 + i * 7)}${bar(80 - i * 6)}</div></div>`).join('') : `<div class="lk-g">${n(9).map((_, i) => `<div class="card"><em></em>${bar(75 - (i % 3) * 10)}${bar(50)}</div>`).join('')}</div>`;
+  return `<div class="lk-w"><div class="lk-bg" aria-hidden="true">${isi}</div><section class="card lk-c"><span class="lk-ic">${icon('lock')}</span><h2>${esc(label)} masih terkunci</h2>
+    <p class="muted">${dasar ? 'Lengkapi bagian Identitas, Foto, dan Alamat pada profil Anda untuk membuka menu ini.' : `Lengkapi profil Anda hingga 100% untuk membuka menu ini. Saat ini ${state.progress.pct}%.`}</p>
+    <a class="btn" href="#/profile/${kurang[0]?.key || ''}">Lengkapi profil ${icon('chevright')}</a>
+    <div class="lk-k"><span class="small muted">Yang belum lengkap:</span>${kurang.map((b) => `<a href="#/profile/${b.key}">${esc(b.label)} <b>${b.kosong}</b></a>`).join('')}</div></section></div>`;
 }
 
 let seq = 0;
 async function route() {
   if (!state.user) return;
   const [, rawId = 'home', tab] = (location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []);
-  let id = rawId in PAGES ? rawId : 'home'; if (state.lock && id !== 'profile') id = 'profile'; if (!allowed(id)) id = 'home';
+  let id = rawId in PAGES ? rawId : 'home'; if (!allowed(id)) id = 'home';
   const view = document.getElementById('view'); const mine = ++seq; refreshNotif(); const label = [...NAV, ...HIDDEN].find((x) => x[0] === id)[1];
   document.getElementById('title').textContent = label; document.title = `${label} – Rangkulan Ikasbangsa`;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === id));
   view.innerHTML = '<div class="skeleton">Memuat…</div>';
   try {
+    if (terkunci(id)) { await refreshMe().catch(() => {}); if (mine !== seq) return; if (terkunci(id)) { view.innerHTML = lockHtml(id, label); window.scrollTo(0, 0); return; } refreshNotif(); }
     const mod = await PAGES[id](); if (mine !== seq) return; view.innerHTML = '';
-    if (state.lock && id === 'profile') view.insertAdjacentHTML('afterbegin', `<div class="alert warn">Lengkapi profil Anda hingga 100% untuk membuka menu lain. Belum terisi: ${esc((state.lock.contoh || []).join(', '))}${state.lock.kosong > 4 ? ' dan lainnya' : ''}.</div>`);
     const host = document.createElement('div'); view.append(host); await mod.default(host, { tab });
   } catch (e) { if (mine === seq) view.innerHTML = `<div class="empty"><b>Gagal memuat halaman</b>${esc(e.message)}</div>`; }
   window.scrollTo(0, 0);
 }
 
 export async function refreshMe() {
-  const d = await api('/auth/me'); state.user = d.user; state.settings = d.settings; state.lock = d.profile_lock; state.progress = d.progress; return d;
+  const d = await api('/auth/me'); state.user = d.user; state.settings = d.settings; state.akses = d.akses; state.progress = d.progress; navLocks(); return d;
 }
 async function start() {
   await loadRef();
@@ -168,7 +189,7 @@ async function start() {
   try { const p = await api('/profile'); state.photo = p.photo; } catch { /* abaikan */ }
   if (location.pathname !== '/') history.replaceState(null, '', '/' + (/^#\/[a-z]/.test(location.hash) ? location.hash : '#/home'));
   layout(); setFavicon('/favicon-32x32.png');
-  if (state.user.must_change_password) { location.hash = '#/profile'; toast('Demi keamanan, ganti kata sandi awal Anda di bagian bawah halaman Profil.', 'warn'); }
+  if (state.user.must_change_password) location.hash = '#/akun'; // peringatannya tampil di halaman Akun
   else if (!/^#\/[a-z]/.test(location.hash)) location.hash = '#/home';
   route();
 }

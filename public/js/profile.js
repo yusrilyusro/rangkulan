@@ -1,5 +1,5 @@
 import { ROLE, state, angLabel, angOpts, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, modal, MAX_UPLOAD, avatar } from './core.js';
-import { refreshMe } from './main.js';
+import { refreshMe, menus } from './main.js';
 
 const get = (o, path, d = '') => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o) ?? d;
 const LV = ['prov', 'kab', 'kec']; const LBL = { prov: 'Provinsi', kab: 'Kota / Kabupaten', kec: 'Kecamatan' };
@@ -144,6 +144,7 @@ export default async function (el, { tab } = {}) {
   el.innerHTML = `${uid ? `<div class="alert info" style="margin-bottom:14px">Anda (administrator) sedang mengubah profil <b>${esc(d.account.name)}</b>. <a href="#/settings">← Kembali ke Pengaturan</a></div>` : ''}
   <div class="card pf-top"><div class="pf-avatar" id="pf-av"></div><div class="pf-who"><div class="pf-name">${esc(d.account.name)}</div><div class="muted small">${esc(d.account.member_no || 'Belum bernomor')} · ${esc(angLabel(d.account.angkatan))} · ${esc(ROLE[d.account.role])}</div></div>
     <div class="pf-prog"><div class="small muted">Kelengkapan profil</div><div class="pf-bar"><i id="pf-bar"></i></div><div class="small" id="pf-pct"></div></div></div>
+  <div class="alert info pf-buka" id="pf-buka" hidden></div>
   <nav class="pf-steps" id="pf-steps" aria-label="Bagian profil"></nav>
   <form id="pf" novalidate><div class="pf-head"><div class="small muted" id="pf-no"></div><h2 id="pf-title"></h2><p class="muted" id="pf-desc"></p></div>
   <div class="alert err" id="pf-err" role="alert" hidden></div><div class="alert warn" id="pf-miss" role="status" hidden></div>
@@ -190,8 +191,7 @@ export default async function (el, { tab } = {}) {
   ${sec('Media Sosial', `<div id="sos"></div><button type="button" class="btn ghost sm" id="sos-add">${icon('plus')} Tambah media sosial</button>`)}
   ${sec('Privasi Kontak', `<p class="small muted" style="margin:0 0 10px">Email dan media sosial Anda tampil di direktori alumni. Kontak berikut dapat Anda sembunyikan dari anggota lain:</p><div style="display:grid;gap:10px"><label class="chk"><input type="checkbox" name="identity.sembunyikan_wa" ${val('identity.sembunyikan_wa', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan nomor WhatsApp saya</label><label class="chk"><input type="checkbox" name="identity.sembunyikan_tiktok" ${val('identity.sembunyikan_tiktok', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan TikTok saya</label></div>`)}
   </div>
-  <div class="pf-save"><button class="btn ghost" id="pf-back" type="button">${icon('chevleft')} Kembali</button><span class="small muted" id="pf-saved">${d.updated_at ? '<span class="pf-lama">Terakhir disimpan</span> ' + esc(d.updated_at.slice(8, 10) + '/' + d.updated_at.slice(5, 7) + '/' + d.updated_at.slice(0, 4) + ' ' + d.updated_at.slice(11, 16)) : ''}</span><button class="btn" id="pf-next" type="submit"></button></div></form>
-  ${own ? `<details class="card pf-sec pf-pw" ${state.user.must_change_password ? 'open' : ''}><summary>${icon('shield')} Ganti Kata Sandi</summary><div class="alert err" id="pw-err" hidden></div><div class="fgrid">${f('Kata sandi saat ini', '<input class="in" type="password" id="cp0" autocomplete="current-password">', 'full')}${f('Kata sandi baru', '<input class="in" type="password" id="cp1" autocomplete="new-password">', '', 'Minimal 8 karakter')}${f('Ulangi kata sandi baru', '<input class="in" type="password" id="cp2" autocomplete="new-password">')}</div><div style="margin-top:14px"><button class="btn" id="pw-save" type="button">Ganti Kata Sandi</button></div></details>` : ''}`;
+  <div class="pf-save"><button class="btn ghost" id="pf-back" type="button">${icon('chevleft')} Kembali</button><span class="small muted" id="pf-saved">${d.updated_at ? '<span class="pf-lama">Terakhir disimpan</span> ' + esc(d.updated_at.slice(8, 10) + '/' + d.updated_at.slice(5, 7) + '/' + d.updated_at.slice(0, 4) + ' ' + d.updated_at.slice(11, 16)) : ''}</span><button class="btn" id="pf-next" type="submit"></button></div></form>`;
 
   const form = el.querySelector('#pf'); eyeify(el);
   /* foto: pas foto + foto seremoni */
@@ -278,7 +278,15 @@ export default async function (el, { tab } = {}) {
     $('#pf-steps').innerHTML = STEPS.map(([k, l], i) => { const x = prog.bagian.find((y) => y.key === k); const st = !x.total ? '' : x.missing.length ? ' todo' : ' done'; return `<button type="button" class="pf-st${st}${i === step ? ' on' : ''}" data-go="${i}" ${i === step ? 'aria-current="step"' : ''}><i>${st === ' done' ? icon('check') : i + 1}</i><span>${l}</span>${x.total ? `<span class="sr">${x.missing.length ? x.missing.length + ' isian wajib kosong' : 'lengkap'}</span>` : ''}</button>`; }).join('');
     const nav = $('#pf-steps'), on = nav.querySelector('.on'); if (on) nav.scrollTo({ left: on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
   }
-  function setProg(p) { if (!p) return; prog = p; $('#pf-bar').style.width = p.pct + '%'; $('#pf-pct').textContent = p.pct + '%' + (p.kosong ? ` · ${p.kosong} isian wajib lagi` : ' · lengkap'); drawSteps(); }
+  /* menu yang terbuka menurut isian terbaru (syaratnya sama dengan server/akses.js); mengabari saat ada menu yang baru terbuka */
+  const terbuka = (sy) => sy === 'buka' || !prog.kosong || (sy === 'dasar' && ['identitas', 'foto', 'alamat'].every((k) => !prog.bagian.find((x) => x.key === k).missing.length));
+  const nm = (l) => (l.length > 1 ? l.slice(0, -1).join(', ') + ', dan ' + l[l.length - 1] : l.join('')); let lama = null;
+  function drawBuka() {
+    if (!own || state.user.role === 'admin') return; const M = menus(), kunci = M.filter((m) => !terbuka(m.syarat)); const b = $('#pf-buka'), tahap = kunci.some((m) => m.syarat === 'dasar') ? 'dasar' : 'penuh'; const l = kunci.filter((m) => m.syarat === tahap).map((m) => m.label);
+    b.hidden = !l.length; b.innerHTML = `${tahap === 'dasar' ? 'Lengkapi <b>Identitas, Foto, dan Alamat</b>' : 'Lengkapi <b>semua bagian</b>'} untuk membuka ${esc(nm(l))}.`;
+    const baru = lama ? M.filter((m) => lama.has(m.id) && !kunci.includes(m)).map((m) => m.label) : []; if (baru.length) toast(`Menu terbuka: ${nm(baru)}`); if (lama && lama.size !== kunci.length) refreshMe().catch(() => {}); lama = new Set(kunci.map((m) => m.id));
+  }
+  function setProg(p) { if (!p) return; prog = p; drawBuka(); $('#pf-bar').style.width = p.pct + '%'; $('#pf-pct').textContent = p.pct + '%' + (p.kosong ? ` · ${p.kosong} isian wajib lagi` : ' · lengkap'); drawSteps(); }
   const label = () => { next.innerHTML = step === STEPS.length - 1 ? 'Selesai' : warned ? 'Lewati dulu' : `Lanjut ${icon('chevright')}`; };
   function show(i, scroll = true) {
     step = i; warned = false; er.hidden = ms.hidden = true; form.querySelectorAll('[data-step]').forEach((x) => { x.hidden = +x.dataset.step !== i; });
@@ -297,7 +305,7 @@ export default async function (el, { tab } = {}) {
   form.onsubmit = (e) => { e.preventDefault(); busy(next, async () => {
     const lewati = warned; if (dirty && !(await save())) return;
     if (step === STEPS.length - 1) {
-      await refresh(); if (!prog.kosong) { toast('Profil Anda sudah lengkap'); if (own && !state.lock) location.hash = '#/home'; return; }
+      await refresh(); if (!prog.kosong) { toast('Profil Anda sudah lengkap'); if (own) location.hash = '#/home'; return; }
       ms.innerHTML = `Tersimpan. Masih ada ${prog.kosong} isian wajib yang kosong:<div class="pf-left">${prog.bagian.map((x, i) => (x.missing.length ? `<button type="button" class="btn ghost sm" data-go="${i}">${esc(STEPS[i][1])} (${x.missing.length})</button>` : '')).join('')}</div>`; ms.hidden = false; ms.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
     }
     const kurang = bag().missing; if (kurang.length && !lewati) { warned = true; ms.innerHTML = `<b>Belum diisi di halaman ini:</b> ${esc(kurang.map(pendek).join(', '))}.`; ms.hidden = false; label(); ms.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -308,12 +316,5 @@ export default async function (el, { tab } = {}) {
   const keluar = (e) => { if (!el.isConnected) return removeEventListener('beforeunload', keluar); if (dirty) e.preventDefault(); }; addEventListener('beforeunload', keluar);
   $('#pf-back').onclick = (e) => go(step - 1, e.currentTarget);
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go, b); });
-  setProg(d.progress); const first = d.progress.bagian.findIndex((x) => x.missing.length); show(first < 0 ? 0 : first, false);
-
-  /* ganti kata sandi */
-  el.querySelector('#pw-save')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const x = el.querySelector('#pw-err'); x.hidden = true; const a = el.querySelector('#cp0').value, n = el.querySelector('#cp1').value, n2 = el.querySelector('#cp2').value;
-    try { if (n !== n2) throw new Error('Kata sandi baru dan pengulangannya tidak sama'); await api('/auth/password', { method: 'POST', body: { current: a, next: n } }); ['#cp0', '#cp1', '#cp2'].forEach((s) => { el.querySelector(s).value = ''; }); await refresh(); toast('Kata sandi diganti'); }
-    catch (er) { x.hidden = false; x.textContent = er.message; }
-  }));
+  setProg(d.progress); const minta = STEPS.findIndex(([k]) => k === tab), first = minta >= 0 ? minta : d.progress.bagian.findIndex((x) => x.missing.length); show(first < 0 ? 0 : first, false);
 }

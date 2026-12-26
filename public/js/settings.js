@@ -1,5 +1,5 @@
 import { state, api, esc, icon, toast, modal, busy, confirmBox, opts, field, avatar, badge, listPage, formValues, fmtDT, ROLE, angLabel, angOpts, REF } from './core.js';
-import { refreshMe } from './main.js';
+import { refreshMe, menus } from './main.js';
 import kelengkapan from './kelengkapan.js';
 import { IC, ICS, svg } from './home-sec.js';
 
@@ -313,19 +313,20 @@ export default async function (el, { tab } = {}) {
   }
 
   async function aplikasi() {
-    const s = await api('/settings');
+    const [s] = await Promise.all([api('/settings'), refreshMe()]);
     pane.innerHTML = `<form class="card" id="sf" style="max-width:760px"><div class="alert err" id="se" hidden></div><div class="fgrid">
       ${field('Nama singkat organisasi', `<input class="in" name="org_name" value="${esc(s.org_name)}" maxlength="150">`)}${field('Nama lengkap organisasi', `<input class="in" name="org_full" value="${esc(s.org_full)}" maxlength="150">`)}
       ${field('Nama sekolah', `<input class="in" name="school_name" value="${esc(s.school_name)}" maxlength="150">`)}${field('Kota / wilayah', `<input class="in" name="org_city" value="${esc(s.org_city)}" maxlength="150">`)}
       ${field('Alumni keseluruhan (jumlah total, tampil di Homepage)', `<input class="in" name="alumni_total" inputmode="numeric" value="${esc(s.alumni_total || '')}" maxlength="7">`)}
       ${field('Catatan kaki laporan', `<input class="in" name="report_footer" value="${esc(s.report_footer)}" maxlength="150">`, { cls: 'full' })}
       </div>
-      <div style="margin-top:16px;display:grid;gap:10px"><label class="chk"><input type="checkbox" name="open_registration" ${s.open_registration === '1' ? 'checked' : ''}> Izinkan alumni mendaftar sendiri (menunggu persetujuan admin)</label>
-      <label class="chk"><input type="checkbox" name="profile_lock" ${s.profile_lock === '1' ? 'checked' : ''}> Kunci menu lain sampai profil anggota 100% lengkap (kecuali administrator)</label></div>
+      <div style="margin-top:16px;display:grid;gap:10px"><label class="chk"><input type="checkbox" name="open_registration" ${s.open_registration === '1' ? 'checked' : ''}> Izinkan alumni mendaftar sendiri (menunggu persetujuan admin)</label></div>
+      <h3 style="margin:24px 0 4px">Syarat Akses Menu</h3><p class="small muted" style="margin:0 0 14px">Menu yang syaratnya belum terpenuhi tetap terlihat, tetapi isinya kabur dan anggota diajak melengkapi profil. Administrator bebas syarat. Profil dan Akun selalu terbuka.</p>
+      <div class="fgrid" id="ak">${menus(true).map((m) => field(m.label, `<select class="in" data-menu="${m.id}">${[['buka', 'Terbuka'], ['dasar', 'Identitas, Foto, dan Alamat'], ['penuh', 'Profil 100%']].map(([v, l]) => `<option value="${v}" ${m.syarat === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)).join('')}</div>
       <div style="margin-top:20px"><button class="btn" id="ss">Simpan pengaturan</button></div></form>`;
     const f = pane.querySelector('#sf');
     f.onsubmit = (e) => { e.preventDefault(); busy(f.querySelector('#ss'), async () => {
-      try { await api('/settings', { method: 'PUT', body: formValues(f) }); await refreshMe(); toast('Pengaturan disimpan'); } catch (er) { const x = f.querySelector('#se'); x.hidden = false; x.textContent = er.message; }
+      try { await api('/settings', { method: 'PUT', body: { ...formValues(f), akses_menu: Object.fromEntries([...f.querySelectorAll('[data-menu]')].map((x) => [x.dataset.menu, x.value])) } }); await refreshMe(); toast('Pengaturan disimpan'); } catch (er) { const x = f.querySelector('#se'); x.hidden = false; x.textContent = er.message; }
     }); };
   }
   function audit() {
