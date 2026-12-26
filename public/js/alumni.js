@@ -3,8 +3,12 @@ import { state, api, esc, icon, modal, avatar, acardMati, badge, empty, qs, opts
 
 const waLink = (n) => 'https://wa.me/' + String(n).replace(/\D/g, '');
 
-async function detail(no) {
-  const m = modal('Profil Alumni', '<div class="skeleton">Memuat…</div>', { size: 'lg' });
+/* detail punya alamat sendiri: Kembali menutup detail dan direktori di belakangnya (saringan, posisi gulir) tetap.
+   dariKartu = alamat detail ditambahkan ke riwayat; bila dibuka langsung lewat tautan, menutupnya cukup mengganti alamat. */
+async function detail(no, dariKartu = false) {
+  const ke = location.href; if (dariKartu) history.pushState(null, '', '#/alumni/' + encodeURIComponent(no)); const dari = location.href;
+  if (dariKartu) state.tetap = { dari, ke };
+  const m = modal('Profil Alumni', '<div class="skeleton">Memuat…</div>', { size: 'lg', onClose: () => { if (location.href !== dari) return; if (dariKartu) history.back(); else history.replaceState(null, '', '#/alumni'); } });
   try {
     const d = await api('/alumni/' + encodeURIComponent(no)); const k = d.kontak || {};
     const list = (t, a) => (a && a.length ? `<div class="dsec"><h4>${esc(t)}</h4><ul class="yl">${a.map((x) => `<li><span>${esc(x.t)}</span>${x.y ? `<b>${esc(x.y)}</b>` : ''}</li>`).join('')}</ul></div>` : '');
@@ -14,7 +18,7 @@ async function detail(no) {
       k.facebook && (/^https:/.test(k.facebook) ? row('facebook', k.facebook.replace(/^https:\/\/(www\.)?/, ''), esc(k.facebook)) : row('facebook', '@' + k.facebook, 'https://facebook.com/' + esc(k.facebook))), k.twitter && row('twitter', '@' + k.twitter, 'https://x.com/' + esc(k.twitter)), k.threads && row('threads', '@' + k.threads, 'https://www.threads.net/@' + esc(k.threads)),
       ...(k.lainnya || []).map((x) => row('external', `${x.nama}: ${x.akun.replace(/^https?:\/\/(www\.)?/, '')}`, /^https?:\/\//i.test(x.akun) ? esc(x.akun) : ''))].filter(Boolean).join('');
     m.body.innerHTML = `<div class="dhead">${avatar(d.photo, d.name, 'xl')}<div><h3 style="font-size:18px;margin:0">${esc([d.gelar_depan, d.name].filter(Boolean).join(' ') + (d.gelar_belakang ? ', ' + d.gelar_belakang : ''))}</h3><div class="muted small">${esc(d.member_no || 'Belum bernomor')} · ${esc(angLabel(d.angkatan))}</div><div style="margin-top:6px">${d.status !== 'Alumni' ? badge(d.status) : ''}${d.kota ? ` <span class="badge b-gray">${esc(d.kota)}</span>` : ''}</div></div></div>
-      ${d.profil_terisi ? `${list('Pekerjaan', d.pekerjaan)}${list('Pendidikan Lanjut', d.pendidikan)}${list('Organisasi SMA Kebangsaan', d.organisasi_sma)}${list('Organisasi Lain', d.organisasi)}${list('Pencapaian dan penghargaan', d.pencapaian)}${[['Hobi', d.hobi], ['Minat', d.minat]].map(([t, l]) => (l.length ? `<div class="dsec"><h4>${t}</h4><div class="chips ro">${l.map((x) => `<span class="chip-r">${esc(x)}</span>`).join('')}</div></div>` : '')).join('')}${d.karir_impian ? `<div class="dsec"><h4>Karir impian</h4><p style="margin:0">${esc(d.karir_impian)}</p></div>` : ''}`
+      ${d.profil_terisi ? `${list('Pekerjaan', d.pekerjaan)}${list('Pendidikan Lanjut', d.pendidikan)}${list('Organisasi SMA Kebangsaan', d.organisasi_sma)}${list('Organisasi Lain', d.organisasi)}${list('Pencapaian dan penghargaan', d.pencapaian)}${[['Hobi', d.hobi], ['Minat', d.minat]].map(([t, l]) => (l.length ? `<div class="dsec"><h4>${t}</h4><div class="chips ro">${l.map((x) => `<span class="chip-r">${esc(x)}</span>`).join('')}</div></div>` : '')).join('')}${d.karir_impian ? `<div class="dsec"><h4>Karier impian</h4><p style="margin:0">${esc(d.karir_impian)}</p></div>` : ''}`
         : '<p class="muted">Alumni ini belum melengkapi profilnya.</p>'}
       <div class="dsec"><h4>Kontak</h4>${contact ? `<div class="clist">${contact}</div>` : '<p class="muted small" style="margin:0">Belum ada kontak yang dibagikan.</p>'}${d.kontak_disembunyikan ? `<p class="muted small" style="margin:8px 0 0">${d.anda_wa || d.anda_tiktok ? `Anda menyembunyikan ${[d.anda_wa && 'WhatsApp', d.anda_tiktok && 'TikTok'].filter(Boolean).join(' dan ')} sendiri, sehingga kontak tersebut milik alumni lain juga tidak ditampilkan.` : `${[d.wa_disembunyikan && 'WhatsApp', d.tiktok_disembunyikan && 'TikTok'].filter(Boolean).join(' dan ')} disembunyikan oleh alumni ini.`}</p>` : ''}</div>${d.motivasi ? `<footer class="mfoot">“${esc(d.motivasi)}”</footer>` : ''}`;
   } catch (e) { m.body.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
@@ -42,7 +46,7 @@ export default async function (el, { tab } = {}) {
     const fl = pane.querySelector('#fl'); fl.onclick = () => { st.lengkap = st.lengkap ? '' : '1'; st.page = 1; fl.classList.toggle('on', !!st.lengkap); fl.setAttribute('aria-pressed', !!st.lengkap); load(); };
     pane.querySelector('#q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 300); };
     pane.querySelector('#fp').onchange = (e) => { st.provinsi = e.target.value; st.kab = ''; st.page = 1; load(); }; pane.querySelector('#fk').onchange = (e) => { st.kab = e.target.value; st.page = 1; load(); }; pane.querySelector('#fa').onchange = (e) => { st.angkatan = e.target.value; st.page = 1; load(); };
-    pane.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page = +p.dataset.p; load(); window.scrollTo(0, 0); return; } const c = e.target.closest('[data-no]'); if (c) { e.preventDefault(); history.replaceState(null, '', '#/alumni/' + c.dataset.no); detail(c.dataset.no); } };
+    pane.onclick = (e) => { const p = e.target.closest('[data-p]'); if (p && !p.disabled) { st.page = +p.dataset.p; load(); window.scrollTo(0, 0); return; } const c = e.target.closest('[data-no]'); if (c) { e.preventDefault(); detail(c.dataset.no, true); } };
     if (pre) { const d0 = await api('/alumni?' + qs({ kab: pre[1], limit: 1 })); st.kab = pre[1]; st.provinsi = d0.rows[0]?.provinsi || ''; }
     if (prp) st.provinsi = prp[1];
     await load();
@@ -61,7 +65,7 @@ export default async function (el, { tab } = {}) {
       const cand = r ? [] : (await api('/berpulang/kandidat')).rows; let pick = null;
       const m = modal(r ? 'Ubah data alumni berpulang' : 'Tambah alumni berpulang', `<div class="alert err" id="be" hidden></div><div class="fgrid">
         <div class="full"><label class="f">Foto</label><input class="in" type="file" id="bf" accept="image/*,.heic,.heif"><div class="small muted">Maksimal 3 MB (foto lebih besar dikompres otomatis).</div></div>
-        <div class="full"><label class="f">Nama Alumni <span class="req">*</span></label>${r ? `<input class="in" value="${esc(r.nama)}" disabled>` : `<input class="in" id="bn" list="bnl" placeholder="Ketik lalu pilih nama dari daftar" autocomplete="off"><datalist id="bnl">${cand.map((u) => `<option value="${esc(u.name + (u.member_no ? ' (' + u.member_no + ')' : ''))}"></option>`).join('')}</datalist><div class="small muted">Anggota yang dipilih akan dipindah ke tab Berpulang dan akunnya dinonaktifkan.</div>`}</div>
+        <div class="full"><label class="f">Nama Alumni <span class="req">*</span></label>${r ? `<input class="in" value="${esc(r.nama)}" disabled>` : `<input class="in" id="bn" list="bnl" placeholder="Ketik lalu pilih nama dari daftar" autocomplete="off"><datalist id="bnl">${cand.map((u) => `<option value="${esc(u.name + (u.member_no ? ' (' + u.member_no + ')' : ''))}"></option>`).join('')}</datalist><div class="small muted">Alumni yang dipilih akan dipindah ke tab Berpulang dan akunnya dinonaktifkan.</div>`}</div>
         <div><label class="f">Angkatan <span class="req">*</span></label><select class="in" id="ba">${angOpts(r?.angkatan || '', 'Pilih angkatan…')}</select></div>
         <div><label class="f">Tanggal Berpulang <span class="req">*</span></label><input class="in" type="date" id="bt" value="${esc(r?.tanggal || '')}" max="${new Date().toISOString().slice(0, 10)}"></div></div>`,
         { footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="bs">Simpan</button>' });

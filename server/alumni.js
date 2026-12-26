@@ -17,7 +17,10 @@ function shade(req, rows) {
   if (req.user.role === 'admin') return rows;
   return rows.map((x) => { if (modeOf(x.mode_override, x.data) !== 'shadow') return x; const dom = domShadow(x.data); return { ...x, _tl: normData(x.data).identity.tanggal_lahir, _ang: x.angkatan, shadow: true, member_no: null, angkatan: null, dir_label: null, pengurus: 0, photo2: null, data: dom ? JSON.stringify({ address: { domisili_list: [dom] } }) : '{}' }; });
 }
-const cqs = async (req, sql) => shade(req, await cq(sql));
+/* satu salinan ber-cache untuk semua halaman (urut nama); perId: urutan id, tanpa memuat ulang dari database */
+const semua = () => cq(SELECT + ' ORDER BY LOWER(u.name), u.id');
+const perId = async () => (await semua()).sort((a, b) => a.id - b.id);
+const cqs = async (req) => shade(req, await semua());
 /* statistik (kartu, treemap, ringkasan, peta) menghitung semua anggota termasuk shadow; mode shadow hanya menyembunyikan profil di direktori, daftar nama, dan kontak */
 const status = (r) => r.dir_label || (r.pengurus ? 'Pengurus' : 'Alumni');
 const year = (ym) => (ym ? ym.slice(0, 4) : '');
@@ -124,7 +127,7 @@ const byCount = (a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id');
 module.exports = function alumniRouter({ ADMIN } = {}) {
   const r = express.Router();
   r.get('/alumni', async (req, res) => {
-    let rows = (await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id')).map((x) => ({ ...card(x), _p: (x.name + ' ' + (x.member_no || '')).toLowerCase() }));
+    let rows = (await cqs(req)).map((x) => ({ ...card(x), _p: (x.name + ' ' + (x.member_no || '')).toLowerCase() }));
     const angkatan = [...new Set(rows.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const counts = Object.fromEntries(angkatan.map((a) => [a, rows.filter((x) => x.angkatan === a).length]));
     const provinsi_list = Object.entries(rows.reduce((m, x) => (x.provinsi && (m[x.provinsi] = (m[x.provinsi] || 0) + 1), m), {})).map(([nama, n]) => ({ nama, n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
@@ -144,14 +147,14 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   /* peta persebaran (domisili terkini, per kota/kabupaten) + kampus/sekolah dinas pendidikan lanjut; hanya agregat */
   /* 4 kotak statistik dashboard; ikut filter angkatan. Total per angkatan diisi admin (Kelengkapan), total keseluruhan dari pengaturan. */
   r.get('/dashboard-stat', async (req, res) => {
-    const ang = /^\d{1,2}$/.test(req.query.angkatan || '') ? Number(req.query.angkatan) : 0; const rows = await cq(SELECT + ' ORDER BY u.id');
+    const ang = /^\d{1,2}$/.test(req.query.angkatan || '') ? Number(req.query.angkatan) : 0; const rows = await perId();
     const sel = ang ? rows.filter((x) => x.angkatan === ang) : rows; const num = (v) => { const n = Number(String(v ?? '').replace(/\D/g, '')); return v === '' || v == null || !n ? null : n; };
     let total; if (ang) { let t = {}; try { t = JSON.parse((await q1('SELECT value FROM settings WHERE key=?', 'alumni_total_angkatan'))?.value || '{}'); } catch (_) {} total = num(t[ang]); } else total = num((await q1('SELECT value FROM settings WHERE key=?', 'alumni_total'))?.value);
     res.json({ total, terpetakan: sel.length + Number((await q1(`SELECT COUNT(*) n FROM berpulang${ang ? ' WHERE angkatan=?' : ''}`, ...(ang ? [ang] : [])))?.n || 0), angkatan: ang ? 1 : new Set(rows.map((x) => x.angkatan).filter(Boolean)).size });
   });
   r.get('/negara', (req, res) => res.json(NEG.map((c) => ({ kode: c.k, nama: c.n })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'))));
   r.get('/peta', async (req, res) => {
-    const all = await cq(SELECT + ' ORDER BY u.id'); const angkatan = [...new Set(all.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
+    const all = await perId(); const angkatan = [...new Set(all.map((x) => x.angkatan).filter(Boolean))].sort((a, b) => a - b);
     const rows = /^\d{1,2}$/.test(req.query.angkatan || '') ? all.filter((x) => String(x.angkatan) === req.query.angkatan) : all;
     const pts = new Map(), kmp = new Map(), neg = new Map(); const admin = req.user.role === 'admin';
     for (const x of rows) {
@@ -163,7 +166,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     res.json({ total: rows.length, titik: [...pts.values()], luar: [...neg.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), kampus: [...kmp.values()].sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama, 'id')), angkatan, counts: Object.fromEntries(angkatan.map((g) => [g, all.filter((x) => x.angkatan === g).length])) });
   });
   r.get('/kampus-data', async (req, res) => {
-    const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const jj = JJ[req.query.jenjang];
+    const rows = angRows(await perId(), req.query.angkatan); const jj = JJ[req.query.jenjang];
     const km = new Map(), rp = new Map(); const cfg = await rumpunCfg();
     for (const x of rows) {
       const ed = (normData(x.data).education || []).filter((e) => !jj || e.jenjang === jj);
@@ -177,13 +180,13 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama kampus wajib diisi');
     if (RAHASIA.test(nama) && req.user.role !== 'admin') throw new HttpError(403, 'Daftar nama untuk kampus ini tidak dapat dilihat');
     const jj = JJ[req.query.jenjang]; const out = [];
-    for (const x of angRows(await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+    for (const x of angRows(await cqs(req), req.query.angkatan)) {
       for (const e of normData(x.data).education || []) if (norm(e.universitas).toLowerCase() === nama.toLowerCase() && (!jj || e.jenjang === jj)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jenjang: e.jenjang || '', jurusan: e.jurusan || '', y: span(e, 'saat_ini') });
     }
     res.json({ nama, rows: out });
   });
   r.get('/pekerjaan-data', async (req, res) => {
-    const rows = angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
+    const rows = angRows(await perId(), req.query.angkatan); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : '';
     const m = new Map();
     for (const x of rows) for (const nm of new Set((normData(x.data).jobs || []).filter((j) => !kat || j.kategori === kat).map((j) => norm(j.perusahaan)).filter(Boolean))) { const k = nm.toLowerCase(); const e = m.get(k) || { nama: nm, n: 0, rahasia: RAHASIA.test(nm) }; e.n++; m.set(k, e); }
     const sc = await sektorCfg(), sk = new Map();
@@ -195,14 +198,14 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Nama instansi wajib diisi');
     if (RAHASIA.test(nama) && req.user.role !== 'admin') throw new HttpError(403, 'Daftar nama untuk instansi ini tidak dapat dilihat');
     const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const out = [];
-    for (const x of angRows(await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+    for (const x of angRows(await cqs(req), req.query.angkatan)) {
       for (const j of normData(x.data).jobs || []) if (norm(j.perusahaan).toLowerCase() === nama.toLowerCase() && (!kat || j.kategori === kat)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jabatan: j.jabatan || '', y: span(j, 'masih') });
     }
     res.json({ nama, rows: out });
   });
   r.get('/rumpun-detail', async (req, res) => {
     const nama = norm(req.query.nama); const cfg = await rumpunCfg(); const jj = JJ[req.query.jenjang]; const m = new Map();
-    for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
+    for (const x of angRows(await perId(), req.query.angkatan)) {
       const seen = new Set();
       for (const e of normData(x.data).education || []) { const j = norm(e.jurusan); if (!j || (jj && e.jenjang !== jj) || cfg.of(j) !== nama || seen.has(jkey(j))) continue; seen.add(jkey(j)); const k = jkey(j); const o = m.get(k) || { jurusan: j, n: 0, rahasia: JUR_RAHASIA.test(j) }; o.n++; m.set(k, o); }
     }
@@ -213,7 +216,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const nama = norm(req.query.nama); if (!nama) throw new HttpError(400, 'Jurusan wajib diisi');
     if (JUR_RAHASIA.test(nama) && req.user.role !== 'admin') throw new HttpError(403, 'Daftar nama untuk jurusan ini tidak dapat dilihat');
     const jj = JJ[req.query.jenjang]; const out = [];
-    for (const x of angRows(await cqs(req, SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+    for (const x of angRows(await cqs(req), req.query.angkatan)) {
       for (const e of normData(x.data).education || []) if (jkey(e.jurusan) === jkey(nama) && (!jj || e.jenjang === jj)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, jenjang: e.jenjang || '', universitas: e.universitas || '', y: span(e, 'saat_ini') });
     }
     res.json({ nama, rows: out });
@@ -243,7 +246,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   });
   r.get('/sektor-detail', async (req, res) => {
     const nama = norm(req.query.nama); const sc = await sektorCfg(); const kat = KATEGORI_KERJA.includes(req.query.kategori) ? req.query.kategori : ''; const m = new Map();
-    for (const x of angRows(await cq(SELECT + ' ORDER BY u.id'), req.query.angkatan)) {
+    for (const x of angRows(await perId(), req.query.angkatan)) {
       const seen = new Set();
       for (const j of normData(x.data).jobs || []) { const p = norm(j.perusahaan); if (!p || (kat && j.kategori !== kat) || sc.ofJob(j) !== nama || seen.has(jkey(p))) continue; seen.add(jkey(p)); const o = m.get(jkey(p)) || { instansi: p, n: 0, rahasia: RAHASIA.test(p) }; o.n++; m.set(jkey(p), o); }
     }
@@ -277,7 +280,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const pick = { agama: (d) => [d.identity.agama], darah: (d) => [d.identity.golongan_darah], hobi: (d) => d.interests.hobi, minat: (d) => d.interests.minat }[req.query.bagian];
     if (!pick) throw new HttpError(400, 'Bagian tidak dikenal'); const nilai = norm(req.query.nilai).toLowerCase(); if (!nilai) throw new HttpError(400, 'Nilai wajib diisi');
     const out = [];
-    for (const x of angRows(await cq(SELECT + ' ORDER BY LOWER(u.name), u.id'), req.query.angkatan)) {
+    for (const x of angRows(await semua(), req.query.angkatan)) {
       if (req.user.role !== 'admin' && modeOf(x.mode_override, x.data) === 'shadow') continue;
       const vals = (x.data && x.data !== '{}' ? (pick(normData(x.data)) || []) : []).map(norm).filter(Boolean);
       if ((vals.length ? vals : [BELUM]).some((v) => v.toLowerCase() === nilai)) out.push({ key: x.member_no || 'ID' + x.id, name: x.name, angkatan: x.angkatan, kota: domisili(normData(x.data)), y: '' });
@@ -285,14 +288,14 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     res.json({ nilai: req.query.nilai, rows: out });
   });
   r.get('/alumni-ringkasan', async (req, res) => {
-    let rows = await cq(SELECT + ' ORDER BY u.member_no');
+    let rows = await perId();
     if (/^\d{1,2}$/.test(req.query.angkatan || '')) rows = rows.filter((x) => String(x.angkatan) === req.query.angkatan);
     const angkatan = [...new Set((await q("SELECT DISTINCT angkatan FROM users WHERE active=1 AND angkatan IS NOT NULL AND username<>'admin'")).map((x) => x.angkatan))].sort((a, b) => a - b);
     res.json({ total: rows.length, angkatan, sections: sections(rows.map((x) => (x.data && x.data !== '{}' ? normData(x.data) : null))) });
   });
   r.get('/alumni/:no', async (req, res) => {
-    if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Anggota tidak ditemukan');
-    const byId = /^ID\d+$/i.test(req.params.no); let x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan'); x = shade(req, [x])[0]; if (x.shadow) throw new HttpError(403, 'Profil alumni ini tidak dapat dibuka');
+    if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Alumni tidak ditemukan');
+    const byId = /^ID\d+$/i.test(req.params.no); let x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Alumni tidak ditemukan'); x = shade(req, [x])[0]; if (x.shadow) throw new HttpError(403, 'Profil alumni ini tidak dapat dibuka');
     const d = normData(x.data); const so = d.social; const adm = req.user.role === 'admin', i = d.identity;
     /* yang menyembunyikan kontaknya sendiri juga tidak dapat melihat WhatsApp/TikTok orang lain */
     const vp = adm ? null : await q1('SELECT data FROM user_profiles WHERE user_id=?', req.user.id); const vi = vp ? normData(vp.data).identity : {};
@@ -306,7 +309,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
   r.get('/ulang-tahun', async (req, res) => {
     const today = todayStr(); const mon = /^(0?[1-9]|1[0-2])$/.test(req.query.bulan || '') ? String(req.query.bulan).padStart(2, '0') : today.slice(5, 7);
     const out = [];
-    for (const x of await cqs(req, SELECT + ' ORDER BY u.name')) {
+    for (const x of await cqs(req)) {
       const tl = x._tl ?? normData(x.data).identity.tanggal_lahir; if (!/^\d{4}-\d{2}-\d{2}$/.test(tl || '')) continue; /* Shadow: tanggal-bulan lahir tetap dipakai untuk kalender (foto tetap kosong, angkatan tampil) */
       if (tl.slice(5, 7) !== mon) continue;
       out.push({ ...card(x), ...(x.shadow ? { angkatan: x._ang, photo: null } : {}), id: x.id, tanggal: tl.slice(8, 10), bulan: mon, hari_ini: tl.slice(5) === today.slice(5) });

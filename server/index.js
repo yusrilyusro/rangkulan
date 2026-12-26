@@ -202,7 +202,7 @@ api.use(akses.penjaga); // menu terkunci sampai syarat profilnya terpenuhi
 
 api.get('/auth/me', auth, async (req, res) => {
   const s = await getSettings(); const g = await completeness(req.user);
-  res.json({ user: publicUser(req.user), settings: s, akses: akses.status(req.user, s, g), progress: { pct: g.pct, kosong: g.kosong, complete: g.complete, bagian: g.bagian.map((b) => ({ key: b.key, label: b.label, kosong: b.missing.length })) } });
+  res.json({ user: publicUser(req.user), photo: g.photo, settings: s, akses: akses.status(req.user, s, g), progress: { pct: g.pct, kosong: g.kosong, complete: g.complete, bagian: g.bagian.map((b) => ({ key: b.key, label: b.label, kosong: b.missing.length })) } });
 });
 api.post('/auth/password', async (req, res) => {
   const { current, next } = req.body;
@@ -281,7 +281,7 @@ api.get('/users', ADMIN, async (req, res) => {
 api.post('/users', ADMIN, async (req, res) => {
   const b = req.body || {}; const name = need(b.name, 'Nama', 100); const angkatan = await angkatanOf(b.angkatan); const email = await emailOf(b.email); const member_no = await memberNoOf(b.member_no);
   const role = b.role ? oneOf(b.role, KEWENANGAN, 'Kewenangan') : 'alumni'; const pw = String(b.password || '');
-  if (!pw && !email) throw bad('Isi kata sandi awal, atau isi email agar anggota dapat masuk dengan Google');
+  if (!pw && !email) throw bad('Isi kata sandi awal, atau isi email agar alumni dapat masuk dengan Google');
   if (pw && pw.length < 8) throw bad('Kata sandi minimal 8 karakter');
   const u = await tx(() => createUser({ name, angkatan, email, password: pw, role, member_no }));
   await audit(req.user, 'BUAT', 'pengguna', u.username, { role, angkatan, email, member_no: u.member_no }, ip(req)); res.status(201).json(u);
@@ -335,7 +335,7 @@ api.get('/verifikasi', VERIF, async (req, res) => {
 api.get('/verifikator', ADMIN, async (req, res) => res.json({ rows: await q("SELECT id,name,username,email,member_no,angkatan,verif_angkatan FROM users WHERE verif_angkatan IS NOT NULL ORDER BY verif_angkatan, name") }));
 api.put('/verifikator/:id', ADMIN, async (req, res) => {
   const u = await q1("SELECT * FROM users WHERE id=? AND username<>'admin'", req.params.id); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
-  if (u.approval !== 'Disetujui' || !u.active) throw bad('Hanya anggota aktif yang sudah disetujui yang dapat menjadi verifikator');
+  if (u.approval !== 'Disetujui' || !u.active) throw bad('Hanya alumni aktif yang sudah disetujui yang dapat menjadi verifikator');
   const a = await angkatanOf(req.body?.angkatan); await run('UPDATE users SET verif_angkatan=? WHERE id=?', a, u.id);
   await audit(req.user, 'UBAH', 'verifikator', u.username, { angkatan: a }, ip(req)); res.json({ id: u.id, verif_angkatan: a });
 });

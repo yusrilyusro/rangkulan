@@ -887,3 +887,16 @@ test('logo-zip per jenis: ZIP kampus tidak memuat logo instansi', async () => {
   const k = await nama('kampus'); assert.ok(k.length > 0 && k.every((n) => n.startsWith('kampus/') || n === 'daftar-kampus.csv') && !k.some((n) => /default-instansi/.test(n)), 'hanya folder kampus');
   assert.ok((await nama('instansi')).every((n) => n.startsWith('instansi/') || n === 'daftar-instansi.csv'));
 });
+
+test('cache baca: penulisan yang bersamaan dengan pembacaan tidak meninggalkan data basi', async () => {
+  const db = require('../server/db.js'); const baca = async () => (await db.cq("SELECT name FROM users WHERE username='admin'"))[0].name; const asli = await baca();
+  const set = (n) => db.run("UPDATE users SET name=? WHERE username='admin'", n);
+  await Promise.all([set('Uji Satu'), baca(), baca()]); assert.equal(await baca(), 'Uji Satu');
+  await db.tx(async () => { await set('Uji Dua'); assert.equal(await baca(), 'Uji Dua'); }); assert.equal(await baca(), 'Uji Dua');
+  await assert.rejects(db.tx(async () => { await set('Batal'); await baca(); throw new Error('batal'); })); assert.equal(await baca(), 'Uji Dua');
+  await set(asli); assert.equal(await baca(), asli);
+});
+
+test('/auth/me menyertakan foto profil (tanpa panggilan /profile terpisah)', async () => {
+  const a = await ensureAdmin(); const [me, p] = [await a.get('/auth/me'), await a.get('/profile')]; assert.equal(me.status, 200); assert.ok('photo' in me.body); assert.equal(me.body.photo, p.body.photo ?? null);
+});

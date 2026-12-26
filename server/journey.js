@@ -24,7 +24,7 @@ module.exports = function journeyRouter({ ADMIN, STAFF }) {
     const sumTotal = per.reduce((x, p) => x + (p.total || 0), 0), dipakai = Number(String(s.alumni_total || '').replace(/\D/g, '')) || 0;
     const ang = /^\d{1,2}$/.test(req.query.angkatan || '') ? Number(req.query.angkatan) : 0, one = per.find((p) => p.angkatan === ang);
     const tahap = ang ? [one.total, one.database, one.akun, one.login, one.lengkap] : [dipakai || sumTotal || null, sum('database'), sum('akun'), sum('login'), sum('lengkap')];
-    res.json({ tahap: ['Total alumni', 'Sudah di database', 'Sudah punya akun', 'Sudah login', 'Profil 100% lengkap'].map((label, i) => ({ label, n: tahap[i] })), per, sum_total: sumTotal, total_keseluruhan: dipakai });
+    res.json({ tahap: ['Total alumni', 'Sudah di database', 'Sudah punya akun', 'Sudah pernah masuk', 'Profil 100% lengkap'].map((label, i) => ({ label, n: tahap[i] })), per, sum_total: sumTotal, total_keseluruhan: dipakai });
   });
   r.get('/kelengkapan-total', ADMIN, async (req, res) => res.json({ totals: await totals() }));
   r.put('/kelengkapan-total', ADMIN, async (req, res) => {

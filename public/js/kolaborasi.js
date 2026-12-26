@@ -41,7 +41,7 @@ async function daftar(el, param) {
     <div class="an-h"><h2 style="margin:0">${esc(judul)}</h2><span>${adm ? `<button class="btn ghost" id="kb-lap">Laporan</button> <a class="btn ghost" href="#/kolaborasi/menunggu">Galang dana menunggu</a> ` : ''}<button class="btn" id="kb-add">${icon('plus')} Buat ajakan</button></span></div>
     ${khusus ? '' : `<p class="muted small" style="margin:4px 0 0">${esc(J(jenis).ket)}</p><div class="kb-chips" id="kb-tab" style="margin-top:12px"></div>`}
     <div class="card" style="margin:14px 0"><div class="g-filter"><input class="in" id="kb-q" placeholder="Cari judul, lokasi, penyelenggara…" maxlength="80">
-      <select class="in" id="kb-st">${opts(R.status, '', 'Semua status')}</select><select class="in" id="kb-kt">${opts(R.kategori, '', 'Semua bidang')}</select><select class="in" id="kb-an">${angOpts('', 'Semua angkatan')}</select></div></div>
+      <select class="in" id="kb-st" aria-label="Status">${opts(R.status, '', 'Semua status')}</select><select class="in" id="kb-kt" aria-label="Kategori">${opts(R.kategori, '', 'Semua bidang')}</select><select class="in" id="kb-an" aria-label="Angkatan">${angOpts('', 'Semua angkatan')}</select></div></div>
     <div id="kb-list"></div><div id="kb-pg" class="pager"></div>`;
   const $ = (s) => el.querySelector(s);
   const drawTab = () => { const t = $('#kb-tab'); if (t) t.innerHTML = [['semua', 'Semua'], ['saya', 'Ajakan saya'], ['ikut', 'Yang saya minati']].map(([k, l]) => `<button class="kb-chip sm ${st.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join(''); };
@@ -69,7 +69,7 @@ function form(x, jenis0, done) {
     <div style="height:12px"></div><div id="f-dyn"></div>
     <div style="height:12px"></div>${field('Bidang', `<select class="in" id="f-ka">${opts(R.kategori, x?.kategori || '', 'Tidak ditentukan')}</select>`)}
     <div style="height:12px"></div>${field('Lokasi', `<input class="in" id="f-lo" maxlength="100" placeholder="Kota, atau Daring" value="${esc(x?.lokasi || '')}">`)}
-    <div style="height:12px"></div>${field('Kontak', `<input class="in" id="f-ko" maxlength="100" placeholder="WhatsApp/email yang boleh dilihat anggota" value="${esc(x?.kontak || '')}">`)}
+    <div style="height:12px"></div>${field('Kontak', `<input class="in" id="f-ko" maxlength="100" placeholder="WhatsApp/email yang boleh dilihat alumni" value="${esc(x?.kontak || '')}">`)}
     ${edit ? '' : `<div style="height:12px"></div>${field('Foto (opsional)', '<input type="file" id="f-fo" accept="image/*,.heic,.heif">', { hint: 'Dikompres otomatis (maks. 3 MB).' })}`}`,
     { size: 'lg', footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="f-ok">Simpan</button>' });
   const $ = (s) => m.el.querySelector(s), err = (t) => { const e = $('#f-err'); e.hidden = !t; e.textContent = t || ''; if (t) e.scrollIntoView({ block: 'nearest' }); };
@@ -117,7 +117,7 @@ async function detail(el, id) {
   el.innerHTML = `<p><a href="#/kolaborasi/${x.jenis}" class="small">← ${esc(x.jenis_label)}</a></p><div class="card gdet">
     ${x.foto ? `<img class="gbig" src="${photoUrl(x.foto)}" alt="">` : ''}
     <div class="an-h" style="margin-top:12px"><div><span class="small muted">${esc(x.jenis_label)}</span><h2 style="margin:2px 0 0">${esc(x.judul)}</h2></div><span>${x.moderasi !== 'Disetujui' ? sb(x.moderasi) : ''}${x.disembunyikan ? badge('Disembunyikan') : ''}${sb(x.status)}</span></div>
-    ${x.moderasi === 'Menunggu' ? `<div class="alert info">${x.admin ? 'Menunggu persetujuan Anda.' : 'Menunggu persetujuan admin; belum tampil untuk anggota lain.'}</div>` : ''}
+    ${x.moderasi === 'Menunggu' ? `<div class="alert info">${x.admin ? 'Menunggu persetujuan Anda.' : 'Menunggu persetujuan admin; belum tampil untuk alumni lain.'}</div>` : ''}
     ${x.moderasi === 'Ditolak' && x.alasan_tolak ? `<div class="alert err"><b>Ditolak:</b> ${esc(x.alasan_tolak)}</div>` : ''}
     <div class="kb-rs">${row(j.org || 'Penyelenggara', esc(x.organisasi))}${row('Bidang', esc(x.kategori))}${row('Lokasi', esc(x.lokasi))}${row(j.batas, x.batas_waktu ? fmtDate(x.batas_waktu) + (expired(x) ? ' (berakhir)' : '') : '')}
       ${row('Kuota', x.kuota ? `${x.diterima} dari ${x.kuota} terisi` : '')}${row('Target dana', x.target_dana ? rp(x.target_dana) : '')}${row('Penyaluran dana', esc(x.info_dana).replace(/\n/g, '<br>'))}

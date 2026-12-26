@@ -130,7 +130,7 @@ module.exports = function agendaRouter({ ADMIN, SECRET } = {}) {
   /* PIC presensi per agenda (admin menugaskan) */
   r.get('/agenda/:id/pic', ADMIN, async (req, res) => res.json({ rows: await q('SELECT u.id,u.name,u.angkatan FROM agenda_pic c JOIN users u ON u.id=c.user_id WHERE c.agenda_id=? ORDER BY u.name', Number(req.params.id)) }));
   r.put('/agenda/:id/pic/:uid', ADMIN, async (req, res) => {
-    const a = await hariH(Number(req.params.id)), u = await q1('SELECT id,name FROM users WHERE id=?', Number(req.params.uid)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
+    const a = await hariH(Number(req.params.id)), u = await q1('SELECT id,name FROM users WHERE id=?', Number(req.params.uid)); if (!u) throw new HttpError(404, 'Alumni tidak ditemukan');
     await run('INSERT OR IGNORE INTO agenda_pic(agenda_id,user_id) VALUES(?,?)', a.id, u.id); await audit(req.user, 'UBAH', 'agenda_pic', a.judul, { pic: u.name, izin: true }, req.ip); res.json({ ok: true });
   });
   r.delete('/agenda/:id/pic/:uid', ADMIN, async (req, res) => { await run('DELETE FROM agenda_pic WHERE agenda_id=? AND user_id=?', Number(req.params.id), Number(req.params.uid)); await audit(req.user, 'UBAH', 'agenda_pic', req.params.id, { uid: req.params.uid, izin: false }, req.ip); res.json({ ok: true }); });
@@ -200,7 +200,7 @@ module.exports = function agendaRouter({ ADMIN, SECRET } = {}) {
   r.put('/agenda/:id/rsvp/:uid', ADMIN, async (req, res) => {
     const status = req.body?.status; if (!['hadir', 'tidak', 'belum'].includes(status)) throw new HttpError(400, 'Status tidak valid');
     const a = await q1('SELECT id,judul,angkatan FROM agenda WHERE id=?', Number(req.params.id)); if (!a) throw new HttpError(404, 'Agenda tidak ditemukan');
-    const u = await q1(`SELECT u.id,u.name FROM users u WHERE u.id=? AND ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''}`, Number(req.params.uid)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan pada agenda ini');
+    const u = await q1(`SELECT u.id,u.name FROM users u WHERE u.id=? AND ${MEMB}${a.angkatan ? ` AND u.angkatan=${Number(a.angkatan)}` : ''}`, Number(req.params.uid)); if (!u) throw new HttpError(404, 'Alumni tidak ditemukan pada agenda ini');
     if (status === 'belum') await run('DELETE FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id);
     else if (await q1('SELECT 1 x FROM agenda_rsvp WHERE agenda_id=? AND user_id=?', a.id, u.id)) await run('UPDATE agenda_rsvp SET status=?, updated_at=? WHERE agenda_id=? AND user_id=?', status, nowStr(), a.id, u.id);
     else await run('INSERT INTO agenda_rsvp(agenda_id,user_id,status,updated_at) VALUES(?,?,?,?)', a.id, u.id, status, nowStr());
@@ -233,7 +233,7 @@ module.exports = function agendaRouter({ ADMIN, SECRET } = {}) {
   /* otorisasi pengelola agenda (admin) */
   r.get('/agenda-penulis', ADMIN, async (req, res) => res.json({ rows: await q('SELECT u.id,u.name,u.username,u.member_no,u.angkatan FROM agenda_penulis w JOIN users u ON u.id=w.user_id ORDER BY u.name') }));
   r.put('/agenda-penulis/:id', ADMIN, async (req, res) => {
-    const u = await q1('SELECT id,name FROM users WHERE id=?', Number(req.params.id)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
+    const u = await q1('SELECT id,name FROM users WHERE id=?', Number(req.params.id)); if (!u) throw new HttpError(404, 'Alumni tidak ditemukan');
     await run('INSERT OR IGNORE INTO agenda_penulis(user_id) VALUES(?)', u.id); await audit(req.user, 'UBAH', 'penulis_agenda', u.name, { izin: true }, req.ip); res.json({ ok: true });
   });
   r.delete('/agenda-penulis/:id', ADMIN, async (req, res) => { await run('DELETE FROM agenda_penulis WHERE user_id=?', Number(req.params.id)); await audit(req.user, 'UBAH', 'penulis_agenda', req.params.id, { izin: false }, req.ip); res.json({ ok: true }); });

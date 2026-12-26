@@ -259,7 +259,7 @@ const view = async (user) => {
 async function completeness(user) {
   const row = await q1('SELECT data, photo, photo2 FROM user_profiles WHERE user_id=?', user.id);
   const p = progress(normData(row?.data), user.name, !!row?.photo, !!row?.photo2, user.angkatan, user.email);
-  return { complete: p.kosong === 0, ...p, contoh: p.missing.slice(0, 4) };
+  return { complete: p.kosong === 0, photo: row?.photo || null, ...p, contoh: p.missing.slice(0, 4) };
 }
 async function progressRows() {
   const us = await cq("SELECT u.id,u.username,u.name,u.email,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
@@ -287,8 +287,8 @@ module.exports = function profileRouter() {
   r.get('/profile-progress/export', staff, async (req, res) => {
     const rows = byAngkatan(await progressRows(), req.query.angkatan).sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'id')); const n = (s) => rows.filter((x) => x.status === s).length;
     const col = (key, label, type = 'text') => ({ key, label, type });
-    await sendDoc(res, { title: 'Pemantauan Kelengkapan Profil', summary: [{ label: 'Total anggota', value: rows.length, type: 'num' }, { label: 'Lengkap', value: n('Lengkap'), type: 'num' }, { label: 'Belum lengkap', value: n('Belum lengkap'), type: 'num' }, { label: 'Belum mulai', value: n('Belum mulai'), type: 'num' }],
-      sections: [{ title: 'Daftar anggota', columns: [col('name', 'Nama'), col('member_no', 'Nomor Anggota'), col('angkatan', 'Angkatan'), col('status', 'Status'), col('pct', 'Kelengkapan (%)', 'num'), col('kosong', 'Isian wajib kosong', 'num'), col('updated_at', 'Terakhir diubah', 'datetime'), col('belum', 'Yang belum diisi')],
+    await sendDoc(res, { title: 'Pemantauan Kelengkapan Profil', summary: [{ label: 'Total alumni', value: rows.length, type: 'num' }, { label: 'Lengkap', value: n('Lengkap'), type: 'num' }, { label: 'Belum lengkap', value: n('Belum lengkap'), type: 'num' }, { label: 'Belum mulai', value: n('Belum mulai'), type: 'num' }],
+      sections: [{ title: 'Daftar alumni', columns: [col('name', 'Nama'), col('member_no', 'Nomor Anggota'), col('angkatan', 'Angkatan'), col('status', 'Status'), col('pct', 'Kelengkapan (%)', 'num'), col('kosong', 'Isian wajib kosong', 'num'), col('updated_at', 'Terakhir diubah', 'datetime'), col('belum', 'Yang belum diisi')],
         rows: rows.map((x) => ({ ...x, belum: x.missing.join('; ') })) }] }, req.query.format || 'xlsx', 'kelengkapan-profil');
   });
   r.get('/wilayah', async (req, res) => {
@@ -301,7 +301,7 @@ module.exports = function profileRouter() {
   r.use(async (req, res, next) => {
     if (!/^\/profile(\/|$)/.test(req.path)) return next();
     const id = Number(req.query.uid); req.tg = req.user;
-    if (req.user.role === 'admin' && id && id !== req.user.id) { const u = await q1('SELECT * FROM users WHERE id=?', id); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan'); req.tg = u; }
+    if (req.user.role === 'admin' && id && id !== req.user.id) { const u = await q1('SELECT * FROM users WHERE id=?', id); if (!u) throw new HttpError(404, 'Alumni tidak ditemukan'); req.tg = u; }
     next();
   });
   /* saran perusahaan/instansi dan bagian, serta daftar organisasi SMA, dari isian anggota lain (instansi rahasia tidak disebut untuk non-admin). Beda huruf besar/kecil dan spasi digabung; ejaan yang paling sering dipakai yang tampil. */
