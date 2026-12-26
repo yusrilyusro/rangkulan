@@ -213,6 +213,19 @@ api.post('/auth/password', async (req, res) => {
   await audit(req.user, 'GANTI_PASSWORD', 'user', req.user.username, null, ip(req)); res.json({ ok: true });
 });
 
+/* ubah email akun: wajib kata sandi; tautan atur ulang sandi yang terlanjur dikirim ke email lama dibatalkan */
+api.post('/auth/email', async (req, res) => {
+  const key = 'email|' + req.user.id; if (throttle(key, 5, 15 * 60e3)) throw new HttpError(429, 'Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.');
+  if (!bcrypt.compareSync(String(req.body?.current || ''), req.user.password_hash)) { strike(key, 15 * 60e3); throw bad('Kata sandi saat ini salah'); }
+  const email = await emailOf(need(req.body.email, 'Email', 120), req.user.id), lama = req.user.email || null;
+  if (email === String(lama || '').toLowerCase()) throw bad('Email baru sama dengan email saat ini');
+  await tx(async () => {
+    await run('UPDATE users SET email=? WHERE id=?', email, req.user.id); await run("DELETE FROM email_tokens WHERE user_id=? AND purpose='reset' AND used_at IS NULL", req.user.id);
+    await audit(req.user, 'UBAH_EMAIL', 'user', req.user.username, { lama, baru: email }, ip(req));
+  });
+  res.json({ ok: true, email });
+});
+
 api.use(require('./profile')());
 api.use(require('./alumni')({ ADMIN }));
 api.use(require('./berpulang')({ ADMIN }));

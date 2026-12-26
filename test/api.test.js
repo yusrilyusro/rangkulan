@@ -128,10 +128,10 @@ test('profil: validasi format (WhatsApp, tanggal lahir, wilayah, Instagram)', as
 });
 
 test('profil tanpa foto tidak bisa 100%; direktori menyembunyikan kontak sesuai pilihan privasi', async () => {
-  const cici = await login('ciciparamita', 'sandi-awal-1');
+  const cici = await login('ciciparamita', 'sandi-awal-1'); assert.equal((await cici.post('/auth/email', { email: 'cici@example.com', current: 'sandi-awal-1' })).status, 200);
   const r = await cici.put('/profile', { draft: true, ...COMPLETE({ identity: { ...COMPLETE().identity, sembunyikan_wa: true, sembunyikan_tiktok: true }, social: { email: 'a@example.com', instagram: '@alumni', tiktok: '@cici' } }) }); assert.equal(r.status, 200);
   const viewer = await login('ani@example.com', 'sandi-awal-1'); const a = await ensureAdmin();
-  const hidden = (await viewer.get('/alumni/IKB-0003')).body; assert.equal(hidden.kontak_disembunyikan, true); assert.equal(hidden.kontak.whatsapp, ''); assert.equal(hidden.kontak.tiktok, ''); assert.equal(hidden.kontak.email, 'a@example.com', 'email selalu tampil'); assert.equal(hidden.kontak.instagram, 'alumni', 'Instagram selalu tampil');
+  const hidden = (await viewer.get('/alumni/IKB-0003')).body; assert.equal(hidden.kontak_disembunyikan, true); assert.equal(hidden.kontak.whatsapp, ''); assert.equal(hidden.kontak.tiktok, ''); assert.equal(hidden.kontak.email, 'cici@example.com', 'email akun selalu tampil, bukan email dari isian profil'); assert.equal(hidden.kontak.instagram, 'alumni', 'Instagram selalu tampil');
   { const ak = (await a.get('/alumni/IKB-0003')).body.kontak; assert.equal(ak.whatsapp, '+6281234567890', 'admin tetap melihat WhatsApp'); assert.equal(ak.tiktok, 'cici'); }
   await cici.put('/profile', { draft: true, ...COMPLETE({ social: { email: 'a@example.com', instagram: '@alumni', tiktok: '@cici' } }) });
   { const k = (await viewer.get('/alumni/IKB-0003')).body.kontak; assert.equal(k.whatsapp, '+6281234567890'); assert.equal(k.tiktok, 'cici'); }
@@ -204,7 +204,7 @@ test('akses menu: syarat dasar dan 100% per menu, setelan admin, data terkunci t
     for (const u of ['/ulang-tahun?bulan=1', '/kegiatan?bulan=2026-01', '/agenda-notif', '/angkatan', '/peta', '/kampus-data', '/alumni-ringkasan', '/berpulang', '/kolaborasi/hitung', '/galeri/alumni', '/ALUMNI', '/alumni/', '/tidak-ada']) assert.equal((await al.get(u)).status, 403, u);
     assert.equal((await al.put('/agenda/1/rsvp', { status: 'hadir' })).body.locked, true, 'RSVP ikut terkunci');
     // Identitas + Alamat tanpa foto belum cukup; dengan foto, menu dasar terbuka
-    const { identity, address, social } = COMPLETE(); assert.equal((await al.put('/profile', { draft: true, angkatan: 5, identity, address, social: { ...social, email: 'bima.uji@example.com' } })).status, 200); assert.equal((await al.get('/agenda')).status, 403, 'foto belum ada');
+    const { identity, address, social } = COMPLETE(); assert.equal((await al.put('/profile', { draft: true, angkatan: 5, identity, address, social })).status, 200); assert.equal((await al.post('/auth/email', { email: 'bima.uji@example.com', current: 'sandi-awal-1' })).status, 200); assert.equal((await al.get('/agenda')).status, 403, 'foto belum ada');
     const { run } = require('../server/db'); await run("UPDATE user_profiles SET photo='uji.jpg' WHERE user_id=(SELECT id FROM users WHERE username='bimasakti')");
     assert.deepEqual(await cek(), { ...semua(403), home: 200, agenda: 200, struktur: 200 }); assert.notEqual((await al.put('/agenda/999999/rsvp', { status: 'hadir' })).status, 403);
     const me = (await al.get('/auth/me')).body; assert.equal(me.user.email, 'bima.uji@example.com'); assert.deepEqual([me.akses.home, me.akses.galeri], [{ syarat: 'dasar', ok: true }, { syarat: 'penuh', ok: false }]); assert.equal(me.progress.bagian.find((b) => b.key === 'foto').kosong, 0);
@@ -447,6 +447,19 @@ test('mode shadow: STIN/BIN/intelijen hanya tampil nama dan domisili untuk non-a
   assert.equal((await a.get('/users?q=Xena')).body.rows[0].mode, 'show'); assert.equal((await v.get('/alumni/IKB-0101')).body.profil_terisi, true, 'override Show menampilkan penuh');
   assert.equal((await a.put('/users/' + row.id, { mode: 'ngawur' })).status, 400);
   await a.put('/users/' + row.id, { mode: '' }); assert.equal((await a.get('/users?q=Xena')).body.rows[0].mode, 'shadow');
+});
+
+test('email akun: diubah di menu Akun dengan kata sandi, tidak lewat profil', async () => {
+  const a = await ensureAdmin(), { q1, run } = require('../server/db'); const mk = async (b) => { const u = (await a.post('/users', { angkatan: 5, password: 'sandi-email-1', ...b })).body; return { u, c: await login(u.username, 'sandi-email-1') }; };
+  const x = await mk({ name: 'Email Kosong' }), y = await mk({ name: 'Email Ada', email: 'ada.email@contoh.id' }); const kurang = async () => (await x.c.get('/profile')).body.progress.bagian[0].missing.includes('Email');
+  assert.equal(await kurang(), true); const p = await x.c.put('/profile', { draft: true, social: { email: 'lewat.profil@contoh.id', instagram: 'abc' } }); assert.equal(p.status, 200); assert.equal(p.body.account.email, null, 'profil tidak mengubah email akun'); assert.ok(!('email' in p.body.profile.social)); assert.equal(await kurang(), true);
+  const ubah = (c, email, current = 'sandi-email-1') => c.post('/auth/email', { email, current });
+  assert.equal((await ubah(x.c, 'baru@contoh.id', 'salah')).status, 400); assert.equal((await ubah(x.c, 'bukan-email')).status, 400); assert.equal((await ubah(x.c, '')).status, 400); assert.equal((await ubah(x.c, 'ADA.email@contoh.id')).status, 409); assert.equal((await client().post('/auth/email', { email: 'z@contoh.id' })).status, 401);
+  await run("INSERT INTO email_tokens(token_hash,purpose,user_id,email,expires_at,created_at) VALUES('uji-email','reset',?,'ada.email@contoh.id','2999-01-01','2025-01-01')", y.u.id);
+  assert.equal((await ubah(x.c, 'Baru@Contoh.id')).body.email, 'baru@contoh.id'); assert.equal(await kurang(), false); assert.equal((await ubah(x.c, 'baru@contoh.id')).status, 400, 'sama dengan yang sekarang'); await login('baru@contoh.id', 'sandi-email-1');
+  assert.equal((await ubah(y.c, 'ada.baru@contoh.id')).status, 200); assert.equal(await q1("SELECT 1 FROM email_tokens WHERE token_hash='uji-email'"), undefined, 'tautan reset ke email lama batal'); assert.equal((await x.c.get('/alumni/ID' + y.u.id)).body.kontak.email, 'ada.baru@contoh.id');
+  assert.ok(!JSON.stringify((await x.c.get('/alumni?limit=60')).body.rows).includes('@'), 'daftar direktori tidak memuat email');
+  for (let i = 0; i < 5; i++) await ubah(y.c, 'c@contoh.id', 'salah'); assert.equal((await ubah(y.c, 'c@contoh.id')).status, 429);
 });
 
 test('organisasi SMA: daftar isian, gabung ejaan, dan pilihan di formulir profil', async () => {

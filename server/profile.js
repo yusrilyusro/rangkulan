@@ -185,11 +185,12 @@ function normData(raw) {
 /* halaman pada formulir profil, berurutan */
 const BAGIAN = [['identitas', 'Identitas'], ['foto', 'Foto'], ['alamat', 'Alamat'], ['pendidikan', 'Pendidikan Lanjut'], ['pekerjaan', 'Pekerjaan'], ['pencapaian', 'Pencapaian dan Penghargaan'], ['organisasi', 'Organisasi dan Kontribusi'], ['minat', 'Minat'], ['darurat', 'Kontak Darurat'], ['sosmed', 'Media Sosial dan Privasi']];
 /* daftar pemeriksaan isian wajib: [label, terisi?, bagian]. Tidak wajib: foto seremoni, pencapaian, lokasi kerja, media sosial, karier impian, kalimat motivasi. */
-function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
+/* email diambil dari akun (users.email), bukan dari isian profil; diubah di menu Akun */
+function checks(d, name, hasPhoto, hasPhoto2, angkatan, email) {
   const c = []; let bag = ''; const need = (ok, l) => c.push([l, !!(Array.isArray(ok) ? ok.length : ok), bag]);
   const i = d.identity;
   bag = 'identitas';
-  need(name, 'Nama lengkap'); need(i.nama_panggilan, 'Nama panggilan'); need(d.social.email, 'Email'); need(i.whatsapp, 'Nomor WhatsApp'); need(angkatan, 'Angkatan'); need(i.jurusan_sma, 'Jurusan di SMA'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.agama, 'Agama'); need(i.golongan_darah, 'Golongan darah'); need(i.status_kawin, 'Status perkawinan');
+  need(name, 'Nama lengkap'); need(i.nama_panggilan, 'Nama panggilan'); need(email, 'Email'); need(i.whatsapp, 'Nomor WhatsApp'); need(angkatan, 'Angkatan'); need(i.jurusan_sma, 'Jurusan di SMA'); need(i.jenis_kelamin, 'Jenis kelamin'); need(i.tempat_lahir, 'Tempat lahir'); need(i.tanggal_lahir, 'Tanggal lahir'); need(i.agama, 'Agama'); need(i.golongan_darah, 'Golongan darah'); need(i.status_kawin, 'Status perkawinan');
   bag = 'foto'; need(hasPhoto, 'Foto profil');
   bag = 'alamat';
   const doms = domList(d.address); need(doms.length, 'Domisili: isi alamat');
@@ -217,7 +218,7 @@ function checks(d, name, hasPhoto, hasPhoto2, angkatan) {
   return c;
 }
 const missing = (...a) => checks(...a).filter(([, ok]) => !ok).map(([l]) => l);
-const progress = (d, name, hasPhoto, hasPhoto2, angkatan) => { const c = checks(d, name, hasPhoto, hasPhoto2, angkatan); const miss = c.filter(([, ok]) => !ok).map(([l]) => l);
+const progress = (d, name, hasPhoto, hasPhoto2, angkatan, email) => { const c = checks(d, name, hasPhoto, hasPhoto2, angkatan, email); const miss = c.filter(([, ok]) => !ok).map(([l]) => l);
   const bagian = BAGIAN.map(([key, label]) => { const x = c.filter((y) => y[2] === key); return { key, label, total: x.length, missing: x.filter((y) => !y[1]).map((y) => y[0]) }; });
   return { total: c.length, kosong: miss.length, missing: miss, bagian, pct: miss.length ? Math.min(99, Math.round(((c.length - miss.length) / c.length) * 100)) : 100 }; };
 
@@ -234,16 +235,15 @@ function clean(b) {
     const w = full.split(' ').find((x) => !/^\p{Lu}/u.test(x)); if (w) throw bad(`Nama lengkap: kata "${w}" harus diawali huruf kapital (mis. Muhammad Arif Febrianto).`); }
   const hobi = Array.isArray(it.hobi) ? [...new Set(it.hobi.map((x) => str(x, 60)))] : []; for (const h of hobi) if (!OPT.hobi.includes(h)) throw bad('Pilihan hobi tidak valid');
   const minat = Array.isArray(it.minat) ? [...new Set(it.minat.map((x) => str(x, 60)))] : []; for (const m of minat) if (!OPT.minat.includes(m)) throw bad('Pilihan minat tidak valid');
-  const email = str(so.email, 120); if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Format email tidak valid');
   const ktp = address(ad.ktp, 'alamat asal');
   const dom = domisili(Array.isArray(ad.domisili_list) ? ad.domisili_list : ad.domisili && typeof ad.domisili === 'object' ? [{ ...ad.domisili, saat_ini: true }] : []);
-  return { full_name: full, email, angkatan: ang, data: {
+  return { full_name: full, angkatan: ang, data: {
     identity: { gelar_depan: str(id.gelar_depan, 30), gelar_belakang: str(id.gelar_belakang, 50), nama_panggilan: str(id.nama_panggilan, 50), jenis_kelamin: optEnum(id.jenis_kelamin, OPT.jenis_kelamin, 'Jenis kelamin'), agama: optEnum(id.agama, OPT.agama, 'Agama'), golongan_darah: optEnum(id.golongan_darah, OPT.golongan_darah, 'Golongan darah'), tempat_lahir: str(id.tempat_lahir, 100), tanggal_lahir: birthDate(id.tanggal_lahir), whatsapp: phone(id.whatsapp, 'Nomor WhatsApp'), jurusan_sma: optEnum(id.jurusan_sma, OPT.jurusan_sma, 'Jurusan di SMA'), status_kawin: optEnum(id.status_kawin, OPT.status_kawin, 'Status perkawinan'), sembunyikan_wa: !!id.sembunyikan_wa, sembunyikan_tiktok: !!id.sembunyikan_tiktok },
     edu_ada: eduAda, education: eduAda === 'tidak' ? [] : education(b.education), jobs_ada: jobsAda, jobs: jobsAda === 'tidak' ? [] : jobs(b.jobs),
     orgs_sma_ada: smaAda, orgs_sma: smaAda === 'tidak' ? [] : orgs(b.orgs_sma, 'organisasi SMA Kebangsaan', 'organisasi SMA Kebangsaan'),
     orgs_ada: orgsAda, orgs: orgsAda === 'tidak' ? [] : orgs(b.orgs), achievements: achievements(b.achievements), kontribusi_ada: kontAda, kontribusi: kontAda === 'tidak' ? [] : kontribusi(b.kontribusi),
     address: { ktp, domisili_list: dom },
-    social: { email, ...sosmed(so) },
+    social: sosmed(so),
     emergency: { nama: str(em.nama, 100), hubungan: optEnum(em.hubungan, OPT.hubungan, 'Hubungan kontak darurat'), whatsapp: phone(em.whatsapp, 'Nomor WhatsApp kontak darurat') },
     interests: { hobi, hobi_lain: hobi.includes('Lainnya') ? str(it.hobi_lain, 100) : '', minat, minat_lain: minat.includes('Lainnya') ? str(it.minat_lain, 100) : '', karir_impian: str(it.karir_impian, 100), motivasi: str(it.motivasi, 200) },
   } };
@@ -253,18 +253,18 @@ function clean(b) {
 const view = async (user) => {
   const row = await q1('SELECT * FROM user_profiles WHERE user_id=?', user.id); const d = normData(row?.data);
   return { account: { id: user.id, username: user.username, name: user.name, role: user.role, member_no: user.member_no || null, angkatan: user.angkatan || null, email: user.email || null },
-    profile: row ? JSON.parse(row.data) : null, photo: row?.photo || null, photo2: row?.photo2 || null, updated_at: row?.updated_at || null, options: OPT, sosmed: SOSMED, progress: progress(d, user.name, !!row?.photo, !!row?.photo2, user.angkatan) };
+    profile: row ? JSON.parse(row.data) : null, photo: row?.photo || null, photo2: row?.photo2 || null, updated_at: row?.updated_at || null, options: OPT, sosmed: SOSMED, progress: progress(d, user.name, !!row?.photo, !!row?.photo2, user.angkatan, user.email) };
 };
 /* kelengkapan untuk kunci profil, banner di Homepage, dan pemantauan admin */
 async function completeness(user) {
   const row = await q1('SELECT data, photo, photo2 FROM user_profiles WHERE user_id=?', user.id);
-  const p = progress(normData(row?.data), user.name, !!row?.photo, !!row?.photo2, user.angkatan);
+  const p = progress(normData(row?.data), user.name, !!row?.photo, !!row?.photo2, user.angkatan, user.email);
   return { complete: p.kosong === 0, ...p, contoh: p.missing.slice(0, 4) };
 }
 async function progressRows() {
-  const us = await cq("SELECT u.id,u.username,u.name,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
+  const us = await cq("SELECT u.id,u.username,u.name,u.email,u.role,u.member_no,u.angkatan,p.data,p.photo,p.photo2,p.updated_at FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin' ORDER BY u.name");
   return us.map((u) => {
-    const started = !!(u.data && Object.keys(JSON.parse(u.data)).length); const p = progress(normData(u.data), u.name, !!u.photo, !!u.photo2, u.angkatan);
+    const started = !!(u.data && Object.keys(JSON.parse(u.data)).length); const p = progress(normData(u.data), u.name, !!u.photo, !!u.photo2, u.angkatan, u.email);
     return { id: u.id, name: u.name, username: u.username, member_no: u.member_no || '', angkatan: u.angkatan || '', status: !p.kosong ? 'Lengkap' : (started || u.photo || u.photo2 ? 'Belum lengkap' : 'Belum mulai'),
       pct: p.pct, kosong: p.kosong, missing: p.missing, updated_at: u.updated_at || null };
   });
@@ -317,15 +317,11 @@ module.exports = function profileRouter() {
   });
   r.get('/profile', async (req, res) => res.json(await view(req.tg)));
   r.put('/profile', async (req, res) => {
-    const { full_name, email, angkatan, data } = clean(req.body || {}); const t = nowStr();
+    const { full_name, angkatan, data } = clean(req.body || {}); const t = nowStr();
     const cur = await q1('SELECT data, photo, photo2 FROM user_profiles WHERE user_id=?', req.tg.id);
     { const old = normData(cur?.data).address; keepDetail(data.address.ktp, old.ktp); keepDetail(data.address.domisili_list[0], currentDom(old)); }
-    const miss = missing(data, full_name || req.tg.name, !!cur?.photo, !!cur?.photo2, angkatan || req.tg.angkatan);
+    const miss = missing(data, full_name || req.tg.name, !!cur?.photo, !!cur?.photo2, angkatan || req.tg.angkatan, req.tg.email);
     if (!req.body?.draft && miss.length) throw bad(`Lengkapi isian wajib: ${miss.slice(0, 8).join(', ')}${miss.length > 8 ? ` dan ${miss.length - 8} isian lainnya` : ''}`);
-    if (email && email.toLowerCase() !== String(req.tg.email || '').toLowerCase()) {
-      if (await q1('SELECT 1 FROM users WHERE lower(email)=? AND id<>?', email.toLowerCase(), req.tg.id)) throw new HttpError(409, 'Email sudah dipakai anggota lain');
-      await run('UPDATE users SET email=? WHERE id=?', email, req.tg.id);
-    }
     await run('INSERT INTO user_profiles(user_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at', req.tg.id, JSON.stringify(data), t);
     if (angkatan && angkatan !== req.tg.angkatan) await run('UPDATE users SET angkatan=? WHERE id=?', angkatan, req.tg.id);
     if (full_name && full_name !== req.tg.name) await run('UPDATE users SET name=? WHERE id=?', full_name, req.tg.id);

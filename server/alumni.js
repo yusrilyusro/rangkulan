@@ -9,7 +9,7 @@ const KAB = require('./data/kab.json');
 const NEG = require('./data/negara.json'); const NEGK = Object.fromEntries(NEG.map((c) => [c.k, c]));
 
 const NO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/;
-const SELECT = `SELECT u.id, u.member_no, u.name, u.angkatan, u.dir_label, u.mode_override, p.data, p.photo, p.photo2,
+const SELECT = `SELECT u.id, u.member_no, u.name, u.email, u.angkatan, u.dir_label, u.mode_override, p.data, p.photo, p.photo2,
     EXISTS(SELECT 1 FROM org_members o WHERE (o.member_no=u.member_no OR lower(o.name)=lower(u.name)) AND o.status='Aktif') pengurus
   FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.active=1 AND u.username<>'admin'`;
 /* mode shadow (non-admin yang melihat): hanya nama, foto profil, dan kota domisili; tanpa nomor anggota dan angkatan (juga tidak ditemukan lewat keduanya), selebihnya dianggap belum diisi */
@@ -38,7 +38,7 @@ const terkini = (d) => pekerjaan(d.jobs)[0]?.t || '';
 
 function card(r) {
   const d = normData(r.data);
-  return { key: r.shadow ? null : r.member_no || 'ID' + r.id, /* tanpa key: kartu tidak dapat dibuka */ member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: negaraOf(d) ? [negaraOf(d).kota_ln, NEGK[negaraOf(d).negara].n].filter(Boolean).join(', ') : domisili(d), negara: negaraOf(d)?.negara || '', kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d), lengkap: progress(d, r.name, !!r.photo, !!r.photo2, r.angkatan).kosong === 0 };
+  return { key: r.shadow ? null : r.member_no || 'ID' + r.id, /* tanpa key: kartu tidak dapat dibuka */ member_no: r.member_no, name: r.name, panggilan: d.identity.nama_panggilan || '', angkatan: r.angkatan, status: status(r), photo: r.photo || null, kota: negaraOf(d) ? [negaraOf(d).kota_ln, NEGK[negaraOf(d).negara].n].filter(Boolean).join(', ') : domisili(d), negara: negaraOf(d)?.negara || '', kab: kabKode(d), provinsi: provinsi(d), pekerjaan: terkini(d), lengkap: progress(d, r.name, !!r.photo, !!r.photo2, r.angkatan, r.email).kosong === 0 };
 }
 
 /* Ringkasan: statistik deskriptif seluruh anggota. Nilai kosong dihitung sebagai "Belum diisi". */
@@ -299,7 +299,7 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     const vWa = !!(vi.sembunyikan_wa ?? vi.sembunyikan_kontak), vTt = !!(vi.sembunyikan_tiktok ?? vi.sembunyikan_kontak); const hWa = !adm && (vWa || !!(i.sembunyikan_wa ?? i.sembunyikan_kontak)), hTt = !adm && (vTt || !!(i.sembunyikan_tiktok ?? i.sembunyikan_kontak));
     res.json({ ...card(x), gelar_depan: d.identity.gelar_depan || '', gelar_belakang: d.identity.gelar_belakang || '', profil_terisi: !!(x.data && x.data !== '{}'), pendidikan: pendidikan(d.education), pekerjaan: pekerjaan(d.jobs), organisasi: organisasi(d.orgs), organisasi_sma: organisasi(d.orgs_sma), foto_seremoni: x.photo2 || null, status_kawin: d.identity.status_kawin || '', pencapaian: pencapaian(d.achievements),
       jurusan_sma: d.identity.jurusan_sma || '', hobi: tags(d.interests.hobi, d.interests.hobi_lain), minat: tags(d.interests.minat, d.interests.minat_lain), karir_impian: d.interests.karir_impian || '', motivasi: d.interests.motivasi || '', kontak_disembunyikan: hWa || hTt, anda_wa: vWa, anda_tiktok: vTt, wa_disembunyikan: hWa, tiktok_disembunyikan: hTt,
-      kontak: { email: so.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', facebook: so.facebook || '', twitter: so.twitter || '', threads: so.threads || '', lainnya: Array.isArray(so.lainnya) ? so.lainnya : [], whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
+      kontak: { email: x.email || '', linkedin: so.linkedin || '', instagram: so.instagram || '', tiktok: hTt ? '' : so.tiktok || '', facebook: so.facebook || '', twitter: so.twitter || '', threads: so.threads || '', lainnya: Array.isArray(so.lainnya) ? so.lainnya : [], whatsapp: hWa ? '' : d.identity.whatsapp || '' } });
   });
 
   /* Ulang tahun: hanya bulan-tanggal yang dibuka (tahun lahir tidak ditampilkan). ?bulan=1..12 (bawaan: bulan ini) */

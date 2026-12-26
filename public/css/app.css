@@ -231,3 +231,4 @@ fieldset.addr{margin-top:16px}.pf-sec>fieldset.addr:first-child,.pf-sec>h3+field
 @media(max-width:640px){body:has(.pf-save) #toasts{bottom:88px}}
 .acard.mati:hover{box-shadow:none;transform:none}
 .acard.mati b{white-space:normal}.acard.mati .acard-a{color:var(--muted)}
+.ak-e{display:flex;align-items:center;justify-content:flex-end;gap:6px 10px;flex-wrap:wrap;min-width:0}.ak-e b{overflow-wrap:anywhere;text-align:right}.ak #em:not([hidden]){margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}.ak #em[hidden]{display:none}.ak-b{display:flex;gap:10px;flex-wrap:wrap}
