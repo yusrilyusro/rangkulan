@@ -294,8 +294,8 @@ module.exports = function alumniRouter({ ADMIN } = {}) {
     res.json({ total: rows.length, angkatan, sections: sections(rows.map((x) => (x.data && x.data !== '{}' ? normData(x.data) : null))) });
   });
   r.get('/alumni/:no', async (req, res) => {
-    if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Anggota tidak ditemukan');
-    const byId = /^ID\d+$/i.test(req.params.no); let x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Anggota tidak ditemukan'); x = shade(req, [x])[0]; if (x.shadow) throw new HttpError(403, 'Profil alumni ini tidak dapat dibuka');
+    if (!NO_RE.test(req.params.no) && !/^ID\d+$/i.test(req.params.no)) throw new HttpError(404, 'Alumni tidak ditemukan');
+    const byId = /^ID\d+$/i.test(req.params.no); let x = await q1(SELECT + (byId ? ' AND u.id=?' : ' AND u.member_no=?'), byId ? Number(req.params.no.slice(2)) : req.params.no.toUpperCase()); if (!x) throw new HttpError(404, 'Alumni tidak ditemukan'); x = shade(req, [x])[0]; if (x.shadow) throw new HttpError(403, 'Profil alumni ini tidak dapat dibuka');
     const d = normData(x.data); const so = d.social; const adm = req.user.role === 'admin', i = d.identity;
     /* yang menyembunyikan kontaknya sendiri juga tidak dapat melihat WhatsApp/TikTok orang lain */
     const vp = adm ? null : await q1('SELECT data FROM user_profiles WHERE user_id=?', req.user.id); const vi = vp ? normData(vp.data).identity : {};

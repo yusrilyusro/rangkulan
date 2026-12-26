@@ -1,4 +1,4 @@
-import { ROLE, state, angLabel, angOpts, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, modal, MAX_UPLOAD, avatar } from './core.js';
+import { ROLE, state, angLabel, angOpts, api, esc, icon, toast, busy, opts, eyeify, photoUrl, confirmBox, compressImage, modal, uid as idOf, MAX_UPLOAD, avatar } from './core.js';
 import { refreshMe, menus } from './main.js';
 
 const get = (o, path, d = '') => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o) ?? d;
@@ -31,10 +31,14 @@ function score(text, q, fuzzy) {
 const rank = (list, q, txt, fuzzy) => list.map((x, i) => [score(txt(x), q, fuzzy), i, x]).filter((x) => x[0]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map((x) => x[2]);
 /* papan ketik: panah memilih, Enter mengambil (tanpa mengirim formulir), Escape menutup */
 function cbKeys(input, list, choose) {
-  input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false'); new MutationObserver(() => input.setAttribute('aria-expanded', String(!list.hidden))).observe(list, { attributes: true, attributeFilter: ['hidden'] });
+  const lid = idOf(list, 'cbl'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Pilihan');
+  for (const [k, v] of [['role', 'combobox'], ['aria-expanded', 'false'], ['aria-controls', lid], ['aria-autocomplete', 'list'], ['aria-haspopup', 'listbox']]) input.setAttribute(k, v);
+  const aktif = () => { const o = list.hidden ? null : list.querySelector('.cb-o.on'); if (o) input.setAttribute('aria-activedescendant', o.id); else input.removeAttribute('aria-activedescendant'); };
+  new MutationObserver(() => { input.setAttribute('aria-expanded', String(!list.hidden)); aktif(); }).observe(list, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { [...list.children].forEach((o, n) => { const p = o.classList.contains('cb-o'); o.id = `${lid}-${n}`; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', String(p && o.textContent === input.value)); if (!p) o.setAttribute('aria-disabled', 'true'); }); aktif(); }).observe(list, { childList: true });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') e.preventDefault(); if (list.hidden) return; const it = [...list.querySelectorAll('.cb-o')]; let i = it.findIndex((x) => x.classList.contains('on'));
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!it.length) return; it[i]?.classList.remove('on'); i = (i + (e.key === 'ArrowDown' ? 1 : i < 0 ? 0 : -1) + it.length) % it.length; it[i].classList.add('on'); it[i].scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!it.length) return; it[i]?.classList.remove('on'); i = (i + (e.key === 'ArrowDown' ? 1 : i < 0 ? 0 : -1) + it.length) % it.length; it[i].classList.add('on'); it[i].scrollIntoView({ block: 'nearest' }); aktif(); }
     else if (e.key === 'Enter' && it[i]) choose(it[i]); else if (e.key === 'Escape') list.hidden = true;
   });
   list.onmousedown = (e) => { e.preventDefault(); const o = e.target.closest('.cb-o'); if (o) choose(o); };
@@ -44,7 +48,7 @@ const cbBox = (after) => { const w = document.createElement('div'); w.className 
 function cbSync(s) { const c = s._cb; if (!c) return; const o = s.selectedOptions[0]; c.input.value = s.value && o ? o.textContent : ''; c.input.disabled = s.disabled; c.input.placeholder = s.options[0]?.textContent || ''; }
 function cbEnhance(s) {
   if (s._cb) return; const { w, list } = cbBox(s); const input = document.createElement('input'); input.className = 'in'; input.autocomplete = 'off'; input.setAttribute('aria-label', s.closest('div')?.querySelector('label.f')?.textContent.replace('*', '').trim() || '');
-  s.style.display = 'none'; w.append(input, list); s._cb = { input, list };
+  s.style.display = 'none'; w.append(input, list); s._cb = { input, list }; const lb = s.parentElement.querySelector(':scope > label.f'); if (lb) { lb.htmlFor = idOf(input, 'cb'); lb.dataset.ok = 1; if (lb.querySelector('.req')) input.setAttribute('aria-required', 'true'); }
   const render = (t) => { const all = [...s.options].filter((o) => o.value); let it = rank(all, t, (o) => o.textContent); const none = !it.length; if (none) it = all.filter((o) => o.value === 'Lainnya'); list.innerHTML = it.length ? (none ? '<div class="cb-e">Tidak ada yang cocok. Pilih Lainnya bila belum ada.</div>' : '') + it.slice(0, 200).map((o) => `<div class="cb-o" data-v="${esc(o.value)}">${esc(o.textContent)}</div>`).join('') : '<div class="cb-e">Tidak ada yang cocok</div>'; list.hidden = false; list.scrollTop = 0; };
   input.onfocus = () => { input.select(); render(''); }; input.oninput = () => render(input.value);
   cbKeys(input, list, (o) => { s.value = o.dataset.v; list.hidden = true; cbSync(s); s.dispatchEvent(new Event('change', { bubbles: true })); input.blur(); });
@@ -153,7 +157,7 @@ export default async function (el, { tab } = {}) {
     ${f('Gelar Depan', inp('identity.gelar_depan', val('identity.gelar_depan'), { max: 30, ph: 'mis. Dr., Ir., drg.' }))}${f('Gelar Belakang', inp('identity.gelar_belakang', val('identity.gelar_belakang'), { max: 50, ph: 'mis. S.Kom., M.T.' }))}
     ${f('Nomor Anggota', `<input class="in" value="${esc(d.account.member_no || '')}" placeholder="Belum diberikan" disabled>`, '', 'Diberikan oleh administrator.')}${f('Angkatan *', `<select class="in" name="angkatan">${angOpts(d.account.angkatan, 'Pilih angkatan…')}</select>`)}
     ${f('Jenis Kelamin *', radios('identity.jenis_kelamin', O.jenis_kelamin.map((x) => [x, x]), val('identity.jenis_kelamin')))}${f('Agama *', sel('identity.agama', O.agama, val('identity.agama'), 'Pilih agama…'))}${f('Golongan Darah *', radios('identity.golongan_darah', O.golongan_darah.map((x) => [x, x]), val('identity.golongan_darah')))}
-    ${f('Tempat Lahir *', inp('identity.tempat_lahir', val('identity.tempat_lahir'), { ph: 'Kota/kabupaten tempat lahir' }))}${f('Tanggal Lahir *', `<input class="in" type="date" name="identity.tanggal_lahir" value="${esc(val('identity.tanggal_lahir'))}" min="1930-01-01" max="${today()}">`, '', 'Hanya tanggal dan bulan yang tampil untuk anggota lain.')}
+    ${f('Tempat Lahir *', inp('identity.tempat_lahir', val('identity.tempat_lahir'), { ph: 'Kota/kabupaten tempat lahir' }))}${f('Tanggal Lahir *', `<input class="in" type="date" name="identity.tanggal_lahir" value="${esc(val('identity.tanggal_lahir'))}" min="1930-01-01" max="${today()}">`, '', 'Hanya tanggal dan bulan yang tampil untuk alumni lain.')}
     ${f('Email *', inp('social.email', val('social.email', d.account.email || ''), { type: 'email', max: 120 }))}${f('Nomor WhatsApp *', inp('identity.whatsapp', val('identity.whatsapp'), { type: 'tel', ph: '0812xxxxxxxx', max: 20 }))}${f('Jurusan di SMA *', sel('identity.jurusan_sma', O.jurusan_sma, val('identity.jurusan_sma'), 'Pilih jurusan…'))}${f('Status Perkawinan *', sel('identity.status_kawin', O.status_kawin, val('identity.status_kawin'), 'Pilih status…'))}</div>`)}
   </div>
   <div data-step="1" hidden>
@@ -189,7 +193,7 @@ export default async function (el, { tab } = {}) {
   </div>
   <div data-step="9" hidden>
   ${sec('Media Sosial', `<div id="sos"></div><button type="button" class="btn ghost sm" id="sos-add">${icon('plus')} Tambah media sosial</button>`)}
-  ${sec('Privasi Kontak', `<p class="small muted" style="margin:0 0 10px">Email dan media sosial Anda tampil di direktori alumni. Kontak berikut dapat Anda sembunyikan dari anggota lain:</p><div style="display:grid;gap:10px"><label class="chk"><input type="checkbox" name="identity.sembunyikan_wa" ${val('identity.sembunyikan_wa', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan nomor WhatsApp saya</label><label class="chk"><input type="checkbox" name="identity.sembunyikan_tiktok" ${val('identity.sembunyikan_tiktok', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan TikTok saya</label></div>`)}
+  ${sec('Privasi Kontak', `<p class="small muted" style="margin:0 0 10px">Email dan media sosial Anda tampil di direktori alumni. Kontak berikut dapat Anda sembunyikan dari alumni lain:</p><div style="display:grid;gap:10px"><label class="chk"><input type="checkbox" name="identity.sembunyikan_wa" ${val('identity.sembunyikan_wa', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan nomor WhatsApp saya</label><label class="chk"><input type="checkbox" name="identity.sembunyikan_tiktok" ${val('identity.sembunyikan_tiktok', val('identity.sembunyikan_kontak', false)) ? 'checked' : ''}> Sembunyikan TikTok saya</label></div>`)}
   </div>
   <div class="pf-save"><button class="btn ghost" id="pf-back" type="button">${icon('chevleft')} Kembali</button><span class="small muted" id="pf-saved">${d.updated_at ? '<span class="pf-lama">Terakhir disimpan</span> ' + esc(d.updated_at.slice(8, 10) + '/' + d.updated_at.slice(5, 7) + '/' + d.updated_at.slice(0, 4) + ' ' + d.updated_at.slice(11, 16)) : ''}</span><button class="btn" id="pf-next" type="submit"></button></div></form>`;
 
@@ -203,7 +207,7 @@ export default async function (el, { tab } = {}) {
   el.querySelectorAll('[data-file]').forEach((inpf) => { inpf.onchange = async (e) => {
     const k = inpf.dataset.file; const file = e.target.files[0]; e.target.value = ''; if (!file) return; const err = el.querySelector(`[data-perr=${k}]`); err.textContent = '';
     if (file.size > MAX_UPLOAD) { err.textContent = 'Foto terlalu besar (maksimal 25 MB sebelum dikompres)'; return; }
-    try { let blob = await compressImage(file, k === 'photo' ? 1600 : 1400); if (k === 'photo') { blob = await cropCircle(blob); if (!blob) return; } const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch(purl(k), { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); PH[k] = j.file; drawPhoto(); setProg(j.progress); if (own && k === 'photo') { state.photo = j.file; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(j.file)}" alt="">`; } toast('Foto diperbarui'); }
+    try { let blob = await compressImage(file, k === 'photo' ? 1600 : 1400); if (k === 'photo') { blob = await cropCircle(blob); if (!blob) return; } const fd = new FormData(); fd.append('file', blob, 'foto.jpg'); const r = await fetch(purl(k), { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Unggah gagal'); PH[k] = j.file; err.textContent = ''; drawPhoto(); setProg(j.progress); if (own && k === 'photo') { state.photo = j.file; const av = document.getElementById('av'); if (av) av.innerHTML = `<img src="${photoUrl(j.file)}" alt="">`; } toast('Foto diperbarui'); }
     catch (er) { err.textContent = er.message; }
   }; });
   el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { const k = b.dataset.del; if (!(await confirmBox({ title: 'Hapus foto', message: 'Hapus foto ini?', confirmText: 'Hapus', danger: true }))) return; const j = await api(purl(k).slice(4), { method: 'DELETE' }); PH[k] = null; setProg(j.progress); if (own && k === 'photo') state.photo = null; drawPhoto(); }; });
@@ -248,7 +252,7 @@ export default async function (el, { tab } = {}) {
   /* alamat: satu domisili terkini dan alamat asal (dimuat di belakang; tidak menahan formulir) */
   const A = P.address || {}, legacy = A.same_as_ktp ? A.ktp : A.domisili;
   const domL = A.domisili_list || (legacy ? [{ ...legacy, saat_ini: true }] : []); const domCur = domL.find((x) => x.saat_ini) || domL[domL.length - 1] || null;
-  const dom = form.querySelector('[data-addr=dom]'), ktp = form.querySelector('[data-addr=ktp]'); for (const [r, v] of [[dom, domCur], [ktp, A.ktp]]) wireAddr(r, v).catch(() => toast('Daftar wilayah gagal dimuat. Muat ulang halaman sebelum mengubah alamat.', 'err'));
+  const dom = form.querySelector('[data-addr=dom]'), ktp = form.querySelector('[data-addr=ktp]'); for (const [r, v] of [[dom, domCur], [ktp, A.ktp]]) wireAddr(r, v).catch(() => toast('Daftar wilayah gagal dimuat. Muat ulang halaman sebelum mengubah alamat.', 'error'));
   cbAll(form);
 
   /* tampilkan/sembunyikan bagian bersyarat */
@@ -289,15 +293,46 @@ export default async function (el, { tab } = {}) {
   function setProg(p) { if (!p) return; prog = p; drawBuka(); $('#pf-bar').style.width = p.pct + '%'; $('#pf-pct').textContent = p.pct + '%' + (p.kosong ? ` · ${p.kosong} isian wajib lagi` : ' · lengkap'); drawSteps(); }
   const label = () => { next.innerHTML = step === STEPS.length - 1 ? 'Selesai' : warned ? 'Lewati dulu' : `Lanjut ${icon('chevright')}`; };
   function show(i, scroll = true) {
-    step = i; warned = false; er.hidden = ms.hidden = true; form.querySelectorAll('[data-step]').forEach((x) => { x.hidden = +x.dataset.step !== i; });
+    bersih(); step = i; warned = false; er.hidden = ms.hidden = true; form.querySelectorAll('[data-step]').forEach((x) => { x.hidden = +x.dataset.step !== i; });
     $('#pf-no').textContent = `Langkah ${i + 1} dari ${STEPS.length}`; $('#pf-title').textContent = STEPS[i][1]; $('#pf-desc').textContent = STEPS[i][2]; $('#pf-back').style.visibility = i ? '' : 'hidden'; label(); drawSteps();
     if (scroll) $('#pf-steps').scrollIntoView({ block: 'start' });
   }
+  /* ----- tanda pada kolom yang bermasalah: teks pesan server dicocokkan dengan label isiannya ----- */
+  const nmL = (l) => low([...l.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' '));
+  const labels = (root) => [...root.querySelectorAll('label.f')].filter((l) => { const h = l.parentElement.closest('[hidden]'); return !h || 'step' in h.dataset; });
+  const BARIS = [[/organisasi sma/i, '#orgs-sma', 'orgs_sma_ada'], [/organisasi/i, '#orgs', 'orgs_ada'], [/pendidikan/i, '#edus', 'edu_ada'], [/pekerjaan/i, '#jobs', 'jobs_ada'], [/pencapaian/i, '#ach'], [/kontribusi/i, '#kon', 'kontribusi_ada']];
+  const tanya = (nama) => form.querySelector(`[name=${nama}]`).closest('.chips').parentElement.querySelector('label.f');
+  function kolomKurang(m) { // m: label isian wajib dari server, mis. "Pekerjaan 2: Posisi"
+    const [, awal, no, isi] = /^(?:(.+?)(?: (\d+))?: )?(.+)$/.exec(m); let root = form;
+    if (/^pilih Ya|^isi minimal/.test(isi)) { const b = BARIS.find(([re]) => re.test(awal)); return b?.[2] ? tanya(b[2]) : null; }
+    if (no) root = form.querySelectorAll(`${BARIS.find(([re]) => re.test(awal))?.[1] || '#x'} > [data-row]`)[no - 1];
+    else if (awal) root = { Domisili: dom, 'Alamat asal': ktp, 'Kontak darurat': form.querySelector('[data-step="8"]') }[awal];
+    if (!root) return null; const l = labels(root), k = low(isi); return l.find((x) => nmL(x) === k) || l.find((x) => nmL(x).startsWith(k)) || (awal === 'Domisili' ? l[0] : null);
+  }
+  function kolomGalat(msg) { // msg: pesan galat server, mis. "Format email tidak valid"
+    const t = ` ${low(msg)} `, no = /#(\d+)/.exec(msg)?.[1]; let roots = [form.querySelector(`[data-step="${step}"]`), form];
+    const b = no && BARIS.find(([re]) => re.test(msg)); if (b) roots = [form.querySelectorAll(`${b[1]} > [data-row]`)[no - 1]]; else if (/kontak darurat/i.test(msg)) roots = [form.querySelector('[data-step="8"]')];
+    const sos = d.sosmed.find(([, l]) => t.includes(` ${low(l)} `)); if (sos) { const r = [...form.querySelectorAll('#sos [data-row]')].filter((x) => rv(x, 'platform') === sos[0]).pop(); if (r) return r.querySelector('[data-f=akun]').parentElement.querySelector('label.f'); }
+    for (const r of roots) { const l = r && labels(r).filter((x) => nmL(x) && t.includes(` ${nmL(x)} `)).sort((x, y) => nmL(y).length - nmL(x).length)[0]; if (l) return l; } return null;
+  }
+  const kontrol = (l) => document.getElementById(l.htmlFor) || l.parentElement.querySelector('input,select,textarea');
+  const lingkup = (l) => (l.parentElement.matches('section') ? l.nextElementSibling.matches('.ferr') ? l.nextElementSibling.nextElementSibling : l.nextElementSibling : l.parentElement);
+  let tanda = [];
+  const lepas = (x) => { x.p.remove(); x.w.classList.remove('bad'); x.c?.removeAttribute('aria-invalid'); if (x.c) { if (x.h) x.c.setAttribute('aria-describedby', x.h); else x.c.removeAttribute('aria-describedby'); } };
+  const bersih = () => { tanda.forEach(lepas); tanda = []; };
+  function tandai(l, pesan) {
+    const w = lingkup(l), c = kontrol(l), p = document.createElement('div'); p.className = 'ferr'; p.textContent = pesan; const h = c?.getAttribute('aria-describedby') || '';
+    l.after(p); w.classList.add('bad'); if (c) { c.setAttribute('aria-invalid', 'true'); c.setAttribute('aria-describedby', `${idOf(p, 'e')} ${h}`.trim()); } tanda.push({ p, w, c, h });
+  }
+  const tuju = (x) => x.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  function tandaiKurang() { bersih(); bag().missing.forEach((m) => { if (m === 'Foto profil') { el.querySelector('[data-perr=photo]').textContent = 'Belum diisi'; return; } const l = kolomKurang(m); if (l && !tanda.some((x) => x.w === lingkup(l))) tandai(l, /pilih Ya/.test(m) ? 'Pilih Ya atau Tidak' : /minimal satu/.test(m) ? 'Isi minimal satu' : 'Belum diisi'); }); const a = form.querySelector('.ferr'); if (a) tuju(a.parentElement.matches('section') ? a : a.parentElement); return !!a; }
+  form.addEventListener('input', (e) => { tanda = tanda.filter((x) => { if (x.w.isConnected && !x.w.contains(e.target)) return true; lepas(x); return false; }); });
+  form.addEventListener('change', (e) => { tanda = tanda.filter((x) => { if (x.w.isConnected && !x.w.contains(e.target)) return true; lepas(x); return false; }); });
   const pendek = (l) => l.replace(/^Kontak darurat: /, '');
   async function save() {
     er.hidden = true;
     try { const b = collect(true); const r = await api('/profile' + Q, { method: 'PUT', body: b }); dirty = false; d.account.name = r.account.name; $('.pf-name').textContent = r.account.name; $('#pf-saved').textContent = 'Tersimpan'; setProg(r.progress); return true; }
-    catch (e) { er.hidden = false; er.textContent = e.message; er.scrollIntoView({ behavior: 'smooth', block: 'center' }); return false; }
+    catch (e) { const l = el.isConnected && kolomGalat(e.message); if (l) { const s = +l.closest('[data-step]').dataset.step; if (s !== step) show(s, false); } bersih(); er.hidden = false; er.textContent = e.message; if (l) { tandai(l, e.message); kontrol(l)?.focus({ preventScroll: true }); tuju(l); } else tuju(er); return false; }
   }
   const go = async (i, btn) => { if (i === step) return; if (!dirty) return show(i); await busy(btn, async () => { if (await save()) show(i); }); };
   form.addEventListener('input', () => { dirty = true; $('#pf-saved').textContent = 'Belum disimpan'; if (warned) { warned = false; ms.hidden = true; label(); } });
@@ -308,13 +343,13 @@ export default async function (el, { tab } = {}) {
       await refresh(); if (!prog.kosong) { toast('Profil Anda sudah lengkap'); if (own) location.hash = '#/home'; return; }
       ms.innerHTML = `Tersimpan. Masih ada ${prog.kosong} isian wajib yang kosong:<div class="pf-left">${prog.bagian.map((x, i) => (x.missing.length ? `<button type="button" class="btn ghost sm" data-go="${i}">${esc(STEPS[i][1])} (${x.missing.length})</button>` : '')).join('')}</div>`; ms.hidden = false; ms.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
     }
-    const kurang = bag().missing; if (kurang.length && !lewati) { warned = true; ms.innerHTML = `<b>Belum diisi di halaman ini:</b> ${esc(kurang.map(pendek).join(', '))}.`; ms.hidden = false; label(); ms.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const kurang = bag().missing; if (kurang.length && !lewati) { warned = true; ms.innerHTML = `<b>Belum diisi di halaman ini:</b> ${esc(kurang.map(pendek).join(', '))}.`; ms.hidden = false; label(); if (!tandaiKurang()) tuju(ms); return; }
     show(step + 1);
   }); };
   /* pindah menu atau menutup tab saat ada isian yang belum tersimpan */
-  addEventListener('hashchange', async () => { if (dirty) toast((await save()) ? 'Isian profil tersimpan' : 'Isian profil belum tersimpan: ' + er.textContent, dirty ? 'err' : 'ok'); }, { once: true });
+  addEventListener('hashchange', async () => { if (dirty) toast((await save()) ? 'Isian profil tersimpan' : 'Isian profil belum tersimpan: ' + er.textContent, dirty ? 'error' : 'ok'); }, { once: true });
   const keluar = (e) => { if (!el.isConnected) return removeEventListener('beforeunload', keluar); if (dirty) e.preventDefault(); }; addEventListener('beforeunload', keluar);
   $('#pf-back').onclick = (e) => go(step - 1, e.currentTarget);
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go, b); });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go, b).then(() => { if (b.closest('.pf-left') && step === +b.dataset.go) tandaiKurang(); }); });
   setProg(d.progress); const minta = STEPS.findIndex(([k]) => k === tab), first = minta >= 0 ? minta : d.progress.bagian.findIndex((x) => x.missing.length); show(first < 0 ? 0 : first, false);
 }

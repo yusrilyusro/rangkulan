@@ -39,7 +39,7 @@ function unggah(done) {
     <div style="height:12px"></div>${field('Provinsi', '<select class="in" id="u-p"><option value="">Memuat…</option></select>', { req: true })}
     <div style="height:12px"></div>${field('Kota/Kabupaten', '<select class="in" id="u-k" disabled><option value="">Pilih provinsi dahulu</option></select>', { req: true })}
     <div style="height:12px"></div>${field('Tempat aktivitas', '<input class="in" id="u-l" maxlength="150" placeholder="Contoh: Aula Kampus">', { req: true })}
-    <div style="height:12px"></div>${field('Alumni yang hadir', `<div class="u-pick"><div class="g-filter"><input class="in" id="u-q" placeholder="Cari nama…" autocomplete="off"><select class="in" id="u-a">${angOpts('', 'Semua angkatan')}</select></div><div id="u-res" class="u-res"></div></div><div id="u-sel" class="u-sel"></div>`, { hint: `Opsional, maksimal ${MAX_HADIR} orang.` })}`,
+    <div style="height:12px"></div>${field('Alumni yang hadir', `<div class="u-pick"><div class="g-filter"><input class="in" id="u-q" placeholder="Cari nama…" autocomplete="off"><select class="in" id="u-a" aria-label="Angkatan">${angOpts('', 'Semua angkatan')}</select></div><div id="u-res" class="u-res"></div></div><div id="u-sel" class="u-sel"></div>`, { hint: `Opsional, maksimal ${MAX_HADIR} orang.` })}`,
     { size: 'lg', footer: '<button class="btn ghost" data-close>Batal</button><button class="btn" id="u-ok">Simpan</button>' });
   const $ = (s) => m.el.querySelector(s), err = (t) => { const e = $('#u-err'); e.hidden = !t; e.textContent = t || ''; if (t) e.scrollIntoView({ block: 'nearest' }); };
   api('/wilayah').then((r) => { prov = r; $('#u-p').innerHTML = opts(r.map((x) => [x.kode, x.nama]), '', 'Pilih provinsi…'); });

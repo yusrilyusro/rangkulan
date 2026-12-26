@@ -115,15 +115,33 @@ export async function compressImage(file, max = 1600) {
 }
 
 
+/* ---------- label ↔ kolom ----------
+   Setiap label.f dihubungkan ke kolom di sebelahnya, dan sel tabel diberi nama kolomnya (di HP tabel tampil sebagai kartu).
+   Dipasang lewat pengamat DOM agar berlaku untuk semua halaman dan modal, termasuk isian yang dibuat belakangan. */
+let nid = 0; const KOLOM = 'input:not([type=hidden]):not([type=file]),select,textarea';
+export const uid = (el, p = 'f') => (el.id ||= `${p}-${++nid}`);
+function tautkan() {
+  document.querySelectorAll('label.f:not([data-ok])').forEach((l) => {
+    const c = l.nextElementSibling; if (!c) return;
+    if (c.matches('.chips')) { c.setAttribute('role', c.querySelector('[type=radio]') ? 'radiogroup' : 'group'); c.setAttribute('aria-labelledby', uid(l, 'l')); l.dataset.ok = 1; return; }
+    const k = c.matches(KOLOM) ? c : c.querySelector(KOLOM); if (!k) return;
+    l.dataset.ok = 1; if (!l.htmlFor) l.htmlFor = uid(k); if (l.querySelector('.req') && !k.required) k.setAttribute('aria-required', 'true');
+    const h = l.parentElement.querySelector(':scope > .hint'); if (h && !k.hasAttribute('aria-describedby')) k.setAttribute('aria-describedby', uid(h, 'h'));
+  });
+  document.querySelectorAll('input[placeholder]:not([aria-label]):not([id^="f-"]):not([data-nm])').forEach((i) => { i.dataset.nm = 1; if (!i.labels?.length) i.setAttribute('aria-label', i.placeholder.replace(/…$/, '')); });
+  document.querySelectorAll('table.t:not([data-ok])').forEach((t) => { t.dataset.ok = 1; const h = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim()); t.querySelectorAll('tbody tr').forEach((r) => [...r.cells].forEach((d, i) => { if (d.colSpan === 1 && h[i]) d.dataset.l = h[i]; })); });
+}
+new MutationObserver(tautkan).observe(document.body, { childList: true, subtree: true });
+
 /* ---------- toast, modal ---------- */
 export function toast(msg, type = 'ok') {
-  const el = document.createElement('div'); el.className = 'toast ' + (type === 'ok' ? '' : type); el.setAttribute('role', 'status');
+  const el = document.createElement('div'); el.className = 'toast ' + (type === 'ok' ? '' : type); el.setAttribute('role', type === 'error' ? 'alert' : 'status');
   el.innerHTML = `<b>${type === 'error' ? 'Gagal' : type === 'warn' ? 'Perhatian' : 'Berhasil'}</b><div class="small">${esc(msg)}</div>`;
   document.getElementById('toasts').append(el); setTimeout(() => el.remove(), type === 'error' ? 6500 : 3800);
 }
 export function modal(title, body, { size = '', footer = '', onClose, dismiss = true } = {}) {
-  const d = document.createElement('dialog'); d.className = size;
-  d.innerHTML = `<div class="mh2"><h3>${esc(title)}</h3>${dismiss ? `<button class="iconbtn" data-close aria-label="Tutup">${icon('x')}</button>` : ''}</div><div class="mb2">${body}</div>${footer ? `<div class="mf">${footer}</div>` : ''}`;
+  const d = document.createElement('dialog'); d.className = size; d.setAttribute('aria-labelledby', 'mt-' + ++nid); const di = nid; d._url = location.href;
+  d.innerHTML = `<div class="mh2"><h3 id="mt-${di}">${esc(title)}</h3>${dismiss ? `<button class="iconbtn" data-close aria-label="Tutup">${icon('x')}</button>` : ''}</div><div class="mb2">${body}</div>${footer ? `<div class="mf">${footer}</div>` : ''}`;
   document.body.append(d);
   const close = () => { d.close(); };
   d.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(); });
@@ -131,6 +149,8 @@ export function modal(title, body, { size = '', footer = '', onClose, dismiss = 
   d.addEventListener('close', () => { d.remove(); onClose?.(); });
   d.showModal(); return { el: d, close, body: d.querySelector('.mb2') };
 }
+/* tombol Kembali: modal milik alamat sebelumnya ikut tertutup */
+window.addEventListener('popstate', () => document.querySelectorAll('dialog[open]').forEach((d) => { if (d._url && d._url !== location.href) d.close(); }));
 export function confirmBox({ title, message, confirmText = 'Ya, lanjutkan', danger = false, reasonLabel = '' }) {
   return new Promise((resolve) => {
     let result = null;

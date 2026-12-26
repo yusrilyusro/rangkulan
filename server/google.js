@@ -19,7 +19,7 @@ module.exports = function googleRouter({ secret, startSession }) {
 
 
   r.get('/auth/google', async (req, res) => {
-    if (!enabled()) return fail(res, 'Login Google belum dikonfigurasi');
+    if (!enabled()) return fail(res, 'Masuk dengan Google belum dikonfigurasi');
     const state = b64u(crypto.randomBytes(24)), verifier = b64u(crypto.randomBytes(48)), nonce = b64u(crypto.randomBytes(16));
     const token = jwt.sign({ state, verifier, nonce }, secret, { expiresIn: '10m' });
     // SameSite=Lax: dibutuhkan agar cookie ikut terkirim saat Google mengarahkan kembali (navigasi lintas-situs)
@@ -31,14 +31,14 @@ module.exports = function googleRouter({ secret, startSession }) {
 
   r.get('/auth/google/callback', async (req, res) => {
     try {
-      if (!enabled()) return fail(res, 'Login Google belum dikonfigurasi');
-      if (req.query.error) return fail(res, 'Login Google dibatalkan');
-      let saved; try { saved = jwt.verify(cookie(req, 'rk_oauth') || '', secret); } catch { return fail(res, 'Sesi login kedaluwarsa, coba lagi'); }
-      if (!req.query.code || req.query.state !== saved.state) return fail(res, 'Permintaan login tidak valid');
+      if (!enabled()) return fail(res, 'Masuk dengan Google belum dikonfigurasi');
+      if (req.query.error) return fail(res, 'Masuk dengan Google dibatalkan');
+      let saved; try { saved = jwt.verify(cookie(req, 'rk_oauth') || '', secret); } catch { return fail(res, 'Sesi masuk kedaluwarsa, coba lagi'); }
+      if (!req.query.code || req.query.state !== saved.state) return fail(res, 'Permintaan masuk tidak valid');
       const tr = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ code: String(req.query.code), client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri(req), grant_type: 'authorization_code', code_verifier: saved.verifier }) });
       const tok = await tr.json().catch(() => ({}));
-      if (!tr.ok || !tok.id_token) return fail(res, 'Google menolak permintaan login');
+      if (!tr.ok || !tok.id_token) return fail(res, 'Google menolak permintaan masuk');
       // id_token diterima langsung dari endpoint token Google via TLS → validasi klaim (OIDC Core §3.1.3.7)
       const c = JSON.parse(Buffer.from(tok.id_token.split('.')[1], 'base64url').toString());
       if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== process.env.GOOGLE_CLIENT_ID || c.exp * 1000 < Date.now() || c.nonce !== saved.nonce) return fail(res, 'Token Google tidak valid');
@@ -48,7 +48,7 @@ module.exports = function googleRouter({ secret, startSession }) {
       await audit(u, 'LOGIN_GOOGLE', 'user', u.username, null, req.ip);
       res.append('Set-Cookie', 'rk_oauth=; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=0');
       startSession(req, res, u); res.redirect('/#/home');
-    } catch (e) { console.error('Google login error:', e.message); fail(res, 'Login Google gagal, coba lagi'); }
+    } catch (e) { console.error('Google login error:', e.message); fail(res, 'Masuk dengan Google gagal, coba lagi'); }
   });
   return r;
 };

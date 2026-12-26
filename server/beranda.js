@@ -19,7 +19,7 @@ module.exports = function berandaRouter({ ADMIN } = {}) {
   r.get('/pengumuman', async (req, res) => {
     if (!(await q1("SELECT 1 x FROM counters WHERE name='seed_pengumuman'"))) {
       await run("INSERT OR IGNORE INTO counters(name,val) VALUES('seed_pengumuman',1)");
-      if (!(await q1('SELECT 1 x FROM pengumuman LIMIT 1'))) await run('INSERT INTO pengumuman(judul,isi,sematkan,author_name,created_at) VALUES(?,?,?,?,?)', 'Reuni Akbar Coming Soon', 'Reuni Akbar Ikasbangsa segera hadir! Pantau terus Homepage ini untuk tanggal, tempat, dan cara pendaftarannya. Siapkan diri untuk berkumpul kembali dalam satu rangkulan.', 1, 'Admin Ikasbangsa', nowStr());
+      if (!(await q1('SELECT 1 x FROM pengumuman LIMIT 1'))) await run('INSERT INTO pengumuman(judul,isi,sematkan,author_name,created_at) VALUES(?,?,?,?,?)', 'Reuni Akbar Coming Soon', 'Reuni Akbar Ikasbangsa segera hadir! Pantau terus Beranda ini untuk tanggal, tempat, dan cara pendaftarannya. Siapkan diri untuk berkumpul kembali dalam satu rangkulan.', 1, 'Admin Ikasbangsa', nowStr());
     }
     const rows = await q('SELECT id,judul,isi,sematkan,foto,author_id,author_name,created_at FROM pengumuman ORDER BY sematkan DESC, id DESC LIMIT 30');
     const b = await boleh(req.user);
@@ -58,7 +58,7 @@ module.exports = function berandaRouter({ ADMIN } = {}) {
 
   /* Rayakan: satu ucapan per orang per ulang tahun per tahun; hanya jumlahnya yang terlihat */
   r.post('/rayakan', async (req, res) => {
-    const id = Number(req.body?.id); if (!id) throw new HttpError(400, 'Anggota tidak valid');
+    const id = Number(req.body?.id); if (!id) throw new HttpError(400, 'Alumni tidak valid');
     if (id === req.user.id) throw new HttpError(400, 'Anda tidak dapat merayakan ulang tahun sendiri');
     if (!(await q1('SELECT 1 x FROM users WHERE id=? AND active=1', id))) throw new HttpError(404, 'Anggota tidak ditemukan');
     const pf = await q1('SELECT data FROM user_profiles WHERE user_id=?', id); const tl = pf ? normData(pf.data).identity.tanggal_lahir : '';

@@ -9,7 +9,7 @@ export default async function (el) {
       <p class="small muted" style="margin:12px 0 0">Anda dapat masuk dengan username atau email. Email diubah di <a href="#/profile/identitas">Profil, bagian Identitas</a>.</p></section>
     <form class="card" id="pw"><h3>${icon('lock')} Ganti Kata Sandi</h3><div class="alert err" id="pw-err" role="alert" hidden></div><input type="text" autocomplete="username" value="${esc(u.username)}" hidden>
       ${field('Kata sandi saat ini', '<input class="in" type="password" id="cp0" autocomplete="current-password" required>')}${field('Kata sandi baru', '<input class="in" type="password" id="cp1" autocomplete="new-password" minlength="8" required><div class="hint">Minimal 8 karakter</div>')}${field('Ulangi kata sandi baru', '<input class="in" type="password" id="cp2" autocomplete="new-password" required>')}
-      <button class="btn" id="pw-save">Ganti Kata Sandi</button><p class="small muted" style="margin:14px 0 0">Lupa kata sandi saat ini? Keluar, lalu pilih “Kirim tautan atur ulang” di halaman masuk.</p></form></div>`;
+      <button class="btn" id="pw-save">Ganti Kata Sandi</button><p class="small muted" style="margin:14px 0 0">Lupa kata sandi saat ini? Keluar, lalu pilih “Lupa kata sandi?” di halaman masuk.</p></form></div>`;
   eyeify(el); const $ = (q) => el.querySelector(q);
   $('#pw').onsubmit = (e) => { e.preventDefault(); busy($('#pw-save'), async () => {
     const x = $('#pw-err'); x.hidden = true;

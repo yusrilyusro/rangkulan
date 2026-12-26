@@ -135,7 +135,7 @@ export function pekerjaan(box) {
   let f = '';
   mkSection(box, '', async function load(a) {
     const d = await api('/pekerjaan-data?' + qs({ angkatan: a, kategori: f })); const mx = Math.max(1, ...d.sektor.map((r) => r.n)), tm = squarify(d.sektor, 100, 25);
-    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Pekerjaan dan Karya</h3><div class="muted" style="font-size:12px">Instansi tempat alumni berkarya</div></div><div class="sp"></div><div><label class="f">Kategori pekerjaan</label><select class="in" id="pk"><option value="">Semua</option>${d.kategori.map((k) => `<option ${k === f ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div></div>
+    box.innerHTML = `<div class="toolbar" style="margin-bottom:12px"><div><h3 style="margin:0">Pekerjaan dan Karya</h3><div class="muted" style="font-size:12px">Instansi tempat alumni berkarya</div></div><div class="sp"></div><div><label class="f">Kategori pekerjaan</label><select class="in" id="pkf"><option value="">Semua</option>${d.kategori.map((k) => `<option ${k === f ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div></div>
       <h3 style="margin:0 0 10px;font-size:14px">Instansi</h3>
       ${d.instansi.length ? '<div class="kwrap"></div>' : '<p class="muted small">Belum ada data pekerjaan.</p>'}
       <h3 style="margin:22px 0 10px;font-size:14px">Sektor Industri</h3>
@@ -145,7 +145,7 @@ export function pekerjaan(box) {
       try { const x = await api('/sektor-detail?' + qs({ nama: b.dataset.nm, angkatan: a, kategori: f })); m.close(); if (!x.rows.length) return modal('Sektor ' + b.dataset.nm, '<p class="muted">Tidak ada data.</p>', { size: 'lg' }); groupModal('Sektor ' + b.dataset.nm, x.rows.length + ' instansi', x.rows.map((r) => ({ label: r.instansi, n: r.n, rahasia: r.rahasia, url: '/pekerjaan-detail?' + qs({ nama: r.instansi, angkatan: a, kategori: f }) })), (r) => r.jabatan || 'Bekerja'); }
       catch (er) { m.body.innerHTML = `<div class="alert err">${esc(er.message)}</div>`; }
     });
-    box.querySelector('#pk').onchange = (e) => { f = e.target.value; load(a); };
+    box.querySelector('#pkf').onchange = (e) => { f = e.target.value; load(a); };
     if (d.instansi.length) pager(box.querySelector('.kwrap'), d.instansi, (k) => listModal(k.nama, '/pekerjaan-detail?' + qs({ nama: k.nama, angkatan: a, kategori: f }), (r) => esc(r.jabatan || 'Bekerja')), DEF_INSTANSI);
   })('');
 }

@@ -26,7 +26,7 @@ module.exports = function berpulangRouter({ ADMIN }) {
   });
   r.post('/berpulang', ADMIN, async (req, res) => {
     const b = req.body || {}; const u = await q1("SELECT * FROM users WHERE id=? AND username<>'admin'", Number(b.user_id)); if (!u) throw new HttpError(404, 'Anggota tidak ditemukan');
-    if (u.role === 'admin') throw bad('Akun administrator tidak dapat ditandai berpulang'); if (await q1('SELECT 1 FROM berpulang WHERE user_id=?', u.id)) throw new HttpError(409, 'Anggota ini sudah ada di daftar Berpulang');
+    if (u.role === 'admin') throw bad('Akun administrator tidak dapat ditandai berpulang'); if (await q1('SELECT 1 FROM berpulang WHERE user_id=?', u.id)) throw new HttpError(409, 'Alumni ini sudah ada di daftar Berpulang');
     const ang = angkatanOf(b.angkatan ?? u.angkatan), tgl = tanggalOf(b.tanggal);
     const ins = await run('INSERT INTO berpulang(user_id,nama,angkatan,tanggal,created_at) VALUES(?,?,?,?,?)', u.id, u.name, ang, tgl, nowStr());
     await run('UPDATE users SET active=0 WHERE id=?', u.id);
